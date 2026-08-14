@@ -1,0 +1,1391 @@
+\doxysection{\+\_\+tanhsinh.\+py}
+\hypertarget{__tanhsinh_8py_source}{}\label{__tanhsinh_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/integrate/\_tanhsinh.py@{venv/lib/python3.13/site-\/packages/scipy/integrate/\_tanhsinh.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00001}00001\ \textcolor{comment}{\#\ mypy:\ disable-\/error-\/code="{}attr-\/defined"{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00002}00002\ \textcolor{keyword}{import}\ math}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00003}00003\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00004}00004\ \textcolor{keyword}{from}\ scipy\ \textcolor{keyword}{import}\ special}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00005}00005\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__elementwise__iterative__method}{scipy.\_lib.\_elementwise\_iterative\_method}}\ \textcolor{keyword}{as}\ eim}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__util}{scipy.\_lib.\_util}}\ \textcolor{keyword}{import}\ \_RichResult}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__array__api}{scipy.\_lib.\_array\_api}}\ \textcolor{keyword}{import}\ (array\_namespace,\ xp\_copy,\ xp\_ravel,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00008}00008\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xp\_promote)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00011}00011\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{'nsum'}]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00014}00014\ \textcolor{comment}{\#\ todo:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00015}00015\ \textcolor{comment}{\#\ \ figure\ out\ warning\ situation}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00016}00016\ \textcolor{comment}{\#\ \ address\ https://github.com/scipy/scipy/pull/18650\#discussion\_r1233032521}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00017}00017\ \textcolor{comment}{\#\ \ without\ \`{}minweight`,\ we\ are\ also\ suppressing\ infinities\ within\ the\ interval.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00018}00018\ \textcolor{comment}{\#\ \ \ \ Is\ that\ OK?\ If\ so,\ we\ can\ probably\ get\ rid\ of\ \`{}status=3`.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00019}00019\ \textcolor{comment}{\#\ \ Add\ heuristic\ to\ stop\ when\ improvement\ is\ too\ slow\ /\ antithrashing}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00020}00020\ \textcolor{comment}{\#\ \ support\ singularities?\ interval\ subdivision?\ this\ feature\ will\ be\ added}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00021}00021\ \textcolor{comment}{\#\ \ \ \ eventually,\ but\ do\ we\ adjust\ the\ interface\ now?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00022}00022\ \textcolor{comment}{\#\ \ When\ doing\ log-\/integration,\ should\ the\ tolerances\ control\ the\ error\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00023}00023\ \textcolor{comment}{\#\ \ \ \ log-\/integral\ or\ the\ error\ of\ the\ integral?\ \ The\ trouble\ is\ that\ \`{}log`}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00024}00024\ \textcolor{comment}{\#\ \ \ \ inherently\ looses\ some\ precision\ so\ it\ may\ not\ be\ possible\ to\ refine}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00025}00025\ \textcolor{comment}{\#\ \ \ \ the\ integral\ further.\ Example:\ 7th\ moment\ of\ stats.f(15,\ 20)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00026}00026\ \textcolor{comment}{\#\ \ respect\ function\ evaluation\ limit?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00027}00027\ \textcolor{comment}{\#\ \ make\ public?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00030}00030\ \textcolor{keyword}{def\ }tanhsinh(f,\ a,\ b,\ *,\ args=(),\ log=\textcolor{keyword}{False},\ maxlevel=\textcolor{keywordtype}{None},\ minlevel=2,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \ \ \ \ \ atol=\textcolor{keywordtype}{None},\ rtol=\textcolor{keywordtype}{None},\ preserve\_shape=\textcolor{keyword}{False},\ callback=\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00032}00032\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Evaluate\ a\ convergent\ integral\ numerically\ using\ tanh-\/sinh\ quadrature.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00033}00033\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ In\ practice,\ tanh-\/sinh\ quadrature\ achieves\ quadratic\ convergence\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ many\ integrands:\ the\ number\ of\ accurate\ *digits*\ scales\ roughly\ linearly}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ with\ the\ number\ of\ function\ evaluations\ [1]\_.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00037}00037\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ Either\ or\ both\ of\ the\ limits\ of\ integration\ may\ be\ infinite,\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ singularities\ at\ the\ endpoints\ are\ acceptable.\ Divergent\ integrals\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ integrands\ with\ non-\/finite\ derivatives\ or\ singularities\ within\ an\ interval}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ are\ out\ of\ scope,\ but\ the\ latter\ may\ be\ evaluated\ be\ calling\ \`{}tanhsinh\`{}\ on}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ each\ sub-\/interval\ separately.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00043}00043\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ f\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ to\ be\ integrated.\ The\ signature\ must\ be::}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00048}00048\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ f(xi:\ ndarray,\ *argsi)\ -\/>\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00050}00050\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ each\ element\ of\ \`{}\`{}xi\`{}\`{}\ is\ a\ finite\ real\ number\ and\ \`{}\`{}argsi\`{}\`{}\ is\ a\ tuple,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ which\ may\ contain\ an\ arbitrary\ number\ of\ arrays\ that\ are\ broadcastable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ with\ \`{}\`{}xi\`{}\`{}.\ \`{}f\`{}\ must\ be\ an\ elementwise\ function:\ see\ documentation\ of\ parameter}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}preserve\_shape\`{}\ for\ details.\ It\ must\ not\ mutate\ the\ array\ \`{}\`{}xi\`{}\`{}\ or\ the\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ in\ \`{}\`{}argsi\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ \`{}\`{}f\`{}\`{}\ returns\ a\ value\ with\ complex\ dtype\ when\ evaluated\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ either\ endpoint,\ subsequent\ arguments\ \`{}\`{}x\`{}\`{}\ will\ have\ complex\ dtype}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ (but\ zero\ imaginary\ part).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ a,\ b\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00060}00060\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Real\ lower\ and\ upper\ limits\ of\ integration.\ Must\ be\ broadcastable\ with\ one}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ another\ and\ with\ arrays\ in\ \`{}args\`{}.\ Elements\ may\ be\ infinite.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00062}00062\ \textcolor{stringliteral}{\ \ \ \ args\ :\ tuple\ of\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Additional\ positional\ array\ arguments\ to\ be\ passed\ to\ \`{}f\`{}.\ Arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00064}00064\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ be\ broadcastable\ with\ one\ another\ and\ the\ arrays\ of\ \`{}a\`{}\ and\ \`{}b\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ the\ callable\ for\ which\ the\ root\ is\ desired\ requires\ arguments\ that\ are}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ not\ broadcastable\ with\ \`{}x\`{},\ wrap\ that\ callable\ with\ \`{}f\`{}\ such\ that\ \`{}f\`{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ accepts\ only\ \`{}x\`{}\ and\ broadcastable\ \`{}\`{}*args\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ log\ :\ bool,\ default:\ False}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Setting\ to\ True\ indicates\ that\ \`{}f\`{}\ returns\ the\ log\ of\ the\ integrand}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ that\ \`{}atol\`{}\ and\ \`{}rtol\`{}\ are\ expressed\ as\ the\ logs\ of\ the\ absolute}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ relative\ errors.\ In\ this\ case,\ the\ result\ object\ will\ contain\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ log\ of\ the\ integral\ and\ error.\ This\ is\ useful\ for\ integrands\ for\ which}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ numerical\ underflow\ or\ overflow\ would\ lead\ to\ inaccuracies.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ When\ \`{}\`{}log=True\`{}\`{},\ the\ integrand\ (the\ exponential\ of\ \`{}f\`{})\ must\ be\ real,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ but\ it\ may\ be\ negative,\ in\ which\ case\ the\ log\ of\ the\ integrand\ is\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ complex\ number\ with\ an\ imaginary\ part\ that\ is\ an\ odd\ multiple\ of\ π.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ maxlevel\ :\ int,\ default:\ 10}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ refinement\ level\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00079}00079\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ At\ the\ zeroth\ level,\ \`{}f\`{}\ is\ called\ once,\ performing\ 16\ function}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ evaluations.\ At\ each\ subsequent\ level,\ \`{}f\`{}\ is\ called\ once\ more,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ approximately\ doubling\ the\ number\ of\ function\ evaluations\ that\ have}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ been\ performed.\ Accordingly,\ for\ many\ integrands,\ each\ successive\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ will\ double\ the\ number\ of\ accurate\ digits\ in\ the\ result\ (up\ to\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ limits\ of\ floating\ point\ precision).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00086}00086\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ algorithm\ will\ terminate\ after\ completing\ level\ \`{}maxlevel\`{}\ or\ after}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ another\ termination\ condition\ is\ satisfied,\ whichever\ comes\ first.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ minlevel\ :\ int,\ default:\ 2}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ level\ at\ which\ to\ begin\ iteration\ (default:\ 2).\ This\ does\ not}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ change\ the\ total\ number\ of\ function\ evaluations\ or\ the\ abscissae\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ which\ the\ function\ is\ evaluated;\ it\ changes\ only\ the\ *number\ of\ times*}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}f\`{}\ is\ called.\ If\ \`{}\`{}minlevel=k\`{}\`{},\ then\ the\ integrand\ is\ evaluated\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ all\ abscissae\ from\ levels\ \`{}\`{}0\`{}\`{}\ through\ \`{}\`{}k\`{}\`{}\ in\ a\ single\ call.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ that\ if\ \`{}minlevel\`{}\ exceeds\ \`{}maxlevel\`{},\ the\ provided\ \`{}minlevel\`{}\ is}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ignored,\ and\ \`{}minlevel\`{}\ is\ set\ equal\ to\ \`{}maxlevel\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ atol,\ rtol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Absolute\ termination\ tolerance\ (default:\ 0)\ and\ relative\ termination}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ tolerance\ (default:\ \`{}\`{}eps**0.75\`{}\`{},\ where\ \`{}\`{}eps\`{}\`{}\ is\ the\ precision\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ result\ dtype),\ respectively.\ Must\ be\ non-\/negative\ and\ finite\ if}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}log\`{}\ is\ False,\ and\ must\ be\ expressed\ as\ the\ log\ of\ a\ non-\/negative\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ finite\ number\ if\ \`{}log\`{}\ is\ True.\ Iteration\ will\ stop\ when}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}res.error\ <\ atol\`{}\`{}\ or\ \ \`{}\`{}res.error\ <\ res.integral\ *\ rtol\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ preserve\_shape\ :\ bool,\ default:\ False}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ the\ following,\ "{}arguments\ of\ \`{}f\`{}"{}\ refers\ to\ the\ array\ \`{}\`{}xi\`{}\`{}\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ any\ arrays\ within\ \`{}\`{}argsi\`{}\`{}.\ Let\ \`{}\`{}shape\`{}\`{}\ be\ the\ broadcasted\ shape}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ \`{}a\`{},\ \`{}b\`{},\ and\ all\ elements\ of\ \`{}args\`{}\ (which\ is\ conceptually}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ distinct\ from\ \`{}\`{}xi\`{}\ and\ \`{}\`{}argsi\`{}\`{}\ passed\ into\ \`{}f\`{}).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00109}00109\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ When\ \`{}\`{}preserve\_shape=False\`{}\`{}\ (default),\ \`{}f\`{}\ must\ accept\ arguments}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ of\ *any*\ broadcastable\ shapes.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00112}00112\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ When\ \`{}\`{}preserve\_shape=True\`{}\`{},\ \`{}f\`{}\ must\ accept\ arguments\ of\ shape}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \`{}\`{}shape\`{}\`{}\ *or*\ \`{}\`{}shape\ +\ (n,)\`{}\`{},\ where\ \`{}\`{}(n,)\`{}\`{}\ is\ the\ number\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ abscissae\ at\ which\ the\ function\ is\ being\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00116}00116\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ either\ case,\ for\ each\ scalar\ element\ \`{}\`{}xi[j]\`{}\`{}\ within\ \`{}\`{}xi\`{}\`{},\ the\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ returned\ by\ \`{}f\`{}\ must\ include\ the\ scalar\ \`{}\`{}f(xi[j])\`{}\`{}\ at\ the\ same\ index.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Consequently,\ the\ shape\ of\ the\ output\ is\ always\ the\ shape\ of\ the\ input}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}xi\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00121}00121\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ See\ Examples.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00123}00123\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ callable,\ optional}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ optional\ user-\/supplied\ function\ to\ be\ called\ before\ the\ first}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ iteration\ and\ after\ each\ iteration.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Called\ as\ \`{}\`{}callback(res)\`{}\`{},\ where\ \`{}\`{}res\`{}\`{}\ is\ a\ \`{}\`{}\_RichResult\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00128}00128\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ similar\ to\ that\ returned\ by\ \`{}tanhsinh\`{}\ (but\ containing\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00129}00129\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ current\ iterate's\ values\ of\ all\ variables).\ If\ \`{}callback\`{}\ raises\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00130}00130\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}StopIteration\`{}\`{},\ the\ algorithm\ will\ terminate\ immediately\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}tanhsinh\`{}\ will\ return\ a\ result\ object.\ \`{}callback\`{}\ must\ not\ mutate}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}res\`{}\ or\ its\ attributes.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00133}00133\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00134}00134\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00135}00135\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00136}00136\ \textcolor{stringliteral}{\ \ \ \ res\ :\ \_RichResult}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00137}00137\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ object\ similar\ to\ an\ instance\ of\ \`{}scipy.optimize.OptimizeResult\`{}\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00138}00138\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ following\ attributes.\ (The\ descriptions\ are\ written\ as\ though\ the\ values\ will}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00139}00139\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ scalars;\ however,\ if\ \`{}f\`{}\ returns\ an\ array,\ the\ outputs\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arrays\ of\ the\ same\ shape.)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00141}00141\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ success\ :\ bool\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}True\`{}\`{}\ when\ the\ algorithm\ terminated\ successfully\ (status\ \`{}\`{}0\`{}\`{}).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ status\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ integer\ representing\ the\ exit\ status\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00147}00147\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}0\`{}\`{}\ :\ The\ algorithm\ converged\ to\ the\ specified\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}-\/1\`{}\`{}\ :\ (unused)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}-\/2\`{}\`{}\ :\ The\ maximum\ number\ of\ iterations\ was\ reached.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}-\/3\`{}\`{}\ :\ A\ non-\/finite\ value\ was\ encountered.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}-\/4\`{}\`{}\ :\ Iteration\ was\ terminated\ by\ \`{}callback\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}1\`{}\`{}\ :\ The\ algorithm\ is\ proceeding\ normally\ (in\ \`{}callback\`{}\ only).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00154}00154\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ integral\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ integral.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ error.\ Only\ available\ if\ level\ two\ or\ higher}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ has\ been\ completed;\ otherwise\ NaN.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ maxlevel\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ maximum\ refinement\ level\ used.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nfev\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00164}00164\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ quad}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00168}00168\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ Implements\ the\ algorithm\ as\ described\ in\ [1]\_\ with\ minor\ adaptations\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ finite-\/precision\ arithmetic,\ including\ some\ described\ by\ [2]\_\ and\ [3]\_.\ The}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ tanh-\/sinh\ scheme\ was\ originally\ introduced\ in\ [4]\_.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00174}00174\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ Two\ error\ estimation\ schemes\ are\ described\ in\ [1]\_\ Section\ 5:\ one\ attempts\ to}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ detect\ and\ exploit\ quadratic\ convergence;\ the\ other\ simply\ compares\ the\ integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ estimates\ at\ successive\ levels.\ While\ neither\ is\ theoretically\ rigorous\ or}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ conservative,\ both\ work\ well\ in\ practice.\ Our\ error\ estimate\ uses\ the\ minimum\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ these\ two\ schemes\ with\ a\ lower\ bound\ of\ \`{}\`{}eps\ *\ res.integral\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00180}00180\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ Due\ to\ floating-\/point\ error\ in\ the\ abscissae,\ the\ function\ may\ be\ evaluated}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ at\ the\ endpoints\ of\ the\ interval\ during\ iterations,\ but\ the\ values\ returned\ by}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ the\ function\ at\ the\ endpoints\ will\ be\ ignored.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00184}00184\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00186}00186\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Bailey,\ David\ H.,\ Karthik\ Jeyabalan,\ and\ Xiaoye\ S.\ Li.\ "{}A\ comparison\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ three\ high-\/precision\ quadrature\ schemes."{}\ Experimental\ Mathematics\ 14.3}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ (2005):\ 317-\/329.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ Vanherck,\ Joren,\ Bart\ Sorée,\ and\ Wim\ Magnus.\ "{}Tanh-\/sinh\ quadrature\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ single\ and\ multiple\ integration\ using\ floating-\/point\ arithmetic."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ arXiv\ preprint\ arXiv:2007.15057\ (2020).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ ..\ [3]\ van\ Engelen,\ Robert\ A.\ \ "{}Improving\ the\ Double\ Exponential\ Quadrature}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Tanh-\/Sinh,\ Sinh-\/Sinh\ and\ Exp-\/Sinh\ Formulas."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://www.genivia.com/files/qthsh.pdf}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ ..\ [4]\ Takahasi,\ Hidetosi,\ and\ Masatake\ Mori.\ "{}Double\ exponential\ formulas\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ numerical\ integration."{}\ Publications\ of\ the\ Research\ Institute\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Mathematical\ Sciences\ 9.3\ (1974):\ 721-\/741.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00199}00199\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ Evaluate\ the\ Gaussian\ integral:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00203}00203\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.integrate\ import\ tanhsinh}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ np.exp(-\/x**2)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00208}00208\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(f,\ -\/np.inf,\ np.inf)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00209}00209\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.integral\ \ \#\ true\ value\ is\ np.sqrt(np.pi),\ 1.7724538509055159}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ 1.7724538509055159}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.error\ \ \#\ actual\ error\ is\ 0}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ 4.0007963937534104e-\/16}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00213}00213\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ The\ value\ of\ the\ Gaussian\ function\ (bell\ curve)\ is\ nearly\ zero\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ arguments\ sufficiently\ far\ from\ zero,\ so\ the\ value\ of\ the\ integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ over\ a\ finite\ interval\ is\ nearly\ the\ same.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00217}00217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ >>>\ tanhsinh(f,\ -\/20,\ 20).integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ 1.772453850905518}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00220}00220\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ However,\ with\ unfavorable\ integration\ limits,\ the\ integration\ scheme}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ may\ not\ be\ able\ to\ find\ the\ important\ region.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00223}00223\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ >>>\ tanhsinh(f,\ -\/np.inf,\ 1000).integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ 4.500490856616431}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00226}00226\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ In\ such\ cases,\ or\ when\ there\ are\ singularities\ within\ the\ interval,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ break\ the\ integral\ into\ parts\ with\ endpoints\ at\ the\ important\ points.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00229}00229\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00230}00230\ \textcolor{stringliteral}{\ \ \ \ >>>\ tanhsinh(f,\ -\/np.inf,\ 0).integral\ +\ tanhsinh(f,\ 0,\ 1000).integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ 1.772453850905404}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00232}00232\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ For\ integration\ involving\ very\ large\ or\ very\ small\ magnitudes,\ use}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ log-\/integration.\ (For\ illustrative\ purposes,\ the\ following\ example\ shows\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ case\ in\ which\ both\ regular\ and\ log-\/integration\ work,\ but\ for\ more\ extreme}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ limits\ of\ integration,\ log-\/integration\ would\ avoid\ the\ underflow}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ experienced\ when\ evaluating\ the\ integral\ normally.)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00238}00238\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(f,\ 20,\ 30,\ rtol=1e-\/10)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.integral,\ res.error}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ (4.7819613911309014e-\/176,\ 4.670364401645202e-\/187)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ log\_f(x):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ -\/x**2}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(log\_f,\ 20,\ 30,\ log=True,\ rtol=np.log(1e-\/10))}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.exp(res.integral),\ np.exp(res.error)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ (4.7819613911306924e-\/176,\ 4.670364401645093e-\/187)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00247}00247\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ The\ limits\ of\ integration\ and\ elements\ of\ \`{}args\`{}\ may\ be\ broadcastable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ arrays,\ and\ integration\ is\ performed\ elementwise.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00250}00250\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00251}00251\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy\ import\ stats}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ >>>\ dist\ =\ stats.gausshyper(13.8,\ 3.12,\ 2.51,\ 5.18)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ >>>\ a,\ b\ =\ dist.support()}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00254}00254\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.linspace(a,\ b,\ 100)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(dist.pdf,\ a,\ x)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ dist.cdf(x)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00257}00257\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.integral,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00259}00259\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00260}00260\ \textcolor{stringliteral}{\ \ \ \ By\ default,\ \`{}preserve\_shape\`{}\ is\ False,\ and\ therefore\ the\ callable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ \`{}f\`{}\ may\ be\ called\ with\ arrays\ of\ any\ broadcastable\ shapes.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00262}00262\ \textcolor{stringliteral}{\ \ \ \ For\ example:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00263}00263\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00264}00264\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes\ =\ []}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x,\ c):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ shape\ =\ np.broadcast\_shapes(x.shape,\ c.shape)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ shapes.append(shape)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00268}00268\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ return\ np.sin(c*x)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ >>>}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ >>>\ c\ =\ [1,\ 10,\ 30,\ 100]}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00271}00271\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(f,\ 0,\ 1,\ args=(c,),\ minlevel=1)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00272}00272\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00273}00273\ \textcolor{stringliteral}{\ \ \ \ [(4,),\ (4,\ 34),\ (4,\ 32),\ (3,\ 64),\ (2,\ 128),\ (1,\ 256)]}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00274}00274\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00275}00275\ \textcolor{stringliteral}{\ \ \ \ To\ understand\ where\ these\ shapes\ are\ coming\ from\ -\/\ and\ to\ better}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00276}00276\ \textcolor{stringliteral}{\ \ \ \ understand\ how\ \`{}tanhsinh\`{}\ computes\ accurate\ results\ -\/\ note\ that}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00277}00277\ \textcolor{stringliteral}{\ \ \ \ higher\ values\ of\ \`{}\`{}c\`{}\`{}\ correspond\ with\ higher\ frequency\ sinusoids.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00278}00278\ \textcolor{stringliteral}{\ \ \ \ The\ higher\ frequency\ sinusoids\ make\ the\ integrand\ more\ complicated,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ so\ more\ function\ evaluations\ are\ required\ to\ achieve\ the\ target}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ accuracy:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00281}00281\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.nfev}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00283}00283\ \textcolor{stringliteral}{\ \ \ \ array([\ 67,\ 131,\ 259,\ 515],\ dtype=int32)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00284}00284\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00285}00285\ \textcolor{stringliteral}{\ \ \ \ The\ initial\ \`{}\`{}shape\`{}\`{},\ \`{}\`{}(4,)\`{}\`{},\ corresponds\ with\ evaluating\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ integrand\ at\ a\ single\ abscissa\ and\ all\ four\ frequencies;\ this\ is\ used}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00287}00287\ \textcolor{stringliteral}{\ \ \ \ for\ input\ validation\ and\ to\ determine\ the\ size\ and\ dtype\ of\ the\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ that\ store\ results.\ The\ next\ shape\ corresponds\ with\ evaluating\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ integrand\ at\ an\ initial\ grid\ of\ abscissae\ and\ all\ four\ frequencies.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ Successive\ calls\ to\ the\ function\ double\ the\ total\ number\ of\ abscissae\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ which\ the\ function\ has\ been\ evaluated.\ However,\ in\ later\ function}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ evaluations,\ the\ integrand\ is\ evaluated\ at\ fewer\ frequencies\ because}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ the\ corresponding\ integral\ has\ already\ converged\ to\ the\ required}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ tolerance.\ This\ saves\ function\ evaluations\ to\ improve\ performance,\ but}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00295}00295\ \textcolor{stringliteral}{\ \ \ \ it\ requires\ the\ function\ to\ accept\ arguments\ of\ any\ shape.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00296}00296\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ "{}Vector-\/valued"{}\ integrands,\ such\ as\ those\ written\ for\ use\ with}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ \`{}scipy.integrate.quad\_vec\`{},\ are\ unlikely\ to\ satisfy\ this\ requirement.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ For\ example,\ consider}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00300}00300\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00301}00301\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00302}00302\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ return\ [x,\ np.sin(10*x),\ np.cos(30*x),\ x*np.sin(100*x)**2]}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00303}00303\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ This\ integrand\ is\ not\ compatible\ with\ \`{}tanhsinh\`{}\ as\ written;\ for\ instance,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00305}00305\ \textcolor{stringliteral}{\ \ \ \ the\ shape\ of\ the\ output\ will\ not\ be\ the\ same\ as\ the\ shape\ of\ \`{}\`{}x\`{}\`{}.\ Such\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ function\ *could*\ be\ converted\ to\ a\ compatible\ form\ with\ the\ introduction\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ additional\ parameters,\ but\ this\ would\ be\ inconvenient.\ In\ such\ cases,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ a\ simpler\ solution\ would\ be\ to\ use\ \`{}preserve\_shape\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00309}00309\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes\ =\ []}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ shapes.append(x.shape)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00313}00313\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ x0,\ x1,\ x2,\ x3\ =\ x}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ [x0,\ np.sin(10*x1),\ np.cos(30*x2),\ x3*np.sin(100*x3)]}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ >>>}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ >>>\ a\ =\ np.zeros(4)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ tanhsinh(f,\ a,\ 1,\ preserve\_shape=True)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ [(4,),\ (4,\ 66),\ (4,\ 64),\ (4,\ 128),\ (4,\ 256)]}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00320}00320\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00321}00321\ \textcolor{stringliteral}{\ \ \ \ Here,\ the\ broadcasted\ shape\ of\ \`{}a\`{}\ and\ \`{}b\`{}\ is\ \`{}\`{}(4,)\`{}\`{}.\ With}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00322}00322\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}preserve\_shape=True\`{}\`{},\ the\ function\ may\ be\ called\ with\ argument}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00323}00323\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}x\`{}\`{}\ of\ shape\ \`{}\`{}(4,)\`{}\`{}\ or\ \`{}\`{}(4,\ n)\`{}\`{},\ and\ this\ is\ what\ we\ observe.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00324}00324\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00325}00325\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00326}00326\ \ \ \ \ maxfun\ =\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ unused\ right\ now}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00327}00327\ \ \ \ \ (f,\ a,\ b,\ log,\ maxfun,\ maxlevel,\ minlevel,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00328}00328\ \ \ \ \ \ atol,\ rtol,\ args,\ preserve\_shape,\ callback,\ xp)\ =\ \_tanhsinh\_iv(}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ f,\ a,\ b,\ log,\ maxfun,\ maxlevel,\ minlevel,\ atol,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ rtol,\ args,\ preserve\_shape,\ callback)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00332}00332\ \ \ \ \ \textcolor{comment}{\#\ Initialization}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00333}00333\ \ \ \ \ \textcolor{comment}{\#\ \`{}eim.\_initialize`\ does\ several\ important\ jobs,\ including}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00334}00334\ \ \ \ \ \textcolor{comment}{\#\ ensuring\ that\ limits,\ each\ of\ the\ \`{}args`,\ and\ the\ output\ of\ \`{}f`}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00335}00335\ \ \ \ \ \textcolor{comment}{\#\ broadcast\ correctly\ and\ are\ of\ consistent\ types.\ To\ save\ a\ function}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00336}00336\ \ \ \ \ \textcolor{comment}{\#\ evaluation,\ I\ pass\ the\ midpoint\ of\ the\ integration\ interval.\ This\ comes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00337}00337\ \ \ \ \ \textcolor{comment}{\#\ at\ a\ cost\ of\ some\ gymnastics\ to\ ensure\ that\ the\ midpoint\ has\ the\ right}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00338}00338\ \ \ \ \ \textcolor{comment}{\#\ shape\ and\ dtype.\ Did\ you\ know\ that\ 0d\ and\ >0d\ arrays\ follow\ different}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00339}00339\ \ \ \ \ \textcolor{comment}{\#\ type\ promotion\ rules?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00340}00340\ \ \ \ \ \textcolor{keyword}{with}\ np.errstate(over=\textcolor{stringliteral}{'ignore'},\ invalid=\textcolor{stringliteral}{'ignore'},\ divide=\textcolor{stringliteral}{'ignore'}):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ c\ =\ xp.reshape((xp\_ravel(a)\ +\ xp\_ravel(b))/2,\ a.shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ inf\_a,\ inf\_b\ =\ xp.isinf(a),\ xp.isinf(b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ c[inf\_a]\ =\ b[inf\_a]\ -\/\ 1.\ \ \textcolor{comment}{\#\ takes\ care\ of\ infinite\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ c[inf\_b]\ =\ a[inf\_b]\ +\ 1.\ \ \textcolor{comment}{\#\ takes\ care\ of\ infinite\ b}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ c[inf\_a\ \&\ inf\_b]\ =\ 0.\ \ \textcolor{comment}{\#\ takes\ care\ of\ infinite\ a\ and\ b}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ temp\ =\ eim.\_initialize(f,\ (c,),\ args,\ complex\_ok=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ preserve\_shape=preserve\_shape,\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00348}00348\ \ \ \ \ f,\ xs,\ fs,\ args,\ shape,\ dtype,\ xp\ =\ temp}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00349}00349\ \ \ \ \ a\ =\ xp\_ravel(xp.astype(xp.broadcast\_to(a,\ shape),\ dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00350}00350\ \ \ \ \ b\ =\ xp\_ravel(xp.astype(xp.broadcast\_to(b,\ shape),\ dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00352}00352\ \ \ \ \ \textcolor{comment}{\#\ Transform\ improper\ integrals}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00353}00353\ \ \ \ \ a,\ b,\ a0,\ negative,\ abinf,\ ainf,\ binf\ =\ \_transform\_integrals(a,\ b,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00354}00354\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00355}00355\ \ \ \ \ \textcolor{comment}{\#\ Define\ variables\ we'll\ need}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00356}00356\ \ \ \ \ nit,\ nfev\ =\ 0,\ 1\ \ \textcolor{comment}{\#\ one\ function\ evaluation\ performed\ above}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00357}00357\ \ \ \ \ zero\ =\ -\/xp.inf\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00358}00358\ \ \ \ \ pi\ =\ xp.asarray(xp.pi,\ dtype=dtype)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00359}00359\ \ \ \ \ maxiter\ =\ maxlevel\ -\/\ minlevel\ +\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00360}00360\ \ \ \ \ eps\ =\ xp.finfo(dtype).eps}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00361}00361\ \ \ \ \ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ rtol\ =\ 0.75*math.log(eps)\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ eps**0.75}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00364}00364\ \ \ \ \ Sn\ =\ xp\_ravel(xp.full(shape,\ zero,\ dtype=dtype))\ \ \textcolor{comment}{\#\ latest\ integral\ estimate}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00365}00365\ \ \ \ \ Sn[xp.isnan(a)\ |\ xp.isnan(b)\ |\ xp.isnan(fs[0])]\ =\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00366}00366\ \ \ \ \ Sk\ =\ xp.reshape(xp.empty\_like(Sn),\ (-\/1,\ 1))[:,\ 0:0]\ \ \textcolor{comment}{\#\ all\ integral\ estimates}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00367}00367\ \ \ \ \ aerr\ =\ xp\_ravel(xp.full(shape,\ xp.nan,\ dtype=dtype))\ \ \textcolor{comment}{\#\ absolute\ error}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00368}00368\ \ \ \ \ status\ =\ xp\_ravel(xp.full(shape,\ eim.\_EINPROGRESS,\ dtype=xp.int32))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00369}00369\ \ \ \ \ h0\ =\ \_get\_base\_step(dtype,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00370}00370\ \ \ \ \ h0\ =\ xp.real(h0)\ \textcolor{comment}{\#\ base\ step}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00372}00372\ \ \ \ \ \textcolor{comment}{\#\ For\ term\ \`{}d4`\ of\ error\ estimate\ ([1]\ Section\ 5),\ we\ need\ to\ keep\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00373}00373\ \ \ \ \ \textcolor{comment}{\#\ most\ extreme\ abscissae\ and\ corresponding\ \`{}fj`s,\ \`{}wj`s\ in\ Euler-\/Maclaurin}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00374}00374\ \ \ \ \ \textcolor{comment}{\#\ sum.\ Here,\ we\ initialize\ these\ variables.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00375}00375\ \ \ \ \ xr0\ =\ xp\_ravel(xp.full(shape,\ -\/xp.inf,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00376}00376\ \ \ \ \ fr0\ =\ xp\_ravel(xp.full(shape,\ xp.nan,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00377}00377\ \ \ \ \ wr0\ =\ xp\_ravel(xp.zeros(shape,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00378}00378\ \ \ \ \ xl0\ =\ xp\_ravel(xp.full(shape,\ xp.inf,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00379}00379\ \ \ \ \ fl0\ =\ xp\_ravel(xp.full(shape,\ xp.nan,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00380}00380\ \ \ \ \ wl0\ =\ xp\_ravel(xp.zeros(shape,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00381}00381\ \ \ \ \ d4\ =\ xp\_ravel(xp.zeros(shape,\ dtype=dtype))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00383}00383\ \ \ \ \ work\ =\ \_RichResult(}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ Sn=Sn,\ Sk=Sk,\ aerr=aerr,\ h=h0,\ log=log,\ dtype=dtype,\ pi=pi,\ eps=eps,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ a=xp.reshape(a,\ (-\/1,\ 1)),\ b=xp.reshape(b,\ (-\/1,\ 1)),\ \ \textcolor{comment}{\#\ integration\ limits}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ n=minlevel,\ nit=nit,\ nfev=nfev,\ status=status,\ \ \textcolor{comment}{\#\ iter/eval\ counts}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ xr0=xr0,\ fr0=fr0,\ wr0=wr0,\ xl0=xl0,\ fl0=fl0,\ wl0=wl0,\ d4=d4,\ \ \textcolor{comment}{\#\ err\ est}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ ainf=ainf,\ binf=binf,\ abinf=abinf,\ a0=xp.reshape(a0,\ (-\/1,\ 1)),\ \ \textcolor{comment}{\#\ transforms}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Store\ the\ xjc/wj\ pair\ cache\ in\ an\ object\ so\ they\ can't\ get\ compressed}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Using\ RichResult\ to\ allow\ dot\ notation,\ but\ a\ dictionary\ would\ suffice}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ pair\_cache=\_RichResult(xjc=\textcolor{keywordtype}{None},\ wj=\textcolor{keywordtype}{None},\ indices=[0],\ h0=\textcolor{keywordtype}{None}))\ \ \textcolor{comment}{\#\ pair\ cache}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00392}00392\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00393}00393\ \ \ \ \ \textcolor{comment}{\#\ Constant\ scalars\ don't\ need\ to\ be\ put\ in\ \`{}work`\ unless\ they\ need\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00394}00394\ \ \ \ \ \textcolor{comment}{\#\ passed\ outside\ \`{}tanhsinh`.\ Examples:\ atol,\ rtol,\ h0,\ minlevel.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00396}00396\ \ \ \ \ \textcolor{comment}{\#\ Correspondence\ between\ terms\ in\ the\ \`{}work`\ object\ and\ the\ result}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00397}00397\ \ \ \ \ res\_work\_pairs\ =\ [(\textcolor{stringliteral}{'status'},\ \textcolor{stringliteral}{'status'}),\ (\textcolor{stringliteral}{'integral'},\ \textcolor{stringliteral}{'Sn'}),}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{'error'},\ \textcolor{stringliteral}{'aerr'}),\ (\textcolor{stringliteral}{'nit'},\ \textcolor{stringliteral}{'nit'}),\ (\textcolor{stringliteral}{'nfev'},\ \textcolor{stringliteral}{'nfev'})]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00399}00399\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00400}00400\ \ \ \ \ \textcolor{keyword}{def\ }pre\_func\_eval(work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Determine\ abscissae\ at\ which\ to\ evaluate\ \`{}f`}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ work.h\ =\ h0\ /\ 2**work.n}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ xjc,\ wj\ =\ \_get\_pairs(work.n,\ h0,\ dtype=work.dtype,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ inclusive=(work.n\ ==\ minlevel),\ xp=xp,\ work=work)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ work.xj,\ work.wj\ =\ \_transform\_to\_limits(xjc,\ wj,\ work.a,\ work.b,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Perform\ abscissae\ substitutions\ for\ infinite\ limits\ of\ integration}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ xj\ =\ xp\_copy(work.xj)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ xj[work.abinf]\ =\ xj[work.abinf]\ /\ (1\ -\/\ xp.real(xj[work.abinf])**2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ xj[work.binf]\ =\ 1/xj[work.binf]\ -\/\ 1\ +\ work.a0[work.binf]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ xj[work.ainf]\ *=\ -\/1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ xj}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00413}00413\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00414}00414\ \ \ \ \ \textcolor{keyword}{def\ }post\_func\_eval(x,\ fj,\ work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Weight\ integrand\ as\ required\ by\ substitutions\ for\ infinite\ limits}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ fj[work.abinf]\ +=\ (xp.log(1\ +\ work.xj[work.abinf]**2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ -\/\ 2*xp.log(1\ -\/\ work.xj[work.abinf]**2))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ fj[work.binf]\ -\/=\ 2\ *\ xp.log(work.xj[work.binf])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ fj[work.abinf]\ *=\ ((1\ +\ work.xj[work.abinf]**2)\ /}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (1\ -\/\ work.xj[work.abinf]**2)**2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ fj[work.binf]\ *=\ work.xj[work.binf]**-\/2.}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00424}00424\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Estimate\ integral\ with\ Euler-\/Maclaurin\ Sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ fjwj,\ Sn\ =\ \_euler\_maclaurin\_sum(fj,\ work,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.Sk.shape[-\/1]:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ Snm1\ =\ work.Sk[:,\ -\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ Sn\ =\ (special.logsumexp(xp.stack([Snm1\ -\/\ math.log(2),\ Sn]),\ axis=0)\ \textcolor{keywordflow}{if}\ log}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ Snm1\ /\ 2\ +\ Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00431}00431\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ work.fjwj\ =\ fjwj}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ work.Sn\ =\ Sn}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00435}00435\ \ \ \ \ \textcolor{keyword}{def\ }check\_termination(work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Terminate\ due\ to\ convergence\ or\ encountering\ non-\/finite\ values"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ stop\ =\ xp.zeros(work.Sn.shape,\ dtype=bool)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00438}00438\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Terminate\ before\ first\ iteration\ if\ integration\ limits\ are\ equal}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ xp\_ravel(work.a\ ==\ work.b)\ \ \textcolor{comment}{\#\ ravel\ singleton\ dimension}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ zero\ =\ xp.asarray(-\/xp.inf\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ 0.)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ zero\ =\ xp.full(work.Sn.shape,\ zero,\ dtype=Sn.dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ zero[xp.isnan(Sn)]\ =\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ work.Sn[i]\ =\ zero[i]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ work.aerr[i]\ =\ zero[i]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ work.status[i]\ =\ eim.\_ECONVERGED}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ stop[i]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Terminate\ if\ convergence\ criterion\ is\ met}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ rerr,\ aerr\ =\ \_estimate\_error(work,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ (rerr\ <\ rtol)\ |\ (aerr\ <\ atol)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ work.aerr\ =\ \ xp.reshape(xp.astype(aerr,\ work.dtype),\ work.Sn.shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ work.status[i]\ =\ eim.\_ECONVERGED}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ stop[i]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Terminate\ if\ integral\ estimate\ becomes\ invalid}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ Sn\_real\ =\ xp.real(work.Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ Sn\_pos\_inf\ =\ xp.isinf(Sn\_real)\ \&\ (Sn\_real\ >\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ (Sn\_pos\_inf\ |\ xp.isnan(work.Sn))\ \&\ \string~stop}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ \string~xp.isfinite(work.Sn)\ \&\ \string~stop}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ work.status[i]\ =\ eim.\_EVALUEERR}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ stop[i]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ stop}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00469}00469\ \ \ \ \ \textcolor{keyword}{def\ }post\_termination\_check(work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ work.n\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ work.Sk\ =\ xp.concat((work.Sk,\ work.Sn[:,\ xp.newaxis]),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00473}00473\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00474}00474\ \ \ \ \ \textcolor{keyword}{def\ }customize\_result(res,\ shape):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ integration\ limits\ were\ such\ that\ b\ <\ a,\ we\ reversed\ them}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ perform\ the\ calculation,\ and\ the\ final\ result\ needs\ to\ be\ negated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{and}\ xp.any(negative):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ res[\textcolor{stringliteral}{'integral'}]\ =\ res[\textcolor{stringliteral}{'integral'}]\ +\ negative\ *\ xp.pi\ *\ 1.0j}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ res[\textcolor{stringliteral}{'integral'}][negative]\ *=\ -\/1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00481}00481\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ this\ algorithm,\ it\ seems\ more\ appropriate\ to\ report\ the\ maximum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ level\ rather\ than\ the\ number\ of\ iterations\ in\ which\ it\ was\ performed.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ res[\textcolor{stringliteral}{'maxlevel'}]\ =\ minlevel\ +\ res[\textcolor{stringliteral}{'nit'}]\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ res[\textcolor{stringliteral}{'maxlevel'}][res[\textcolor{stringliteral}{'nit'}]\ ==\ 0]\ =\ -\/1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ del\ res[\textcolor{stringliteral}{'nit'}]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ shape}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00489}00489\ \ \ \ \ \textcolor{comment}{\#\ Suppress\ all\ warnings\ initially,\ since\ there\ are\ many\ places\ in\ the\ code}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00490}00490\ \ \ \ \ \textcolor{comment}{\#\ for\ which\ this\ is\ expected\ behavior.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00491}00491\ \ \ \ \ \textcolor{keyword}{with}\ np.errstate(over=\textcolor{stringliteral}{'ignore'},\ invalid=\textcolor{stringliteral}{'ignore'},\ divide=\textcolor{stringliteral}{'ignore'}):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ res\ =\ eim.\_loop(work,\ callback,\ shape,\ maxiter,\ f,\ args,\ dtype,\ pre\_func\_eval,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ post\_func\_eval,\ check\_termination,\ post\_termination\_check,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ customize\_result,\ res\_work\_pairs,\ xp,\ preserve\_shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00495}00495\ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00496}00496\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00497}00497\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00498}00498\ \textcolor{keyword}{def\ }\_get\_base\_step(dtype,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00499}00499\ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ base\ step\ length\ for\ the\ provided\ dtype.\ Theoretically,\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00500}00500\ \ \ \ \ \textcolor{comment}{\#\ Euler-\/Maclaurin\ sum\ is\ infinite,\ but\ it\ gets\ cut\ off\ when\ either\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00501}00501\ \ \ \ \ \textcolor{comment}{\#\ weights\ underflow\ or\ the\ abscissae\ cannot\ be\ distinguished\ from\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00502}00502\ \ \ \ \ \textcolor{comment}{\#\ limits\ of\ integration.\ The\ latter\ happens\ to\ occur\ first\ for\ float32\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00503}00503\ \ \ \ \ \textcolor{comment}{\#\ float64,\ and\ it\ occurs\ when\ \`{}xjc`\ (the\ abscissa\ complement)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00504}00504\ \ \ \ \ \textcolor{comment}{\#\ in\ \`{}\_compute\_pair`\ underflows.\ We\ can\ solve\ for\ the\ argument\ \`{}tmax`\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00505}00505\ \ \ \ \ \textcolor{comment}{\#\ which\ it\ will\ underflow\ using\ [2]\ Eq.\ 13.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00506}00506\ \ \ \ \ fmin\ =\ 4*xp.finfo(dtype).smallest\_normal\ \ \textcolor{comment}{\#\ stay\ a\ little\ away\ from\ the\ limit}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00507}00507\ \ \ \ \ tmax\ =\ math.asinh(math.log(2/fmin\ -\/\ 1)\ /\ xp.pi)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00509}00509\ \ \ \ \ \textcolor{comment}{\#\ Based\ on\ this,\ we\ can\ choose\ a\ base\ step\ size\ \`{}h`\ for\ level\ 0.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00510}00510\ \ \ \ \ \textcolor{comment}{\#\ The\ number\ of\ function\ evaluations\ will\ be\ \`{}2\ +\ m*2\string^(k+1)`,\ where\ \`{}k`\ is}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00511}00511\ \ \ \ \ \textcolor{comment}{\#\ the\ level\ and\ \`{}m`\ is\ an\ integer\ we\ get\ to\ choose.\ I\ choose}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00512}00512\ \ \ \ \ \textcolor{comment}{\#\ m\ =\ \_N\_BASE\_STEPS\ =\ \`{}8`\ somewhat\ arbitrarily,\ but\ a\ rationale\ is\ that\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00513}00513\ \ \ \ \ \textcolor{comment}{\#\ power\ of\ 2\ makes\ floating\ point\ arithmetic\ more\ predictable.\ It\ also}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00514}00514\ \ \ \ \ \textcolor{comment}{\#\ results\ in\ a\ base\ step\ size\ close\ to\ \`{}1`,\ which\ is\ what\ [1]\ uses\ (and\ I}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00515}00515\ \ \ \ \ \textcolor{comment}{\#\ used\ here\ until\ I\ found\ [2]\ and\ these\ ideas\ settled).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00516}00516\ \ \ \ \ h0\ =\ tmax\ /\ \_N\_BASE\_STEPS}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00517}00517\ \ \ \ \ \textcolor{keywordflow}{return}\ xp.asarray(h0,\ dtype=dtype)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00518}00518\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00520}00520\ \_N\_BASE\_STEPS\ =\ 8}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00521}00521\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00522}00522\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00523}00523\ \textcolor{keyword}{def\ }\_compute\_pair(k,\ h0,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00524}00524\ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ abscissa-\/weight\ pairs\ for\ each\ level\ k.\ See\ [1]\ page\ 9.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00525}00525\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00526}00526\ \ \ \ \ \textcolor{comment}{\#\ For\ now,\ we\ compute\ and\ store\ in\ 64-\/bit\ precision.\ If\ higher-\/precision}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00527}00527\ \ \ \ \ \textcolor{comment}{\#\ data\ types\ become\ better\ supported,\ it\ would\ be\ good\ to\ compute\ these}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00528}00528\ \ \ \ \ \textcolor{comment}{\#\ using\ the\ highest\ precision\ available.\ Or,\ once\ there\ is\ an\ Array\ API-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00529}00529\ \ \ \ \ \textcolor{comment}{\#\ compatible\ arbitrary\ precision\ array,\ we\ can\ compute\ at\ the\ required}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00530}00530\ \ \ \ \ \textcolor{comment}{\#\ precision.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00532}00532\ \ \ \ \ \textcolor{comment}{\#\ "{}....each\ level\ k\ of\ abscissa-\/weight\ pairs\ uses\ h\ =\ 2\ **-\/k"{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00533}00533\ \ \ \ \ \textcolor{comment}{\#\ We\ adapt\ to\ floating\ point\ arithmetic\ using\ ideas\ of\ [2].}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00534}00534\ \ \ \ \ h\ =\ h0\ /\ 2**k}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00535}00535\ \ \ \ \ max\ =\ \_N\_BASE\_STEPS\ *\ 2**k}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00536}00536\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00537}00537\ \ \ \ \ \textcolor{comment}{\#\ For\ iterations\ after\ the\ first,\ "{}....the\ integrand\ function\ needs\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00538}00538\ \ \ \ \ \textcolor{comment}{\#\ evaluated\ only\ at\ the\ odd-\/indexed\ abscissas\ at\ each\ level."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00539}00539\ \ \ \ \ j\ =\ xp.arange(max+1)\ \textcolor{keywordflow}{if}\ k\ ==\ 0\ \textcolor{keywordflow}{else}\ xp.arange(1,\ max+1,\ 2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00540}00540\ \ \ \ \ jh\ =\ j\ *\ h}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00541}00541\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00542}00542\ \ \ \ \ \textcolor{comment}{\#\ "{}In\ this\ case...\ the\ weights\ wj\ =\ u1/cosh(u2)\string^2,\ where..."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00543}00543\ \ \ \ \ pi\_2\ =\ xp.pi\ /\ 2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00544}00544\ \ \ \ \ u1\ =\ pi\_2*xp.cosh(jh)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00545}00545\ \ \ \ \ u2\ =\ pi\_2*xp.sinh(jh)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00546}00546\ \ \ \ \ \textcolor{comment}{\#\ Denominators\ get\ big\ here.\ Overflow\ then\ underflow\ doesn't\ need\ warning.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00547}00547\ \ \ \ \ \textcolor{comment}{\#\ with\ np.errstate(under='ignore',\ over='ignore'):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00548}00548\ \ \ \ \ wj\ =\ u1\ /\ xp.cosh(u2)**2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00549}00549\ \ \ \ \ \textcolor{comment}{\#\ "{}We\ actually\ store\ 1-\/xj\ =\ 1/(...)."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00550}00550\ \ \ \ \ xjc\ =\ 1\ /\ (xp.exp(u2)\ *\ xp.cosh(u2))\ \ \textcolor{comment}{\#\ complement\ of\ xj\ =\ xp.tanh(u2)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00551}00551\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00552}00552\ \ \ \ \ \textcolor{comment}{\#\ When\ level\ k\ ==\ 0,\ the\ zeroth\ xj\ corresponds\ with\ xj\ =\ 0.\ To\ simplify}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00553}00553\ \ \ \ \ \textcolor{comment}{\#\ code,\ the\ function\ will\ be\ evaluated\ there\ twice;\ each\ gets\ half\ weight.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00554}00554\ \ \ \ \ wj[0]\ =\ wj[0]\ /\ 2\ \textcolor{keywordflow}{if}\ k\ ==\ 0\ \textcolor{keywordflow}{else}\ wj[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00555}00555\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00556}00556\ \ \ \ \ \textcolor{keywordflow}{return}\ xjc,\ wj\ \ \textcolor{comment}{\#\ store\ at\ full\ precision}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00557}00557\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00558}00558\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00559}00559\ \textcolor{keyword}{def\ }\_pair\_cache(k,\ h0,\ xp,\ work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00560}00560\ \ \ \ \ \textcolor{comment}{\#\ Cache\ the\ abscissa-\/weight\ pairs\ up\ to\ a\ specified\ level.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00561}00561\ \ \ \ \ \textcolor{comment}{\#\ Abscissae\ and\ weights\ of\ consecutive\ levels\ are\ concatenated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00562}00562\ \ \ \ \ \textcolor{comment}{\#\ \`{}index`\ records\ the\ indices\ that\ correspond\ with\ each\ level:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00563}00563\ \ \ \ \ \textcolor{comment}{\#\ \`{}xjc[index[k]:index[k+1]`\ extracts\ the\ level\ \`{}k`\ abscissae.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00564}00564\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(h0,\ type(work.pair\_cache.h0))\ \textcolor{keywordflow}{or}\ h0\ !=\ work.pair\_cache.h0:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ work.pair\_cache.xjc\ =\ xp.empty(0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ work.pair\_cache.wj\ =\ xp.empty(0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ work.pair\_cache.indices\ =\ [0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00569}00569\ \ \ \ \ xjcs\ =\ [work.pair\_cache.xjc]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00570}00570\ \ \ \ \ wjs\ =\ [work.pair\_cache.wj]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00571}00571\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00572}00572\ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(len(work.pair\_cache.indices)-\/1,\ k\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ xjc,\ wj\ =\ \_compute\_pair(i,\ h0,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ xjcs.append(xjc)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ wjs.append(wj)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ work.pair\_cache.indices.append(work.pair\_cache.indices[-\/1]\ +\ xjc.shape[0])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00577}00577\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00578}00578\ \ \ \ \ work.pair\_cache.xjc\ =\ xp.concat(xjcs)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00579}00579\ \ \ \ \ work.pair\_cache.wj\ =\ xp.concat(wjs)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00580}00580\ \ \ \ \ work.pair\_cache.h0\ =\ h0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00581}00581\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00583}00583\ \textcolor{keyword}{def\ }\_get\_pairs(k,\ h0,\ inclusive,\ dtype,\ xp,\ work):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00584}00584\ \ \ \ \ \textcolor{comment}{\#\ Retrieve\ the\ specified\ abscissa-\/weight\ pairs\ from\ the\ cache}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00585}00585\ \ \ \ \ \textcolor{comment}{\#\ If\ \`{}inclusive`,\ return\ all\ up\ to\ and\ including\ the\ specified\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00586}00586\ \ \ \ \ \textcolor{keywordflow}{if}\ (len(work.pair\_cache.indices)\ <=\ k+2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ isinstance\ (h0,\ type(work.pair\_cache.h0))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ h0\ !=\ work.pair\_cache.h0):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \_pair\_cache(k,\ h0,\ xp,\ work)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00590}00590\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00591}00591\ \ \ \ \ xjc\ =\ work.pair\_cache.xjc}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00592}00592\ \ \ \ \ wj\ =\ work.pair\_cache.wj}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00593}00593\ \ \ \ \ indices\ =\ work.pair\_cache.indices}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00594}00594\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00595}00595\ \ \ \ \ start\ =\ 0\ \textcolor{keywordflow}{if}\ inclusive\ \textcolor{keywordflow}{else}\ indices[k]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00596}00596\ \ \ \ \ end\ =\ indices[k+1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00597}00597\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00598}00598\ \ \ \ \ \textcolor{keywordflow}{return}\ xp.astype(xjc[start:end],\ dtype),\ xp.astype(wj[start:end],\ dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00599}00599\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00600}00600\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00601}00601\ \textcolor{keyword}{def\ }\_transform\_to\_limits(xjc,\ wj,\ a,\ b,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00602}00602\ \ \ \ \ \textcolor{comment}{\#\ Transform\ integral\ according\ to\ user-\/specified\ limits.\ This\ is\ just}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00603}00603\ \ \ \ \ \textcolor{comment}{\#\ math\ that\ follows\ from\ the\ fact\ that\ the\ standard\ limits\ are\ (-\/1,\ 1).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00604}00604\ \ \ \ \ \textcolor{comment}{\#\ Note:\ If\ we\ had\ stored\ xj\ instead\ of\ xjc,\ we\ would\ have}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00605}00605\ \ \ \ \ \textcolor{comment}{\#\ xj\ =\ alpha\ *\ xj\ +\ beta,\ where\ beta\ =\ (a\ +\ b)/2}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00606}00606\ \ \ \ \ alpha\ =\ (b\ -\/\ a)\ /\ 2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00607}00607\ \ \ \ \ xj\ =\ xp.concat((-\/alpha\ *\ xjc\ +\ b,\ alpha\ *\ xjc\ +\ a),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00608}00608\ \ \ \ \ wj\ =\ wj*alpha\ \ \textcolor{comment}{\#\ arguments\ get\ broadcasted,\ so\ we\ can't\ use\ *=}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00609}00609\ \ \ \ \ wj\ =\ xp.concat((wj,\ wj),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00611}00611\ \ \ \ \ \textcolor{comment}{\#\ Points\ at\ the\ boundaries\ can\ be\ generated\ due\ to\ finite\ precision}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00612}00612\ \ \ \ \ \textcolor{comment}{\#\ arithmetic,\ but\ these\ function\ values\ aren't\ supposed\ to\ be\ included\ in}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00613}00613\ \ \ \ \ \textcolor{comment}{\#\ the\ Euler-\/Maclaurin\ sum.\ Ideally\ we\ wouldn't\ evaluate\ the\ function\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00614}00614\ \ \ \ \ \textcolor{comment}{\#\ these\ points;\ however,\ we\ can't\ easily\ filter\ out\ points\ since\ this}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00615}00615\ \ \ \ \ \textcolor{comment}{\#\ function\ is\ vectorized.\ Instead,\ zero\ the\ weights.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00616}00616\ \ \ \ \ \textcolor{comment}{\#\ Note:\ values\ may\ have\ complex\ dtype,\ but\ have\ zero\ imaginary\ part}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00617}00617\ \ \ \ \ xj\_real,\ a\_real,\ b\_real\ =\ xp.real(xj),\ xp.real(a),\ xp.real(b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00618}00618\ \ \ \ \ invalid\ =\ (xj\_real\ <=\ a\_real)\ |\ (xj\_real\ >=\ b\_real)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00619}00619\ \ \ \ \ wj[invalid]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00620}00620\ \ \ \ \ \textcolor{keywordflow}{return}\ xj,\ wj}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00621}00621\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00622}00622\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00623}00623\ \textcolor{keyword}{def\ }\_euler\_maclaurin\_sum(fj,\ work,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00624}00624\ \ \ \ \ \textcolor{comment}{\#\ Perform\ the\ Euler-\/Maclaurin\ Sum,\ [1]\ Section\ 4}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00625}00625\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00626}00626\ \ \ \ \ \textcolor{comment}{\#\ The\ error\ estimate\ needs\ to\ know\ the\ magnitude\ of\ the\ last\ term}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00627}00627\ \ \ \ \ \textcolor{comment}{\#\ omitted\ from\ the\ Euler-\/Maclaurin\ sum.\ This\ is\ a\ bit\ involved\ because}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00628}00628\ \ \ \ \ \textcolor{comment}{\#\ it\ may\ have\ been\ computed\ at\ a\ previous\ level.\ I\ sure\ hope\ it's\ worth}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00629}00629\ \ \ \ \ \textcolor{comment}{\#\ all\ the\ trouble.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00630}00630\ \ \ \ \ xr0,\ fr0,\ wr0\ =\ work.xr0,\ work.fr0,\ work.wr0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00631}00631\ \ \ \ \ xl0,\ fl0,\ wl0\ =\ work.xl0,\ work.fl0,\ work.wl0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00633}00633\ \ \ \ \ \textcolor{comment}{\#\ It\ is\ much\ more\ convenient\ to\ work\ with\ the\ transposes\ of\ our\ work}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00634}00634\ \ \ \ \ \textcolor{comment}{\#\ variables\ here.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00635}00635\ \ \ \ \ xj,\ fj,\ wj\ =\ work.xj.T,\ fj.T,\ work.wj.T}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00636}00636\ \ \ \ \ n\_x,\ n\_active\ =\ xj.shape\ \ \textcolor{comment}{\#\ number\ of\ abscissae,\ number\ of\ active\ elements}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00638}00638\ \ \ \ \ \textcolor{comment}{\#\ We'll\ work\ with\ the\ left\ and\ right\ sides\ separately}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00639}00639\ \ \ \ \ xr,\ xl\ =\ xp\_copy(xp.reshape(xj,\ (2,\ n\_x\ //\ 2,\ n\_active)))\ \ \textcolor{comment}{\#\ this\ gets\ modified}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00640}00640\ \ \ \ \ fr,\ fl\ =\ xp.reshape(fj,\ (2,\ n\_x\ //\ 2,\ n\_active))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00641}00641\ \ \ \ \ wr,\ wl\ =\ xp.reshape(wj,\ (2,\ n\_x\ //\ 2,\ n\_active))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00642}00642\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00643}00643\ \ \ \ \ invalid\_r\ =\ \string~xp.isfinite(fr)\ |\ (wr\ ==\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00644}00644\ \ \ \ \ invalid\_l\ =\ \string~xp.isfinite(fl)\ |\ (wl\ ==\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00645}00645\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00646}00646\ \ \ \ \ \textcolor{comment}{\#\ integer\ index\ of\ the\ maximum\ abscissa\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00647}00647\ \ \ \ \ xr[invalid\_r]\ =\ -\/xp.inf}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00648}00648\ \ \ \ \ ir\ =\ xp.argmax(xp.real(xr),\ axis=0,\ keepdims=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00649}00649\ \ \ \ \ \textcolor{comment}{\#\ abscissa,\ function\ value,\ and\ weight\ at\ this\ index}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00650}00650\ \ \ \ \ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00651}00651\ \ \ \ \ xr\_max\ =\ xp.take\_along\_axis(xr,\ ir,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00652}00652\ \ \ \ \ fr\_max\ =\ xp.take\_along\_axis(fr,\ ir,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00653}00653\ \ \ \ \ wr\_max\ =\ xp.take\_along\_axis(wr,\ ir,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00654}00654\ \ \ \ \ \textcolor{comment}{\#\ boolean\ indices\ at\ which\ maximum\ abscissa\ at\ this\ level\ exceeds}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00655}00655\ \ \ \ \ \textcolor{comment}{\#\ the\ incumbent\ maximum\ abscissa\ (from\ all\ previous\ levels)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00656}00656\ \ \ \ \ \textcolor{comment}{\#\ note:\ abscissa\ may\ have\ complex\ dtype,\ but\ will\ have\ zero\ imaginary\ part}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00657}00657\ \ \ \ \ j\ =\ xp.real(xr\_max)\ >\ xp.real(xr0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00658}00658\ \ \ \ \ \textcolor{comment}{\#\ Update\ record\ of\ the\ incumbent\ abscissa,\ function\ value,\ and\ weight}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00659}00659\ \ \ \ \ xr0[j]\ =\ xr\_max[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00660}00660\ \ \ \ \ fr0[j]\ =\ fr\_max[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00661}00661\ \ \ \ \ wr0[j]\ =\ wr\_max[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00662}00662\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00663}00663\ \ \ \ \ \textcolor{comment}{\#\ integer\ index\ of\ the\ minimum\ abscissa\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00664}00664\ \ \ \ \ xl[invalid\_l]\ =\ xp.inf}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00665}00665\ \ \ \ \ il\ =\ xp.argmin(xp.real(xl),\ axis=0,\ keepdims=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00666}00666\ \ \ \ \ \textcolor{comment}{\#\ abscissa,\ function\ value,\ and\ weight\ at\ this\ index}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00667}00667\ \ \ \ \ xl\_min\ =\ xp.take\_along\_axis(xl,\ il,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00668}00668\ \ \ \ \ fl\_min\ =\ xp.take\_along\_axis(fl,\ il,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00669}00669\ \ \ \ \ wl\_min\ =\ xp.take\_along\_axis(wl,\ il,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00670}00670\ \ \ \ \ \textcolor{comment}{\#\ boolean\ indices\ at\ which\ minimum\ abscissa\ at\ this\ level\ is\ less\ than}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00671}00671\ \ \ \ \ \textcolor{comment}{\#\ the\ incumbent\ minimum\ abscissa\ (from\ all\ previous\ levels)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00672}00672\ \ \ \ \ \textcolor{comment}{\#\ note:\ abscissa\ may\ have\ complex\ dtype,\ but\ will\ have\ zero\ imaginary\ part}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00673}00673\ \ \ \ \ j\ =\ xp.real(xl\_min)\ <\ xp.real(xl0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00674}00674\ \ \ \ \ \textcolor{comment}{\#\ Update\ record\ of\ the\ incumbent\ abscissa,\ function\ value,\ and\ weight}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00675}00675\ \ \ \ \ xl0[j]\ =\ xl\_min[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00676}00676\ \ \ \ \ fl0[j]\ =\ fl\_min[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00677}00677\ \ \ \ \ wl0[j]\ =\ wl\_min[j]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00678}00678\ \ \ \ \ fj\ =\ fj.T}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00679}00679\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00680}00680\ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ error\ estimate\ \`{}d4`\ -\/\ the\ magnitude\ of\ the\ leftmost\ or}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00681}00681\ \ \ \ \ \textcolor{comment}{\#\ rightmost\ term,\ whichever\ is\ greater.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00682}00682\ \ \ \ \ flwl0\ =\ fl0\ +\ xp.log(wl0)\ \textcolor{keywordflow}{if}\ work.log\ \textcolor{keywordflow}{else}\ fl0\ *\ wl0\ \ \textcolor{comment}{\#\ leftmost\ term}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00683}00683\ \ \ \ \ frwr0\ =\ fr0\ +\ xp.log(wr0)\ \textcolor{keywordflow}{if}\ work.log\ \textcolor{keywordflow}{else}\ fr0\ *\ wr0\ \ \textcolor{comment}{\#\ rightmost\ term}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00684}00684\ \ \ \ \ magnitude\ =\ xp.real\ \textcolor{keywordflow}{if}\ work.log\ \textcolor{keywordflow}{else}\ xp.abs}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00685}00685\ \ \ \ \ work.d4\ =\ xp.maximum(magnitude(flwl0),\ magnitude(frwr0))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00686}00686\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00687}00687\ \ \ \ \ \textcolor{comment}{\#\ There\ are\ two\ approaches\ to\ dealing\ with\ function\ values\ that\ are}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00688}00688\ \ \ \ \ \textcolor{comment}{\#\ numerically\ infinite\ due\ to\ approaching\ a\ singularity\ -\/\ zero\ them,\ or}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00689}00689\ \ \ \ \ \textcolor{comment}{\#\ replace\ them\ with\ the\ function\ value\ at\ the\ nearest\ non-\/infinite\ point.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00690}00690\ \ \ \ \ \textcolor{comment}{\#\ [3]\ pg.\ 22\ suggests\ the\ latter,\ so\ let's\ do\ that\ given\ that\ we\ have\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00691}00691\ \ \ \ \ \textcolor{comment}{\#\ information.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00692}00692\ \ \ \ \ fr0b\ =\ xp.broadcast\_to(fr0[xp.newaxis,\ :],\ fr.shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00693}00693\ \ \ \ \ fl0b\ =\ xp.broadcast\_to(fl0[xp.newaxis,\ :],\ fl.shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00694}00694\ \ \ \ \ fr[invalid\_r]\ =\ fr0b[invalid\_r]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00695}00695\ \ \ \ \ fl[invalid\_l]\ =\ fl0b[invalid\_l]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00696}00696\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00697}00697\ \ \ \ \ \textcolor{comment}{\#\ When\ wj\ is\ zero,\ log\ emits\ a\ warning}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00698}00698\ \ \ \ \ \textcolor{comment}{\#\ with\ np.errstate(divide='ignore'):}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00699}00699\ \ \ \ \ fjwj\ =\ fj\ +\ xp.log(work.wj)\ \textcolor{keywordflow}{if}\ work.log\ \textcolor{keywordflow}{else}\ fj\ *\ work.wj}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00700}00700\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00701}00701\ \ \ \ \ \textcolor{comment}{\#\ update\ integral\ estimate}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00702}00702\ \ \ \ \ Sn\ =\ (special.logsumexp(fjwj\ +\ xp.log(work.h),\ axis=-\/1)\ \textcolor{keywordflow}{if}\ work.log}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ xp.sum(fjwj,\ axis=-\/1)\ *\ work.h)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00704}00704\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00705}00705\ \ \ \ \ work.xr0,\ work.fr0,\ work.wr0\ =\ xr0,\ fr0,\ wr0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00706}00706\ \ \ \ \ work.xl0,\ work.fl0,\ work.wl0\ =\ xl0,\ fl0,\ wl0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00707}00707\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00708}00708\ \ \ \ \ \textcolor{keywordflow}{return}\ fjwj,\ Sn}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00709}00709\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00710}00710\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00711}00711\ \textcolor{keyword}{def\ }\_estimate\_error(work,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00712}00712\ \ \ \ \ \textcolor{comment}{\#\ Estimate\ the\ error\ according\ to\ [1]\ Section\ 5}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00713}00713\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00714}00714\ \ \ \ \ \textcolor{keywordflow}{if}\ work.n\ ==\ 0\ \textcolor{keywordflow}{or}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ paper\ says\ to\ use\ "{}one"{}\ as\ the\ error\ before\ it\ can\ be\ calculated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NaN\ seems\ to\ be\ more\ appropriate.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ nan\ =\ xp.full\_like(work.Sn,\ xp.nan)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ nan,\ nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00719}00719\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00720}00720\ \ \ \ \ indices\ =\ work.pair\_cache.indices}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00721}00721\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00722}00722\ \ \ \ \ n\_active\ =\ work.Sn.shape[0]\ \ \textcolor{comment}{\#\ number\ of\ active\ elements}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00723}00723\ \ \ \ \ axis\_kwargs\ =\ dict(axis=-\/1,\ keepdims=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00724}00724\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00725}00725\ \ \ \ \ \textcolor{comment}{\#\ With\ a\ jump\ start\ (starting\ at\ level\ higher\ than\ 0),\ we\ haven't}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00726}00726\ \ \ \ \ \textcolor{comment}{\#\ explicitly\ calculated\ the\ integral\ estimate\ at\ lower\ levels.\ But\ we\ have}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00727}00727\ \ \ \ \ \textcolor{comment}{\#\ all\ the\ function\ value-\/weight\ products,\ so\ we\ can\ compute\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00728}00728\ \ \ \ \ \textcolor{comment}{\#\ lower-\/level\ estimates.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00729}00729\ \ \ \ \ \textcolor{keywordflow}{if}\ work.Sk.shape[-\/1]\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ h\ =\ 2\ *\ work.h\ \ \textcolor{comment}{\#\ step\ size\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ n\_x\ =\ indices[work.n]\ \ \textcolor{comment}{\#\ number\ of\ abscissa\ up\ to\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ right\ and\ left\ fjwj\ terms\ from\ all\ levels\ are\ concatenated\ along}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ last\ axis.\ Get\ out\ only\ the\ terms\ up\ to\ this\ level.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ fjwj\_rl\ =\ xp.reshape(work.fjwj,\ (n\_active,\ 2,\ -\/1))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ fjwj\ =\ xp.reshape(fjwj\_rl[:,\ :,\ :n\_x],\ (n\_active,\ 2*n\_x))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ Euler-\/Maclaurin\ sum\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ Snm1\ =\ (special.logsumexp(fjwj,\ **axis\_kwargs)\ +\ xp.log(h)\ \textcolor{keywordflow}{if}\ work.log}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ xp.sum(fjwj,\ **axis\_kwargs)\ *\ h)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ work.Sk\ =\ xp.concat((Snm1,\ work.Sk),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00740}00740\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00741}00741\ \ \ \ \ \textcolor{keywordflow}{if}\ work.n\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ nan\ =\ xp.full\_like(work.Sn,\ xp.nan)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ nan,\ nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00744}00744\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00745}00745\ \ \ \ \ \textcolor{comment}{\#\ The\ paper\ says\ not\ to\ calculate\ the\ error\ for\ n<=2,\ but\ it's\ not\ clear}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00746}00746\ \ \ \ \ \textcolor{comment}{\#\ about\ whether\ it\ starts\ at\ level\ 0\ or\ level\ 1.\ We\ start\ at\ level\ 0,\ so}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00747}00747\ \ \ \ \ \textcolor{comment}{\#\ why\ not\ compute\ the\ error\ beginning\ in\ level\ 2?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00748}00748\ \ \ \ \ \textcolor{keywordflow}{if}\ work.Sk.shape[-\/1]\ <\ 2:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ h\ =\ 4\ *\ work.h\ \ \textcolor{comment}{\#\ step\ size\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ n\_x\ =\ indices[work.n-\/1]\ \ \textcolor{comment}{\#\ number\ of\ abscissa\ up\ to\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ right\ and\ left\ fjwj\ terms\ from\ all\ levels\ are\ concatenated\ along}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ last\ axis.\ Get\ out\ only\ the\ terms\ up\ to\ this\ level.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ fjwj\_rl\ =\ xp.reshape(work.fjwj,\ (work.Sn.shape[0],\ 2,\ -\/1))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ fjwj\ =\ xp.reshape(fjwj\_rl[...,\ :n\_x],\ (n\_active,\ 2*n\_x))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ Euler-\/Maclaurin\ sum\ at\ this\ level}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ Snm2\ =\ (special.logsumexp(fjwj,\ **axis\_kwargs)\ +\ xp.log(h)\ \textcolor{keywordflow}{if}\ work.log}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ xp.sum(fjwj,\ **axis\_kwargs)\ *\ h)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ work.Sk\ =\ xp.concat((Snm2,\ work.Sk),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00759}00759\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00760}00760\ \ \ \ \ Snm2\ =\ work.Sk[...,\ -\/2]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00761}00761\ \ \ \ \ Snm1\ =\ work.Sk[...,\ -\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00762}00762\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00763}00763\ \ \ \ \ e1\ =\ xp.asarray(work.eps)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00764}00764\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00765}00765\ \ \ \ \ \textcolor{keywordflow}{if}\ work.log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ log\_e1\ =\ xp.log(e1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Currently,\ only\ real\ integrals\ are\ supported\ in\ log-\/scale.\ All}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ complex\ values\ have\ imaginary\ part\ in\ increments\ of\ pi*j,\ which\ just}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ carries\ sign\ information\ of\ the\ original\ integral,\ so\ use\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}xp.real`\ here\ is\ equivalent\ to\ absolute\ value\ in\ real\ scale.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ d1\ =\ xp.real(special.logsumexp(xp.stack([work.Sn,\ Snm1\ +\ work.pi*1j]),\ axis=0))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ d2\ =\ xp.real(special.logsumexp(xp.stack([work.Sn,\ Snm2\ +\ work.pi*1j]),\ axis=0))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ d3\ =\ log\_e1\ +\ xp.max(xp.real(work.fjwj),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ d4\ =\ work.d4}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ d5\ =\ log\_e1\ +\ xp.real(work.Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ temp\ =\ xp.where(d1\ >\ -\/xp.inf,\ d1\ **\ 2\ /\ d2,\ -\/xp.inf)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ ds\ =\ xp.stack([temp,\ 2\ *\ d1,\ d3,\ d4])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ aerr\ =\ xp.clip(xp.max(ds,\ axis=0),\ d5,\ d1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ rerr\ =\ aerr\ -\/\ xp.real(work.Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00780}00780\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ explicit\ computation\ of\ log10\ of\ each\ of\ these\ is\ unnecessary.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00782}00782\ \ \ \ \ \ \ \ \ d1\ =\ xp.abs(work.Sn\ -\/\ Snm1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ d2\ =\ xp.abs(work.Sn\ -\/\ Snm2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ d3\ =\ e1\ *\ xp.max(xp.abs(work.fjwj),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ d4\ =\ work.d4}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ d5\ =\ e1\ *\ xp.abs(work.Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ temp\ =\ xp.where(d1\ >\ 0,\ d1**(xp.log(d1)/xp.log(d2)),\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ ds\ =\ xp.stack([temp,\ d1**2,\ d3,\ d4])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ aerr\ =\ xp.clip(xp.max(ds,\ axis=0),\ d5,\ d1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ rerr\ =\ aerr/xp.abs(work.Sn)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00791}00791\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00792}00792\ \ \ \ \ \textcolor{keywordflow}{return}\ rerr,\ aerr}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00793}00793\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00794}00794\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00795}00795\ \textcolor{keyword}{def\ }\_transform\_integrals(a,\ b,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00796}00796\ \ \ \ \ \textcolor{comment}{\#\ Transform\ integrals\ to\ a\ form\ with\ finite\ a\ <=\ b}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00797}00797\ \ \ \ \ \textcolor{comment}{\#\ For\ b\ ==\ a\ (even\ infinite),\ we\ ensure\ that\ the\ limits\ remain\ equal}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00798}00798\ \ \ \ \ \textcolor{comment}{\#\ For\ b\ <\ a,\ we\ reverse\ the\ limits\ and\ will\ multiply\ the\ final\ result\ by\ -\/1}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00799}00799\ \ \ \ \ \textcolor{comment}{\#\ For\ infinite\ limit\ on\ the\ right,\ we\ use\ the\ substitution\ x\ =\ 1/t\ -\/\ 1\ +\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00800}00800\ \ \ \ \ \textcolor{comment}{\#\ For\ infinite\ limit\ on\ the\ left,\ we\ substitute\ x\ =\ -\/x\ and\ treat\ as\ above}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00801}00801\ \ \ \ \ \textcolor{comment}{\#\ For\ infinite\ limits,\ we\ substitute\ x\ =\ t\ /\ (1-\/t**2)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00802}00802\ \ \ \ \ ab\_same\ =\ (a\ ==\ b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00803}00803\ \ \ \ \ a[ab\_same],\ b[ab\_same]\ =\ 1,\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00804}00804\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00805}00805\ \ \ \ \ \textcolor{comment}{\#\ \`{}a,\ b`\ may\ have\ complex\ dtype\ but\ have\ zero\ imaginary\ part}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00806}00806\ \ \ \ \ negative\ =\ xp.real(b)\ <\ xp.real(a)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00807}00807\ \ \ \ \ a[negative],\ b[negative]\ =\ b[negative],\ a[negative]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00808}00808\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00809}00809\ \ \ \ \ abinf\ =\ xp.isinf(a)\ \&\ xp.isinf(b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00810}00810\ \ \ \ \ a[abinf],\ b[abinf]\ =\ -\/1,\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00811}00811\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00812}00812\ \ \ \ \ ainf\ =\ xp.isinf(a)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00813}00813\ \ \ \ \ a[ainf],\ b[ainf]\ =\ -\/b[ainf],\ -\/a[ainf]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00814}00814\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00815}00815\ \ \ \ \ binf\ =\ xp.isinf(b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00816}00816\ \ \ \ \ a0\ =\ xp\_copy(a)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00817}00817\ \ \ \ \ a[binf],\ b[binf]\ =\ 0,\ 1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00818}00818\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00819}00819\ \ \ \ \ \textcolor{keywordflow}{return}\ a,\ b,\ a0,\ negative,\ abinf,\ ainf,\ binf}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00820}00820\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00821}00821\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00822}00822\ \textcolor{keyword}{def\ }\_tanhsinh\_iv(f,\ a,\ b,\ log,\ maxfun,\ maxlevel,\ minlevel,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ atol,\ rtol,\ args,\ preserve\_shape,\ callback):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00824}00824\ \ \ \ \ \textcolor{comment}{\#\ Input\ validation\ and\ standardization}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00825}00825\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00826}00826\ \ \ \ \ xp\ =\ array\_namespace(a,\ b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00827}00827\ \ \ \ \ a,\ b\ =\ xp\_promote(a,\ b,\ broadcast=\textcolor{keyword}{True},\ force\_floating=\textcolor{keyword}{True},\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00828}00828\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00829}00829\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}f`\ must\ be\ callable.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00830}00830\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(f):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00832}00832\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00833}00833\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'All\ elements\ of\ \`{}a`\ and\ \`{}b`\ must\ be\ real\ numbers.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00834}00834\ \ \ \ \ \textcolor{keywordflow}{if}\ (xp.isdtype(a.dtype,\ \textcolor{stringliteral}{'complex\ floating'})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ xp.isdtype(b.dtype,\ \textcolor{stringliteral}{'complex\ floating'})):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00837}00837\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00838}00838\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}log`\ must\ be\ True\ or\ False.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00839}00839\ \ \ \ \ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{keyword}{True},\ \textcolor{keyword}{False}\}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00841}00841\ \ \ \ \ log\ =\ bool(log)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00842}00842\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00843}00843\ \ \ \ \ \textcolor{keywordflow}{if}\ atol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00844}00844\ \ \ \ \ \ \ \ \ atol\ =\ -\/xp.inf\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00845}00845\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00846}00846\ \ \ \ \ rtol\_temp\ =\ rtol\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ 0.}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00847}00847\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00848}00848\ \ \ \ \ \textcolor{comment}{\#\ using\ NumPy\ for\ convenience\ here;\ these\ are\ just\ floats,\ not\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00849}00849\ \ \ \ \ params\ =\ np.asarray([atol,\ rtol\_temp,\ 0.])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00850}00850\ \ \ \ \ message\ =\ \textcolor{stringliteral}{"{}\`{}atol`\ and\ \`{}rtol`\ must\ be\ real\ numbers."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00851}00851\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ np.issubdtype(params.dtype,\ np.floating):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00852}00852\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00853}00853\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00854}00854\ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}atol`\ and\ \`{}rtol`\ may\ not\ be\ positive\ infinity.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.any(np.isposinf(params)):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00858}00858\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00859}00859\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}atol`\ and\ \`{}rtol`\ must\ be\ non-\/negative\ and\ finite.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00860}00860\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.any(params\ <\ 0)\ \textcolor{keywordflow}{or}\ np.any(np.isinf(params)):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00861}00861\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00862}00862\ \ \ \ \ atol\ =\ params[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00863}00863\ \ \ \ \ rtol\ =\ rtol\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ params[1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00864}00864\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00865}00865\ \ \ \ \ BIGINT\ =\ float(2**62)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00866}00866\ \ \ \ \ \textcolor{keywordflow}{if}\ maxfun\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ maxlevel\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ maxlevel\ =\ 10}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00868}00868\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00869}00869\ \ \ \ \ maxfun\ =\ BIGINT\ \textcolor{keywordflow}{if}\ maxfun\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ maxfun}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00870}00870\ \ \ \ \ maxlevel\ =\ BIGINT\ \textcolor{keywordflow}{if}\ maxlevel\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ maxlevel}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00871}00871\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00872}00872\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}maxfun`,\ \`{}maxlevel`,\ and\ \`{}minlevel`\ must\ be\ integers.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00873}00873\ \ \ \ \ params\ =\ np.asarray([maxfun,\ maxlevel,\ minlevel])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00874}00874\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (np.issubdtype(params.dtype,\ np.number)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ np.all(np.isreal(params))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ np.all(params.astype(np.int64)\ ==\ params)):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00878}00878\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}maxfun`,\ \`{}maxlevel`,\ and\ \`{}minlevel`\ must\ be\ non-\/negative.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00879}00879\ \ \ \ \ \textcolor{keywordflow}{if}\ np.any(params\ <\ 0):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00881}00881\ \ \ \ \ maxfun,\ maxlevel,\ minlevel\ =\ params.astype(np.int64)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00882}00882\ \ \ \ \ minlevel\ =\ min(minlevel,\ maxlevel)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00883}00883\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00884}00884\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ np.iterable(args):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00885}00885\ \ \ \ \ \ \ \ \ args\ =\ (args,)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00886}00886\ \ \ \ \ args\ =\ (xp.asarray(arg)\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00887}00887\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00888}00888\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}preserve\_shape`\ must\ be\ True\ or\ False.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00889}00889\ \ \ \ \ \textcolor{keywordflow}{if}\ preserve\_shape\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{keyword}{True},\ \textcolor{keyword}{False}\}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00890}00890\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00891}00891\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00892}00892\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ callable(callback):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{'\`{}callback`\ must\ be\ callable.'})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00894}00894\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00895}00895\ \ \ \ \ \textcolor{keywordflow}{return}\ (f,\ a,\ b,\ log,\ maxfun,\ maxlevel,\ minlevel,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ \ \ \ \ atol,\ rtol,\ args,\ preserve\_shape,\ callback,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00897}00897\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00898}00898\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00899}00899\ \textcolor{keyword}{def\ }\_nsum\_iv(f,\ a,\ b,\ step,\ args,\ log,\ maxterms,\ tolerances):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00900}00900\ \ \ \ \ \textcolor{comment}{\#\ Input\ validation\ and\ standardization}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00901}00901\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00902}00902\ \ \ \ \ xp\ =\ array\_namespace(a,\ b,\ step)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00903}00903\ \ \ \ \ a,\ b,\ step\ =\ xp\_promote(a,\ b,\ step,\ broadcast=\textcolor{keyword}{True},\ force\_floating=\textcolor{keyword}{True},\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00904}00904\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00905}00905\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}f`\ must\ be\ callable.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00906}00906\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(f):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00908}00908\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00909}00909\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'All\ elements\ of\ \`{}a`,\ \`{}b`,\ and\ \`{}step`\ must\ be\ real\ numbers.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00910}00910\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ xp.isdtype(a.dtype,\ (\textcolor{stringliteral}{'integral'},\ \textcolor{stringliteral}{'real\ floating'})):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00911}00911\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00912}00912\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00913}00913\ \ \ \ \ valid\_b\ =\ b\ >=\ a\ \ \textcolor{comment}{\#\ NaNs\ will\ be\ False}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00914}00914\ \ \ \ \ valid\_step\ =\ xp.isfinite(step)\ \&\ (step\ >\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00915}00915\ \ \ \ \ valid\_abstep\ =\ valid\_b\ \&\ valid\_step}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00916}00916\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00917}00917\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}log`\ must\ be\ True\ or\ False.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00918}00918\ \ \ \ \ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{keyword}{True},\ \textcolor{keyword}{False}\}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00920}00920\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00921}00921\ \ \ \ \ tolerances\ =\ \{\}\ \textcolor{keywordflow}{if}\ tolerances\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ tolerances}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00922}00922\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00923}00923\ \ \ \ \ atol\ =\ tolerances.get(\textcolor{stringliteral}{'atol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00924}00924\ \ \ \ \ \textcolor{keywordflow}{if}\ atol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ atol\ =\ -\/xp.inf\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00926}00926\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00927}00927\ \ \ \ \ rtol\ =\ tolerances.get(\textcolor{stringliteral}{'rtol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00928}00928\ \ \ \ \ rtol\_temp\ =\ rtol\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ 0.}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00929}00929\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00930}00930\ \ \ \ \ \textcolor{comment}{\#\ using\ NumPy\ for\ convenience\ here;\ these\ are\ just\ floats,\ not\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00931}00931\ \ \ \ \ params\ =\ np.asarray([atol,\ rtol\_temp,\ 0.])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00932}00932\ \ \ \ \ message\ =\ \textcolor{stringliteral}{"{}\`{}atol`\ and\ \`{}rtol`\ must\ be\ real\ numbers."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00933}00933\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ np.issubdtype(params.dtype,\ np.floating):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00935}00935\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00936}00936\ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00937}00937\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}atol`,\ \`{}rtol`\ may\ not\ be\ positive\ infinity\ or\ NaN.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.any(np.isposinf(params)\ |\ np.isnan(params)):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00940}00940\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}atol`,\ and\ \`{}rtol`\ must\ be\ non-\/negative\ and\ finite.'}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.any((params\ <\ 0)\ |\ (\string~np.isfinite(params))):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00944}00944\ \ \ \ \ atol\ =\ params[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00945}00945\ \ \ \ \ rtol\ =\ rtol\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ params[1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00946}00946\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00947}00947\ \ \ \ \ maxterms\_int\ =\ int(maxterms)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00948}00948\ \ \ \ \ \textcolor{keywordflow}{if}\ maxterms\_int\ !=\ maxterms\ \textcolor{keywordflow}{or}\ maxterms\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00949}00949\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{"{}\`{}maxterms`\ must\ be\ a\ non-\/negative\ integer."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00950}00950\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00951}00951\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00952}00952\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ np.iterable(args):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00953}00953\ \ \ \ \ \ \ \ \ args\ =\ (args,)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00954}00954\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00955}00955\ \ \ \ \ \textcolor{keywordflow}{return}\ f,\ a,\ b,\ step,\ valid\_abstep,\ args,\ log,\ maxterms\_int,\ atol,\ rtol,\ xp}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00956}00956\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00957}00957\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00958}00958\ \textcolor{keyword}{def\ }nsum(f,\ a,\ b,\ *,\ step=1,\ args=(),\ log=\textcolor{keyword}{False},\ maxterms=int(2**20),\ tolerances=\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00959}00959\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}Evaluate\ a\ convergent\ finite\ or\ infinite\ series.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00960}00960\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00961}00961\ \textcolor{stringliteral}{\ \ \ \ For\ finite\ \`{}a\`{}\ and\ \`{}b\`{},\ this\ evaluates::}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00962}00962\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00963}00963\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ f(a\ +\ np.arange(n)*step).sum()}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00964}00964\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00965}00965\ \textcolor{stringliteral}{\ \ \ \ where\ \`{}\`{}n\ =\ int((b\ -\/\ a)\ /\ step)\ +\ 1\`{}\`{},\ where\ \`{}f\`{}\ is\ smooth,\ positive,\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00966}00966\ \textcolor{stringliteral}{\ \ \ \ unimodal.\ The\ number\ of\ terms\ in\ the\ sum\ may\ be\ very\ large\ or\ infinite,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00967}00967\ \textcolor{stringliteral}{\ \ \ \ in\ which\ case\ a\ partial\ sum\ is\ evaluated\ directly\ and\ the\ remainder\ is}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00968}00968\ \textcolor{stringliteral}{\ \ \ \ approximated\ using\ integration.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00969}00969\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00970}00970\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00971}00971\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00972}00972\ \textcolor{stringliteral}{\ \ \ \ f\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00973}00973\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ that\ evaluates\ terms\ to\ be\ summed.\ The\ signature\ must\ be::}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00974}00974\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00975}00975\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ f(x:\ ndarray,\ *args)\ -\/>\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00976}00976\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00977}00977\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ each\ element\ of\ \`{}\`{}x\`{}\`{}\ is\ a\ finite\ real\ and\ \`{}\`{}args\`{}\`{}\ is\ a\ tuple,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00978}00978\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ which\ may\ contain\ an\ arbitrary\ number\ of\ arrays\ that\ are\ broadcastable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00979}00979\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ with\ \`{}\`{}x\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00980}00980\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00981}00981\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}f\`{}\ must\ be\ an\ elementwise\ function:\ each\ element\ \`{}\`{}f(x)[i]\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00982}00982\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ equal\ \`{}\`{}f(x[i])\`{}\`{}\ for\ all\ indices\ \`{}\`{}i\`{}\`{}.\ It\ must\ not\ mutate\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00983}00983\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ array\ \`{}\`{}x\`{}\`{}\ or\ the\ arrays\ in\ \`{}\`{}args\`{}\`{},\ and\ it\ must\ return\ NaN\ where}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00984}00984\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ argument\ is\ NaN.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00985}00985\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00986}00986\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}f\`{}\ must\ represent\ a\ smooth,\ positive,\ unimodal\ function\ of\ \`{}x\`{}\ defined\ at}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00987}00987\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *all\ reals*\ between\ \`{}a\`{}\ and\ \`{}b\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00988}00988\ \textcolor{stringliteral}{\ \ \ \ a,\ b\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00989}00989\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Real\ lower\ and\ upper\ limits\ of\ summed\ terms.\ Must\ be\ broadcastable.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00990}00990\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Each\ element\ of\ \`{}a\`{}\ must\ be\ less\ than\ the\ corresponding\ element\ in\ \`{}b\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00991}00991\ \textcolor{stringliteral}{\ \ \ \ step\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00992}00992\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Finite,\ positive,\ real\ step\ between\ summed\ terms.\ Must\ be\ broadcastable}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00993}00993\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ with\ \`{}a\`{}\ and\ \`{}b\`{}.\ Note\ that\ the\ number\ of\ terms\ included\ in\ the\ sum\ will}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00994}00994\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ \`{}\`{}floor((b\ -\/\ a)\ /\ step)\`{}\`{}\ +\ 1;\ adjust\ \`{}b\`{}\ accordingly\ to\ ensure}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00995}00995\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ that\ \`{}\`{}f(b)\`{}\`{}\ is\ included\ if\ intended.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00996}00996\ \textcolor{stringliteral}{\ \ \ \ args\ :\ tuple\ of\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00997}00997\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Additional\ positional\ arguments\ to\ be\ passed\ to\ \`{}f\`{}.\ Must\ be\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00998}00998\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ broadcastable\ with\ \`{}a\`{},\ \`{}b\`{},\ and\ \`{}step\`{}.\ If\ the\ callable\ to\ be\ summed}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l00999}00999\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ requires\ arguments\ that\ are\ not\ broadcastable\ with\ \`{}a\`{},\ \`{}b\`{},\ and\ \`{}step\`{},}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01000}01000\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ wrap\ that\ callable\ with\ \`{}f\`{}\ such\ that\ \`{}f\`{}\ accepts\ only\ \`{}x\`{}\ and}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01001}01001\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ broadcastable\ \`{}\`{}*args\`{}\`{}.\ See\ Examples.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01002}01002\ \textcolor{stringliteral}{\ \ \ \ log\ :\ bool,\ default:\ False}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01003}01003\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Setting\ to\ True\ indicates\ that\ \`{}f\`{}\ returns\ the\ log\ of\ the\ terms}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01004}01004\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ that\ \`{}atol\`{}\ and\ \`{}rtol\`{}\ are\ expressed\ as\ the\ logs\ of\ the\ absolute}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01005}01005\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ relative\ errors.\ In\ this\ case,\ the\ result\ object\ will\ contain\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01006}01006\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ log\ of\ the\ sum\ and\ error.\ This\ is\ useful\ for\ summands\ for\ which}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01007}01007\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ numerical\ underflow\ or\ overflow\ would\ lead\ to\ inaccuracies.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01008}01008\ \textcolor{stringliteral}{\ \ \ \ maxterms\ :\ int,\ default:\ 2**20}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01009}01009\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ terms\ to\ evaluate\ for\ direct\ summation.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01010}01010\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Additional\ function\ evaluations\ may\ be\ performed\ for\ input}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01011}01011\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ validation\ and\ integral\ evaluation.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01012}01012\ \textcolor{stringliteral}{\ \ \ \ atol,\ rtol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01013}01013\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Absolute\ termination\ tolerance\ (default:\ 0)\ and\ relative\ termination}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01014}01014\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ tolerance\ (default:\ \`{}\`{}eps**0.5\`{}\`{},\ where\ \`{}\`{}eps\`{}\`{}\ is\ the\ precision\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01015}01015\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ result\ dtype),\ respectively.\ Must\ be\ non-\/negative}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01016}01016\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ finite\ if\ \`{}log\`{}\ is\ False,\ and\ must\ be\ expressed\ as\ the\ log\ of\ a}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01017}01017\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ non-\/negative\ and\ finite\ number\ if\ \`{}log\`{}\ is\ True.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01018}01018\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01019}01019\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01020}01020\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01021}01021\ \textcolor{stringliteral}{\ \ \ \ res\ :\ \_RichResult}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01022}01022\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ object\ similar\ to\ an\ instance\ of\ \`{}scipy.optimize.OptimizeResult\`{}\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01023}01023\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ following\ attributes.\ (The\ descriptions\ are\ written\ as\ though\ the\ values\ will}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01024}01024\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ scalars;\ however,\ if\ \`{}f\`{}\ returns\ an\ array,\ the\ outputs\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01025}01025\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arrays\ of\ the\ same\ shape.)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01026}01026\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01027}01027\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ success\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01028}01028\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}True\`{}\`{}\ when\ the\ algorithm\ terminated\ successfully\ (status\ \`{}\`{}0\`{}\`{});}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01029}01029\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01030}01030\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ status\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01031}01031\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ integer\ representing\ the\ exit\ status\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01032}01032\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01033}01033\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}0\`{}\`{}\ :\ The\ algorithm\ converged\ to\ the\ specified\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01034}01034\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/1\`{}\`{}\ :\ Element(s)\ of\ \`{}a\`{},\ \`{}b\`{},\ or\ \`{}step\`{}\ are\ invalid}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01035}01035\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/2\`{}\`{}\ :\ Numerical\ integration\ reached\ its\ iteration\ limit;}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01036}01036\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ the\ sum\ may\ be\ divergent.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01037}01037\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/3\`{}\`{}\ :\ A\ non-\/finite\ value\ was\ encountered.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01038}01038\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/4\`{}\`{}\ :\ The\ magnitude\ of\ the\ last\ term\ of\ the\ partial\ sum\ exceeds}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01039}01039\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ the\ tolerances,\ so\ the\ error\ estimate\ exceeds\ the\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01040}01040\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ Consider\ increasing\ \`{}maxterms\`{}\ or\ loosening\ \`{}tolerances\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01041}01041\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ Alternatively,\ the\ callable\ may\ not\ be\ unimodal,\ or\ the\ limits\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01042}01042\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ summation\ may\ be\ too\ far\ from\ the\ function\ maximum.\ Consider}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01043}01043\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ increasing\ \`{}maxterms\`{}\ or\ breaking\ the\ sum\ into\ pieces.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01044}01044\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01045}01045\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ sum\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01046}01046\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ sum.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01047}01047\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01048}01048\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ absolute\ error,\ assuming\ all\ terms\ are\ non-\/negative,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01049}01049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ function\ is\ computed\ exactly,\ and\ direct\ summation\ is\ accurate\ to}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01050}01050\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ precision\ of\ the\ result\ dtype.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01051}01051\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nfev\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01052}01052\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01053}01053\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01054}01054\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01055}01055\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01056}01056\ \textcolor{stringliteral}{\ \ \ \ mpmath.nsum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01057}01057\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01058}01058\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01059}01059\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01060}01060\ \textcolor{stringliteral}{\ \ \ \ The\ method\ implemented\ for\ infinite\ summation\ is\ related\ to\ the\ integral}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01061}01061\ \textcolor{stringliteral}{\ \ \ \ test\ for\ convergence\ of\ an\ infinite\ series:\ assuming\ \`{}step\`{}\ size\ 1\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01062}01062\ \textcolor{stringliteral}{\ \ \ \ simplicity\ of\ exposition,\ the\ sum\ of\ a\ monotone\ decreasing\ function\ is\ bounded\ by}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01063}01063\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01064}01064\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01065}01065\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01066}01066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \(\backslash\)int\_u\string^\(\backslash\)infty\ f(x)\ dx\ \(\backslash\)leq\ \(\backslash\)sum\_\{k=u\}\string^\(\backslash\)infty\ f(k)\ \(\backslash\)leq\ \(\backslash\)int\_u\string^\(\backslash\)infty\ f(x)\ dx\ +\ f(u)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01067}01067\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01068}01068\ \textcolor{stringliteral}{\ \ \ \ Let\ :math:\`{}a\`{}\ represent\ \ \`{}a\`{},\ :math:\`{}n\`{}\ represent\ \`{}maxterms\`{},\ :math:\`{}\(\backslash\)epsilon\_a\`{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01069}01069\ \textcolor{stringliteral}{\ \ \ \ represent\ \`{}atol\`{},\ and\ :math:\`{}\(\backslash\)epsilon\_r\`{}\ represent\ \`{}rtol\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01070}01070\ \textcolor{stringliteral}{\ \ \ \ The\ implementation\ first\ evaluates\ the\ integral\ :math:\`{}S\_l=\(\backslash\)int\_a\string^\(\backslash\)infty\ f(x)\ dx\`{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01071}01071\ \textcolor{stringliteral}{\ \ \ \ as\ a\ lower\ bound\ of\ the\ infinite\ sum.\ Then,\ it\ seeks\ a\ value\ :math:\`{}c\ >\ a\`{}\ such}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01072}01072\ \textcolor{stringliteral}{\ \ \ \ that\ :math:\`{}f(c)\ <\ \(\backslash\)epsilon\_a\ +\ S\_l\ \(\backslash\)epsilon\_r\`{},\ if\ it\ exists;\ otherwise,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01073}01073\ \textcolor{stringliteral}{\ \ \ \ let\ :math:\`{}c\ =\ a\ +\ n\`{}.\ Then\ the\ infinite\ sum\ is\ approximated\ as}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01074}01074\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01075}01075\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01076}01076\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01077}01077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \(\backslash\)sum\_\{k=a\}\string^\{c-\/1\}\ f(k)\ +\ \(\backslash\)int\_c\string^\(\backslash\)infty\ f(x)\ dx\ +\ f(c)/2}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01078}01078\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01079}01079\ \textcolor{stringliteral}{\ \ \ \ and\ the\ reported\ error\ is\ :math:\`{}f(c)/2\`{}\ plus\ the\ error\ estimate\ of}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01080}01080\ \textcolor{stringliteral}{\ \ \ \ numerical\ integration.\ Note\ that\ the\ integral\ approximations\ may\ require}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01081}01081\ \textcolor{stringliteral}{\ \ \ \ evaluation\ of\ the\ function\ at\ points\ besides\ those\ that\ appear\ in\ the\ sum,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01082}01082\ \textcolor{stringliteral}{\ \ \ \ so\ \`{}f\`{}\ must\ be\ a\ continuous\ and\ monotonically\ decreasing\ function\ defined}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01083}01083\ \textcolor{stringliteral}{\ \ \ \ for\ all\ reals\ within\ the\ integration\ interval.\ However,\ due\ to\ the\ nature}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01084}01084\ \textcolor{stringliteral}{\ \ \ \ of\ the\ integral\ approximation,\ the\ shape\ of\ the\ function\ between\ points}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01085}01085\ \textcolor{stringliteral}{\ \ \ \ that\ appear\ in\ the\ sum\ has\ little\ effect.\ If\ there\ is\ not\ a\ natural}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01086}01086\ \textcolor{stringliteral}{\ \ \ \ extension\ of\ the\ function\ to\ all\ reals,\ consider\ using\ linear\ interpolation,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01087}01087\ \textcolor{stringliteral}{\ \ \ \ which\ is\ easy\ to\ evaluate\ and\ preserves\ monotonicity.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01088}01088\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01089}01089\ \textcolor{stringliteral}{\ \ \ \ The\ approach\ described\ above\ is\ generalized\ for\ non-\/unit}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01090}01090\ \textcolor{stringliteral}{\ \ \ \ \`{}step\`{}\ and\ finite\ \`{}b\`{}\ that\ is\ too\ large\ for\ direct\ evaluation\ of\ the\ sum,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01091}01091\ \textcolor{stringliteral}{\ \ \ \ i.e.\ \`{}\`{}b\ -\/\ a\ +\ 1\ >\ maxterms\`{}\`{}.\ It\ is\ further\ generalized\ to\ unimodal}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01092}01092\ \textcolor{stringliteral}{\ \ \ \ functions\ by\ directly\ summing\ terms\ surrounding\ the\ maximum.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01093}01093\ \textcolor{stringliteral}{\ \ \ \ This\ strategy\ may\ fail:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01094}01094\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01095}01095\ \textcolor{stringliteral}{\ \ \ \ -\/\ If\ the\ left\ limit\ is\ finite\ and\ the\ maximum\ is\ far\ from\ it.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01096}01096\ \textcolor{stringliteral}{\ \ \ \ -\/\ If\ the\ right\ limit\ is\ finite\ and\ the\ maximum\ is\ far\ from\ it.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01097}01097\ \textcolor{stringliteral}{\ \ \ \ -\/\ If\ both\ limits\ are\ finite\ and\ the\ maximum\ is\ far\ from\ the\ origin.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01098}01098\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01099}01099\ \textcolor{stringliteral}{\ \ \ \ In\ these\ cases,\ accuracy\ may\ be\ poor,\ and\ \`{}nsum\`{}\ may\ return\ status\ code\ \`{}\`{}4\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01100}01100\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01101}01101\ \textcolor{stringliteral}{\ \ \ \ Although\ the\ callable\ \`{}f\`{}\ must\ be\ non-\/negative\ and\ unimodal,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01102}01102\ \textcolor{stringliteral}{\ \ \ \ \`{}nsum\`{}\ can\ be\ used\ to\ evaluate\ more\ general\ forms\ of\ series.\ For\ instance,\ to}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01103}01103\ \textcolor{stringliteral}{\ \ \ \ evaluate\ an\ alternating\ series,\ pass\ a\ callable\ that\ returns\ the\ difference}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01104}01104\ \textcolor{stringliteral}{\ \ \ \ between\ pairs\ of\ adjacent\ terms,\ and\ adjust\ \`{}step\`{}\ accordingly.\ See\ Examples.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01105}01105\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01106}01106\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01107}01107\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01108}01108\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Wikipedia.\ "{}Integral\ test\ for\ convergence."{}}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01109}01109\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Integral\_test\_for\_convergence}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01110}01110\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01111}01111\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01112}01112\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01113}01113\ \textcolor{stringliteral}{\ \ \ \ Compute\ the\ infinite\ sum\ of\ the\ reciprocals\ of\ squared\ integers.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01114}01114\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01115}01115\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01116}01116\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.integrate\ import\ nsum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01117}01117\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ nsum(lambda\ k:\ 1/k**2,\ 1,\ np.inf)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01118}01118\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ np.pi**2/6\ \ \#\ true\ value}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01119}01119\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.error\ \ \#\ estimated\ error}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01120}01120\ \textcolor{stringliteral}{\ \ \ \ np.float64(7.448762306416137e-\/09)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01121}01121\ \textcolor{stringliteral}{\ \ \ \ >>>\ (res.sum\ -\/\ ref)/ref\ \ \#\ true\ error}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01122}01122\ \textcolor{stringliteral}{\ \ \ \ np.float64(-\/1.839871898894426e-\/13)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01123}01123\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.nfev\ \ \#\ number\ of\ points\ at\ which\ callable\ was\ evaluated}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01124}01124\ \textcolor{stringliteral}{\ \ \ \ np.int32(8561)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01125}01125\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01126}01126\ \textcolor{stringliteral}{\ \ \ \ Compute\ the\ infinite\ sums\ of\ the\ reciprocals\ of\ integers\ raised\ to\ powers\ \`{}\`{}p\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01127}01127\ \textcolor{stringliteral}{\ \ \ \ where\ \`{}\`{}p\`{}\`{}\ is\ an\ array.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01128}01128\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01129}01129\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy\ import\ special}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01130}01130\ \textcolor{stringliteral}{\ \ \ \ >>>\ p\ =\ np.arange(3,\ 10)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01131}01131\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ nsum(lambda\ k,\ p:\ 1/k**p,\ 1,\ np.inf,\ maxterms=1e3,\ args=(p,))}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01132}01132\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ special.zeta(p,\ 1)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01133}01133\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.sum,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01134}01134\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01135}01135\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01136}01136\ \textcolor{stringliteral}{\ \ \ \ Evaluate\ the\ alternating\ harmonic\ series.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01137}01137\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01138}01138\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ nsum(lambda\ x:\ 1/x\ -\/\ 1/(x+1),\ 1,\ np.inf,\ step=2)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01139}01139\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.sum,\ res.sum\ -\/\ np.log(2)\ \ \#\ result,\ difference\ vs\ analytical\ sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01140}01140\ \textcolor{stringliteral}{\ \ \ \ (np.float64(0.6931471805598691),\ np.float64(-\/7.616129948928574e-\/14))}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01141}01141\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01142}01142\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}\ \textcolor{comment}{\#\ noqa:\ E501}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01143}01143\ \ \ \ \ \textcolor{comment}{\#\ Potential\ future\ work:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01144}01144\ \ \ \ \ \textcolor{comment}{\#\ -\/\ improve\ error\ estimate\ of\ \`{}\_direct`\ sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01145}01145\ \ \ \ \ \textcolor{comment}{\#\ -\/\ add\ other\ methods\ for\ convergence\ acceleration\ (Richardson,\ epsilon)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01146}01146\ \ \ \ \ \textcolor{comment}{\#\ -\/\ support\ negative\ monotone\ increasing\ functions?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01147}01147\ \ \ \ \ \textcolor{comment}{\#\ -\/\ b\ <\ a\ /\ negative\ step?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01148}01148\ \ \ \ \ \textcolor{comment}{\#\ -\/\ complex-\/valued\ function?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01149}01149\ \ \ \ \ \textcolor{comment}{\#\ -\/\ check\ for\ violations\ of\ monotonicity?}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01150}01150\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01151}01151\ \ \ \ \ \textcolor{comment}{\#\ Function-\/specific\ input\ validation\ /\ standardization}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01152}01152\ \ \ \ \ tmp\ =\ \_nsum\_iv(f,\ a,\ b,\ step,\ args,\ log,\ maxterms,\ tolerances)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01153}01153\ \ \ \ \ f,\ a,\ b,\ step,\ valid\_abstep,\ args,\ log,\ maxterms,\ atol,\ rtol,\ xp\ =\ tmp}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01154}01154\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01155}01155\ \ \ \ \ \textcolor{comment}{\#\ Additional\ elementwise\ algorithm\ input\ validation\ /\ standardization}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01156}01156\ \ \ \ \ tmp\ =\ eim.\_initialize(f,\ (a,),\ args,\ complex\_ok=\textcolor{keyword}{False},\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01157}01157\ \ \ \ \ f,\ xs,\ fs,\ args,\ shape,\ dtype,\ xp\ =\ tmp}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01158}01158\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01159}01159\ \ \ \ \ \textcolor{comment}{\#\ Finish\ preparing\ \`{}a`,\ \`{}b`,\ and\ \`{}step`\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01160}01160\ \ \ \ \ a\ =\ xs[0]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01161}01161\ \ \ \ \ b\ =\ xp.astype(xp\_ravel(xp.broadcast\_to(b,\ shape)),\ dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01162}01162\ \ \ \ \ step\ =\ xp.astype(xp\_ravel(xp.broadcast\_to(step,\ shape)),\ dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01163}01163\ \ \ \ \ valid\_abstep\ =\ xp\_ravel(xp.broadcast\_to(valid\_abstep,\ shape))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01164}01164\ \ \ \ \ nterms\ =\ xp.floor((b\ -\/\ a)\ /\ step)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01165}01165\ \ \ \ \ finite\_terms\ =\ xp.isfinite(nterms)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01166}01166\ \ \ \ \ b[finite\_terms]\ =\ a[finite\_terms]\ +\ nterms[finite\_terms]*step[finite\_terms]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01167}01167\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01168}01168\ \ \ \ \ \textcolor{comment}{\#\ Define\ constants}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01169}01169\ \ \ \ \ eps\ =\ xp.finfo(dtype).eps}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01170}01170\ \ \ \ \ zero\ =\ xp.asarray(-\/xp.inf\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ 0,\ dtype=dtype)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01171}01171\ \ \ \ \ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01172}01172\ \ \ \ \ \ \ \ \ rtol\ =\ 0.5*math.log(eps)\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ eps**0.5}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01173}01173\ \ \ \ \ constants\ =\ (dtype,\ log,\ eps,\ zero,\ rtol,\ atol,\ maxterms)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01174}01174\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01175}01175\ \ \ \ \ \textcolor{comment}{\#\ Prepare\ result\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01176}01176\ \ \ \ \ S\ =\ xp.empty\_like(a)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01177}01177\ \ \ \ \ E\ =\ xp.empty\_like(a)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01178}01178\ \ \ \ \ status\ =\ xp.zeros(len(a),\ dtype=xp.int32)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01179}01179\ \ \ \ \ nfev\ =\ xp.ones(len(a),\ dtype=xp.int32)\ \ \textcolor{comment}{\#\ one\ function\ evaluation\ above}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01180}01180\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01181}01181\ \ \ \ \ \textcolor{comment}{\#\ Branch\ for\ direct\ sum\ evaluation\ /\ integral\ approximation\ /\ invalid\ input}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01182}01182\ \ \ \ \ i0\ =\ \string~valid\_abstep\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ invalid}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01183}01183\ \ \ \ \ i0b\ =\ b\ <\ a\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ zero}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01184}01184\ \ \ \ \ i1\ =\ (nterms\ +\ 1\ <=\ maxterms)\ \&\ \string~i0\ \ \ \ \textcolor{comment}{\#\ direct\ sum\ evaluation}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01185}01185\ \ \ \ \ i2\ =\ xp.isfinite(a)\ \&\ \string~i1\ \&\ \string~i0\ \ \ \ \ \ \ \ \textcolor{comment}{\#\ infinite\ sum\ to\ the\ right}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01186}01186\ \ \ \ \ i3\ =\ xp.isfinite(b)\ \&\ \string~i2\ \&\ \string~i1\ \&\ \string~i0\ \ \textcolor{comment}{\#\ infinite\ sum\ to\ the\ left}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01187}01187\ \ \ \ \ i4\ =\ \string~i3\ \&\ \string~i2\ \&\ \string~i1\ \&\ \string~i0\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ infinite\ sum\ on\ both\ sides}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01188}01188\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01189}01189\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i0):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01190}01190\ \ \ \ \ \ \ \ \ S[i0],\ E[i0]\ =\ xp.nan,\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01191}01191\ \ \ \ \ \ \ \ \ status[i0]\ =\ -\/1}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01192}01192\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01193}01193\ \ \ \ \ \ \ \ \ S[i0b],\ E[i0b]\ =\ zero,\ zero}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01194}01194\ \ \ \ \ \ \ \ \ status[i0b]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01195}01195\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01196}01196\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i1):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01197}01197\ \ \ \ \ \ \ \ \ args\_direct\ =\ [arg[i1]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01198}01198\ \ \ \ \ \ \ \ \ tmp\ =\ \_direct(f,\ a[i1],\ b[i1],\ step[i1],\ args\_direct,\ constants,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01199}01199\ \ \ \ \ \ \ \ \ S[i1],\ E[i1]\ =\ tmp[:-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01200}01200\ \ \ \ \ \ \ \ \ nfev[i1]\ +=\ tmp[-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01201}01201\ \ \ \ \ \ \ \ \ status[i1]\ =\ -\/3\ *\ xp.asarray(\string~xp.isfinite(S[i1]),\ dtype=xp.int32)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01202}01202\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01203}01203\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i2):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01204}01204\ \ \ \ \ \ \ \ \ args\_indirect\ =\ [arg[i2]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01205}01205\ \ \ \ \ \ \ \ \ tmp\ =\ \_integral\_bound(f,\ a[i2],\ b[i2],\ step[i2],}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01206}01206\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args\_indirect,\ constants,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01207}01207\ \ \ \ \ \ \ \ \ S[i2],\ E[i2],\ status[i2]\ =\ tmp[:-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01208}01208\ \ \ \ \ \ \ \ \ nfev[i2]\ +=\ tmp[-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01209}01209\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01210}01210\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i3):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01211}01211\ \ \ \ \ \ \ \ \ args\_indirect\ =\ [arg[i3]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01212}01212\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_f(x,\ *args):\ \textcolor{keywordflow}{return}\ f(-\/x,\ *args)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01213}01213\ \ \ \ \ \ \ \ \ tmp\ =\ \_integral\_bound(\_f,\ -\/b[i3],\ -\/a[i3],\ step[i3],}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01214}01214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args\_indirect,\ constants,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01215}01215\ \ \ \ \ \ \ \ \ S[i3],\ E[i3],\ status[i3]\ =\ tmp[:-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01216}01216\ \ \ \ \ \ \ \ \ nfev[i3]\ +=\ tmp[-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01217}01217\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01218}01218\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i4):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01219}01219\ \ \ \ \ \ \ \ \ args\_indirect\ =\ [arg[i4]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01220}01220\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01221}01221\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ There\ are\ two\ obvious\ high-\/level\ strategies:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01222}01222\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ Do\ two\ separate\ half-\/infinite\ sums\ (e.g.\ from\ -\/inf\ to\ 0\ and\ 1\ to\ inf)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01223}01223\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ Make\ a\ callable\ that\ returns\ f(x)\ +\ f(-\/x)\ and\ do\ a\ single\ half-\/infinite\ sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01224}01224\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ I\ thought\ the\ latter\ would\ have\ about\ half\ the\ overhead,\ so\ I\ went\ that\ way.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01225}01225\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Then\ there\ are\ two\ ways\ of\ ensuring\ that\ f(0)\ doesn't\ get\ counted\ twice.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01226}01226\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ Evaluate\ the\ sum\ from\ 1\ to\ inf\ and\ add\ f(0)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01227}01227\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ Evaluate\ the\ sum\ from\ 0\ to\ inf\ and\ subtract\ f(0)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01228}01228\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ Evaluate\ the\ sum\ from\ 0\ to\ inf,\ but\ apply\ a\ weight\ of\ 0.5\ when\ \`{}x\ =\ 0`}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01229}01229\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ last\ option\ has\ more\ overhead,\ but\ is\ simpler\ to\ implement\ correctly}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01230}01230\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (especially\ getting\ the\ status\ message\ right)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01231}01231\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01232}01232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_f(x,\ *args):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01233}01233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ log\_factor\ =\ xp.where(x==0,\ math.log(0.5),\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01234}01234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ xp.stack([f(x,\ *args),\ f(-\/x,\ *args)],\ axis=0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01235}01235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ special.logsumexp(out,\ axis=0)\ +\ log\_factor}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01236}01236\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01237}01237\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01238}01238\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_f(x,\ *args):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01239}01239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ factor\ =\ xp.where(x==0,\ 0.5,\ 1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01240}01240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (f(x,\ *args)\ +\ f(-\/x,\ *args))\ *\ factor}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01241}01241\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01242}01242\ \ \ \ \ \ \ \ \ zero\ =\ xp.zeros\_like(a[i4])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01243}01243\ \ \ \ \ \ \ \ \ tmp\ =\ \_integral\_bound(\_f,\ zero,\ b[i4],\ step[i4],\ args\_indirect,\ constants,\ xp)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01244}01244\ \ \ \ \ \ \ \ \ S[i4],\ E[i4],\ status[i4]\ =\ tmp[:-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01245}01245\ \ \ \ \ \ \ \ \ nfev[i4]\ +=\ 2*tmp[-\/1]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01246}01246\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01247}01247\ \ \ \ \ \textcolor{comment}{\#\ Return\ results}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01248}01248\ \ \ \ \ S,\ E\ =\ S.reshape(shape)[()],\ E.reshape(shape)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01249}01249\ \ \ \ \ status,\ nfev\ =\ status.reshape(shape)[()],\ nfev.reshape(shape)[()]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01250}01250\ \ \ \ \ \textcolor{keywordflow}{return}\ \_RichResult(sum=S,\ error=E,\ status=status,\ success=status\ ==\ 0,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01251}01251\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ nfev=nfev)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01252}01252\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01253}01253\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01254}01254\ \textcolor{keyword}{def\ }\_direct(f,\ a,\ b,\ step,\ args,\ constants,\ xp,\ inclusive=True):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01255}01255\ \ \ \ \ \textcolor{comment}{\#\ Directly\ evaluate\ the\ sum.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01256}01256\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01257}01257\ \ \ \ \ \textcolor{comment}{\#\ When\ used\ in\ the\ context\ of\ distributions,\ \`{}args`\ would\ contain\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01258}01258\ \ \ \ \ \textcolor{comment}{\#\ distribution\ parameters.\ We\ have\ broadcasted\ for\ simplicity,\ but\ we\ could}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01259}01259\ \ \ \ \ \textcolor{comment}{\#\ reduce\ function\ evaluations\ when\ distribution\ parameters\ are\ the\ same\ but}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01260}01260\ \ \ \ \ \textcolor{comment}{\#\ sum\ limits\ differ.\ Roughly:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01261}01261\ \ \ \ \ \textcolor{comment}{\#\ -\/\ compute\ the\ function\ at\ all\ points\ between\ min(a)\ and\ max(b),}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01262}01262\ \ \ \ \ \textcolor{comment}{\#\ -\/\ compute\ the\ cumulative\ sum,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01263}01263\ \ \ \ \ \textcolor{comment}{\#\ -\/\ take\ the\ difference\ between\ elements\ of\ the\ cumulative\ sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01264}01264\ \ \ \ \ \textcolor{comment}{\#\ \ \ corresponding\ with\ b\ and\ a.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01265}01265\ \ \ \ \ \textcolor{comment}{\#\ This\ is\ left\ to\ future\ enhancement}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01266}01266\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01267}01267\ \ \ \ \ dtype,\ log,\ eps,\ zero,\ \_,\ \_,\ \_\ =\ constants}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01268}01268\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01269}01269\ \ \ \ \ \textcolor{comment}{\#\ To\ allow\ computation\ in\ a\ single\ vectorized\ call,\ find\ the\ maximum\ number}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01270}01270\ \ \ \ \ \textcolor{comment}{\#\ of\ points\ (over\ all\ slices)\ at\ which\ the\ function\ needs\ to\ be\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01271}01271\ \ \ \ \ \textcolor{comment}{\#\ Note:\ if\ \`{}inclusive`\ is\ \`{}True`,\ then\ we\ want\ \`{}1`\ more\ term\ in\ the\ sum.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01272}01272\ \ \ \ \ \textcolor{comment}{\#\ I\ didn't\ think\ it\ was\ great\ style\ to\ use\ \`{}True`\ as\ \`{}1`\ in\ Python,\ so\ I}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01273}01273\ \ \ \ \ \textcolor{comment}{\#\ explicitly\ converted\ it\ to\ an\ \`{}int`\ before\ using\ it.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01274}01274\ \ \ \ \ inclusive\_adjustment\ =\ int(inclusive)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01275}01275\ \ \ \ \ steps\ =\ xp.round((b\ -\/\ a)\ /\ step)\ +\ inclusive\_adjustment}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01276}01276\ \ \ \ \ \textcolor{comment}{\#\ Equivalently,\ steps\ =\ xp.round((b\ -\/\ a)\ /\ step)\ +\ inclusive}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01277}01277\ \ \ \ \ max\_steps\ =\ int(xp.max(steps))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01278}01278\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01279}01279\ \ \ \ \ \textcolor{comment}{\#\ In\ each\ slice,\ the\ function\ will\ be\ evaluated\ at\ the\ same\ number\ of\ points,}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01280}01280\ \ \ \ \ \textcolor{comment}{\#\ but\ excessive\ points\ (those\ beyond\ the\ right\ sum\ limit\ \`{}b`)\ are\ replaced}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01281}01281\ \ \ \ \ \textcolor{comment}{\#\ with\ NaN\ to\ (potentially)\ reduce\ the\ time\ of\ these\ unnecessary\ calculations.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01282}01282\ \ \ \ \ \textcolor{comment}{\#\ Use\ a\ new\ last\ axis\ for\ these\ calculations\ for\ consistency\ with\ other}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01283}01283\ \ \ \ \ \textcolor{comment}{\#\ elementwise\ algorithms.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01284}01284\ \ \ \ \ a2,\ b2,\ step2\ =\ a[:,\ xp.newaxis],\ b[:,\ xp.newaxis],\ step[:,\ xp.newaxis]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01285}01285\ \ \ \ \ args2\ =\ [arg[:,\ xp.newaxis]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01286}01286\ \ \ \ \ ks\ =\ a2\ +\ xp.arange(max\_steps,\ dtype=dtype)\ *\ step2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01287}01287\ \ \ \ \ i\_nan\ =\ ks\ >=\ (b2\ +\ inclusive\_adjustment*step2/2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01288}01288\ \ \ \ \ ks[i\_nan]\ =\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01289}01289\ \ \ \ \ fs\ =\ f(ks,\ *args2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01290}01290\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01291}01291\ \ \ \ \ \textcolor{comment}{\#\ The\ function\ evaluated\ at\ NaN\ is\ NaN,\ and\ NaNs\ are\ zeroed\ in\ the\ sum.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01292}01292\ \ \ \ \ \textcolor{comment}{\#\ In\ some\ cases\ it\ may\ be\ faster\ to\ loop\ over\ slices\ than\ to\ vectorize}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01293}01293\ \ \ \ \ \textcolor{comment}{\#\ like\ this.\ This\ is\ an\ optimization\ that\ can\ be\ added\ later.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01294}01294\ \ \ \ \ fs[i\_nan]\ =\ zero}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01295}01295\ \ \ \ \ nfev\ =\ max\_steps\ -\/\ i\_nan.sum(axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01296}01296\ \ \ \ \ S\ =\ special.logsumexp(fs,\ axis=-\/1)\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ xp.sum(fs,\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01297}01297\ \ \ \ \ \textcolor{comment}{\#\ Rough,\ non-\/conservative\ error\ estimate.\ See\ gh-\/19667\ for\ improvement\ ideas.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01298}01298\ \ \ \ \ E\ =\ xp.real(S)\ +\ math.log(eps)\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ eps\ *\ abs(S)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01299}01299\ \ \ \ \ \textcolor{keywordflow}{return}\ S,\ E,\ nfev}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01300}01300\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01301}01301\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01302}01302\ \textcolor{keyword}{def\ }\_integral\_bound(f,\ a,\ b,\ step,\ args,\ constants,\ xp):}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01303}01303\ \ \ \ \ \textcolor{comment}{\#\ Estimate\ the\ sum\ with\ integral\ approximation}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01304}01304\ \ \ \ \ dtype,\ log,\ \_,\ \_,\ rtol,\ atol,\ maxterms\ =\ constants}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01305}01305\ \ \ \ \ log2\ =\ xp.asarray(math.log(2),\ dtype=dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01306}01306\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01307}01307\ \ \ \ \ \textcolor{comment}{\#\ Get\ a\ lower\ bound\ on\ the\ sum\ and\ compute\ effective\ absolute\ tolerance}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01308}01308\ \ \ \ \ lb\ =\ tanhsinh(f,\ a,\ b,\ args=args,\ atol=atol,\ rtol=rtol,\ log=log)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01309}01309\ \ \ \ \ tol\ =\ xp.broadcast\_to(xp.asarray(atol),\ lb.integral.shape)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01310}01310\ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01311}01311\ \ \ \ \ \ \ \ \ tol\ =\ special.logsumexp(xp.stack((tol,\ rtol\ +\ lb.integral)),\ axis=0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01312}01312\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01313}01313\ \ \ \ \ \ \ \ \ tol\ =\ tol\ +\ rtol*lb.integral}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01314}01314\ \ \ \ \ i\_skip\ =\ lb.status\ ==\ -\/3\ \ \textcolor{comment}{\#\ avoid\ unnecessary\ f\_evals\ if\ integral\ is\ divergent}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01315}01315\ \ \ \ \ tol[i\_skip]\ =\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01316}01316\ \ \ \ \ status\ =\ lb.status}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01317}01317\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01318}01318\ \ \ \ \ \textcolor{comment}{\#\ As\ in\ \`{}\_direct`,\ we'll\ need\ a\ temporary\ new\ axis\ for\ points}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01319}01319\ \ \ \ \ \textcolor{comment}{\#\ at\ which\ to\ evaluate\ the\ function.\ Append\ axis\ at\ the\ end\ for}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01320}01320\ \ \ \ \ \textcolor{comment}{\#\ consistency\ with\ other\ elementwise\ algorithms.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01321}01321\ \ \ \ \ a2\ =\ a[...,\ xp.newaxis]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01322}01322\ \ \ \ \ step2\ =\ step[...,\ xp.newaxis]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01323}01323\ \ \ \ \ args2\ =\ [arg[...,\ xp.newaxis]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01324}01324\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01325}01325\ \ \ \ \ \textcolor{comment}{\#\ Find\ the\ location\ of\ a\ term\ that\ is\ less\ than\ the\ tolerance\ (if\ possible)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01326}01326\ \ \ \ \ log2maxterms\ =\ math.floor(math.log2(maxterms))\ \textcolor{keywordflow}{if}\ maxterms\ \textcolor{keywordflow}{else}\ 0}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01327}01327\ \ \ \ \ n\_steps\ =\ xp.concat((2**xp.arange(0,\ log2maxterms),\ xp.asarray([maxterms])))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01328}01328\ \ \ \ \ n\_steps\ =\ xp.astype(n\_steps,\ dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01329}01329\ \ \ \ \ nfev\ =\ len(n\_steps)\ *\ 2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01330}01330\ \ \ \ \ ks\ =\ a2\ +\ n\_steps\ *\ step2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01331}01331\ \ \ \ \ fks\ =\ f(ks,\ *args2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01332}01332\ \ \ \ \ fksp1\ =\ f(ks\ +\ step2,\ *args2)\ \ \textcolor{comment}{\#\ check\ that\ the\ function\ is\ decreasing}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01333}01333\ \ \ \ \ fk\_insufficient\ =\ (fks\ >\ tol[:,\ xp.newaxis])\ |\ (fksp1\ >\ fks)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01334}01334\ \ \ \ \ n\_fk\_insufficient\ =\ xp.sum(fk\_insufficient,\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01335}01335\ \ \ \ \ nt\ =\ xp.minimum(n\_fk\_insufficient,\ n\_steps.shape[-\/1]-\/1)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01336}01336\ \ \ \ \ n\_steps\ =\ n\_steps[nt]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01337}01337\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01338}01338\ \ \ \ \ \textcolor{comment}{\#\ If\ \`{}maxterms`\ is\ insufficient\ (i.e.\ either\ the\ magnitude\ of\ the\ last\ term\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01339}01339\ \ \ \ \ \textcolor{comment}{\#\ partial\ sum\ exceeds\ the\ tolerance\ or\ the\ function\ is\ not\ decreasing),\ finish\ the}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01340}01340\ \ \ \ \ \textcolor{comment}{\#\ calculation,\ but\ report\ nonzero\ status.\ (Improvement:\ separate\ the\ status\ codes}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01341}01341\ \ \ \ \ \textcolor{comment}{\#\ for\ these\ two\ cases.)}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01342}01342\ \ \ \ \ i\_fk\_insufficient\ =\ (n\_fk\_insufficient\ ==\ nfev//2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01343}01343\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01344}01344\ \ \ \ \ \textcolor{comment}{\#\ Directly\ evaluate\ the\ sum\ up\ to\ this\ term}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01345}01345\ \ \ \ \ k\ =\ a\ +\ n\_steps\ *\ step}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01346}01346\ \ \ \ \ left,\ left\_error,\ left\_nfev\ =\ \_direct(f,\ a,\ k,\ step,\ args,}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01347}01347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ constants,\ xp,\ inclusive=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01348}01348\ \ \ \ \ left\_is\_pos\_inf\ =\ xp.isinf(left)\ \&\ (left\ >\ 0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01349}01349\ \ \ \ \ i\_skip\ |=\ left\_is\_pos\_inf\ \ \textcolor{comment}{\#\ if\ sum\ is\ infinite,\ no\ sense\ in\ continuing}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01350}01350\ \ \ \ \ status[left\_is\_pos\_inf]\ =\ -\/3}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01351}01351\ \ \ \ \ k[i\_skip]\ =\ xp.nan}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01352}01352\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01353}01353\ \ \ \ \ \textcolor{comment}{\#\ Use\ integration\ to\ estimate\ the\ remaining\ sum}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01354}01354\ \ \ \ \ \textcolor{comment}{\#\ Possible\ optimization\ for\ future\ work:\ if\ there\ were\ no\ terms\ less\ than}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01355}01355\ \ \ \ \ \textcolor{comment}{\#\ the\ tolerance,\ there\ is\ no\ need\ to\ compute\ the\ integral\ to\ better\ accuracy.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01356}01356\ \ \ \ \ \textcolor{comment}{\#\ Something\ like:}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01357}01357\ \ \ \ \ \textcolor{comment}{\#\ atol\ =\ xp.maximum(atol,\ xp.minimum(fk/2\ -\/\ fb/2))}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01358}01358\ \ \ \ \ \textcolor{comment}{\#\ rtol\ =\ xp.maximum(rtol,\ xp.minimum((fk/2\ -\/\ fb/2)/left))}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01359}01359\ \ \ \ \ \textcolor{comment}{\#\ where\ \`{}fk`/`fb`\ are\ currently\ calculated\ below.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01360}01360\ \ \ \ \ right\ =\ tanhsinh(f,\ k,\ b,\ args=args,\ atol=atol,\ rtol=rtol,\ log=log)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01361}01361\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01362}01362\ \ \ \ \ \textcolor{comment}{\#\ Calculate\ the\ full\ estimate\ and\ error\ from\ the\ pieces}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01363}01363\ \ \ \ \ fk\ =\ fks[xp.arange(len(fks)),\ nt]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01364}01364\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01365}01365\ \ \ \ \ \textcolor{comment}{\#\ fb\ =\ f(b,\ *args),\ but\ some\ functions\ return\ NaN\ at\ infinity.}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01366}01366\ \ \ \ \ \textcolor{comment}{\#\ instead\ of\ 0\ like\ they\ must\ (for\ the\ sum\ to\ be\ convergent).}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01367}01367\ \ \ \ \ fb\ =\ xp.full\_like(fk,\ -\/xp.inf)\ \textcolor{keywordflow}{if}\ log\ \textcolor{keywordflow}{else}\ xp.zeros\_like(fk)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01368}01368\ \ \ \ \ i\ =\ xp.isfinite(b)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01369}01369\ \ \ \ \ \textcolor{keywordflow}{if}\ xp.any(i):\ \ \textcolor{comment}{\#\ better\ not\ call\ \`{}f`\ with\ empty\ arrays}}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01370}01370\ \ \ \ \ \ \ \ \ fb[i]\ =\ f(b[i],\ *[arg[i]\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args])}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01371}01371\ \ \ \ \ nfev\ =\ nfev\ +\ xp.asarray(i,\ dtype=left\_nfev.dtype)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01372}01372\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01373}01373\ \ \ \ \ \textcolor{keywordflow}{if}\ log:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01374}01374\ \ \ \ \ \ \ \ \ log\_step\ =\ xp.log(step)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01375}01375\ \ \ \ \ \ \ \ \ S\_terms\ =\ (left,\ right.integral\ -\/\ log\_step,\ fk\ -\/\ log2,\ fb\ -\/\ log2)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01376}01376\ \ \ \ \ \ \ \ \ S\ =\ special.logsumexp(xp.stack(S\_terms),\ axis=0)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01377}01377\ \ \ \ \ \ \ \ \ E\_terms\ =\ (left\_error,\ right.error\ -\/\ log\_step,\ fk-\/log2,\ fb-\/log2+xp.pi*1j)}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01378}01378\ \ \ \ \ \ \ \ \ E\ =\ xp.real(special.logsumexp(xp.stack(E\_terms),\ axis=0))}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01379}01379\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01380}01380\ \ \ \ \ \ \ \ \ S\ =\ left\ +\ right.integral/step\ +\ fk/2\ +\ fb/2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01381}01381\ \ \ \ \ \ \ \ \ E\ =\ left\_error\ +\ right.error/step\ +\ fk/2\ -\/\ fb/2}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01382}01382\ \ \ \ \ status[\string~i\_skip]\ =\ right.status[\string~i\_skip]}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01383}01383\ }
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01384}01384\ \ \ \ \ status[(status\ ==\ 0)\ \&\ i\_fk\_insufficient]\ =\ -\/4}
+\DoxyCodeLine{\Hypertarget{__tanhsinh_8py_source_l01385}01385\ \ \ \ \ \textcolor{keywordflow}{return}\ S,\ E,\ status,\ left\_nfev\ +\ right.nfev\ +\ nfev\ +\ lb.nfev}
+
+\end{DoxyCode}

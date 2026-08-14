@@ -1,0 +1,1303 @@
+\doxysection{runner.\+py}
+\hypertarget{runner_8py_source}{}\label{runner_8py_source}\index{venv/lib/python3.13/site-\/packages/django/test/runner.py@{venv/lib/python3.13/site-\/packages/django/test/runner.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00001}00001\ \textcolor{keyword}{import}\ argparse}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00002}00002\ \textcolor{keyword}{import}\ ctypes}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00003}00003\ \textcolor{keyword}{import}\ faulthandler}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00004}00004\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00005}00005\ \textcolor{keyword}{import}\ hashlib}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00006}00006\ \textcolor{keyword}{import}\ io}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00007}00007\ \textcolor{keyword}{import}\ itertools}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00008}00008\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00009}00009\ \textcolor{keyword}{import}\ multiprocessing}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00010}00010\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00011}00011\ \textcolor{keyword}{import}\ pickle}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00012}00012\ \textcolor{keyword}{import}\ random}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00013}00013\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00014}00014\ \textcolor{keyword}{import}\ textwrap}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00015}00015\ \textcolor{keyword}{import}\ unittest}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00016}00016\ \textcolor{keyword}{import}\ unittest.suite}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00017}00017\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ defaultdict}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00018}00018\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ contextmanager}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00019}00019\ \textcolor{keyword}{from}\ importlib\ \textcolor{keyword}{import}\ import\_module}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00021}00021\ \textcolor{keyword}{import}\ django}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management}{django.core.management}}\ \textcolor{keyword}{import}\ call\_command}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connections}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test}{django.test}}\ \textcolor{keyword}{import}\ SimpleTestCase,\ TestCase}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test_1_1utils}{django.test.utils}}\ \textcolor{keyword}{import}\ NullTimeKeeper,\ TimeKeeper,\ iter\_test\_cases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test_1_1utils}{django.test.utils}}\ \textcolor{keyword}{import}\ setup\_databases\ \textcolor{keyword}{as}\ \_setup\_databases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test_1_1utils}{django.test.utils}}\ \textcolor{keyword}{import}\ setup\_test\_environment}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00028}00028\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test_1_1utils}{django.test.utils}}\ \textcolor{keyword}{import}\ teardown\_databases\ \textcolor{keyword}{as}\ \_teardown\_databases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1test_1_1utils}{django.test.utils}}\ \textcolor{keyword}{import}\ teardown\_test\_environment}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00030}00030\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ OrderedSet}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00031}00031\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1version}{django.utils.version}}\ \textcolor{keyword}{import}\ PY313}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00033}00033\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00034}00034\ \ \ \ \ \textcolor{keyword}{import}\ ipdb\ \textcolor{keyword}{as}\ pdb}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00035}00035\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00036}00036\ \ \ \ \ \textcolor{keyword}{import}\ pdb}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00038}00038\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00039}00039\ \ \ \ \ \textcolor{keyword}{import}\ tblib.pickling\_support}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00040}00040\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00041}00041\ \ \ \ \ tblib\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00044}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_query_formatter}{00044}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_query_formatter}{QueryFormatter}}(logging.Formatter):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00045}00045\ \ \ \ \ \textcolor{keyword}{def\ }format(self,\ record):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (alias\ :=\ getattr(record,\ \textcolor{stringliteral}{"{}alias"{}},\ \textcolor{keywordtype}{None}))\ \textcolor{keywordflow}{in}\ connections:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ format\_sql\ =\ connections[alias].ops.format\_debug\_sql}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ sql\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ \ \ \ \ formatted\_sql\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args\ :=\ record.args:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(args,\ tuple)\ \textcolor{keywordflow}{and}\ len(args)\ >\ 1\ \textcolor{keywordflow}{and}\ (sql\ :=\ args[1]):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ record.args\ =\ (args[0],\ formatted\_sql\ :=\ format\_sql(sql),\ *args[2:])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(record.args,\ dict)\ \textcolor{keywordflow}{and}\ (sql\ :=\ record.args.get(\textcolor{stringliteral}{"{}sql"{}})):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ record.args[\textcolor{stringliteral}{"{}sql"{}}]\ =\ formatted\_sql\ =\ format\_sql(sql)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ extra\_sql\ :=\ getattr(record,\ \textcolor{stringliteral}{"{}sql"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ extra\_sql\ ==\ sql:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ record.sql\ =\ formatted\_sql}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ record.sql\ =\ format\_sql(extra\_sql)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().format(record)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00066}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result}{00066}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result}{DebugSQLTextTestResult}}(unittest.TextTestResult):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00067}00067\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ stream,\ descriptions,\ verbosity):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a02213f2a1060b340c63dcc06819fe60c}{logger}}\ =\ logging.getLogger(\textcolor{stringliteral}{"{}django.db.backends"{}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a02213f2a1060b340c63dcc06819fe60c}{logger}}.setLevel(logging.DEBUG)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(stream,\ descriptions,\ verbosity)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00073}00073\ \ \ \ \ \textcolor{keyword}{def\ }\_read\_logger\_stream(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Error\ before\ tests\ e.g.\ in\ setUpTestData().}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ sql\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}.stream.seek(0)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ sql\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}.stream.read()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sql}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00082}00082\ \ \ \ \ \textcolor{keyword}{def\ }startTest(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}\ =\ logging.StreamHandler(io.StringIO())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}}.setFormatter(\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_query_formatter}{QueryFormatter}}())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a02213f2a1060b340c63dcc06819fe60c}{logger}}.addHandler(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ super().startTest(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00088}00088\ \ \ \ \ \textcolor{keyword}{def\ }stopTest(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ super().stopTest(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a02213f2a1060b340c63dcc06819fe60c}{logger}}.removeHandler(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a2ddc784e925b737c93218fcf31501e1e}{handler}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a89b174c0763febc347ee72aa2374246c}{showAll}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.write(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a17dcd1f9a447ef9a1b735e6e809e78bf}{\_read\_logger\_stream}}())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_aefe25e05e8e32e60fb43b63a1cfe4d46}{separator2}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00095}00095\ \ \ \ \ \textcolor{keyword}{def\ }addError(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ super().addError(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ self.errors[-\/1]\ =\ self.errors[-\/1]\ +\ (self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a17dcd1f9a447ef9a1b735e6e809e78bf}{\_read\_logger\_stream}}(),)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00099}00099\ \ \ \ \ \textcolor{keyword}{def\ }addFailure(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ super().addFailure(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ self.failures[-\/1]\ =\ self.failures[-\/1]\ +\ (self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a17dcd1f9a447ef9a1b735e6e809e78bf}{\_read\_logger\_stream}}(),)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00103}00103\ \ \ \ \ \textcolor{keyword}{def\ }addSubTest(self,\ test,\ subtest,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ super().addSubTest(test,\ subtest,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ err\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ errors\ =\ (}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.failures}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ issubclass(err[0],\ test.failureException)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ self.errors}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ errors[-\/1]\ =\ errors[-\/1]\ +\ (self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a17dcd1f9a447ef9a1b735e6e809e78bf}{\_read\_logger\_stream}}(),)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00113}00113\ \ \ \ \ \textcolor{keyword}{def\ }printErrorList(self,\ flavour,\ errors):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ test,\ err,\ sql\_debug\ \textcolor{keywordflow}{in}\ errors:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_a9be960a86e96fbcbcbb0164ce4fc20a7}{separator1}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(\textcolor{stringliteral}{"{}\%s:\ \%s"{}}\ \%\ (flavour,\ self.getDescription(test)))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_aefe25e05e8e32e60fb43b63a1cfe4d46}{separator2}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_debug_s_q_l_text_test_result_aefe25e05e8e32e60fb43b63a1cfe4d46}{separator2}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ self.stream.writeln(sql\_debug)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00123}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result}{00123}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result}{PDBDebugResult}}(unittest.TextTestResult):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00124}00124\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ Custom\ result\ class\ that\ triggers\ a\ PDB\ session\ when\ an\ error\ or\ failure}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ occurs.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00129}00129\ \ \ \ \ \textcolor{keyword}{def\ }addError(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ super().addError(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result_a32d6b3216965b07e4be691f8decc1a65}{debug}}(err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00133}00133\ \ \ \ \ \textcolor{keyword}{def\ }addFailure(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ super().addFailure(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result_a32d6b3216965b07e4be691f8decc1a65}{debug}}(err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00137}00137\ \ \ \ \ \textcolor{keyword}{def\ }addSubTest(self,\ test,\ subtest,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ err\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result_a32d6b3216965b07e4be691f8decc1a65}{debug}}(err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ super().addSubTest(test,\ subtest,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00142}00142\ \ \ \ \ \textcolor{keyword}{def\ }debug(self,\ error):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ self.\_restoreStdout()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_p_d_b_debug_result_a00431fa784c1eaef21c4e0b9d876184a}{buffer}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ exc\_type,\ exc\_value,\ traceback\ =\ error}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\(\backslash\)nOpening\ PDB:\ \%r"{}}\ \%\ exc\_value)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ PY313:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ pdb.post\_mortem(exc\_value)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ pdb.post\_mortem(traceback)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00153}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_dummy_list}{00153}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_dummy_list}{DummyList}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00154}00154\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ Dummy\ list\ class\ for\ faking\ storage\ of\ results\ in\ unittest.TestResult.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00158}00158\ \ \ \ \ \_\_slots\_\_\ =\ ()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00160}00160\ \ \ \ \ \textcolor{keyword}{def\ }append(self,\ item):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00164}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result}{00164}}\ \textcolor{keyword}{class\ }RemoteTestResult(unittest.TestResult):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00165}00165\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ Extend\ unittest.TestResult\ to\ record\ events\ in\ the\ child\ processes\ so\ they}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ can\ be\ replayed\ in\ the\ parent\ process.\ Events\ include\ things\ like\ which}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ tests\ succeeded\ or\ failed.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00171}00171\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Fake\ storage\ of\ results\ to\ reduce\ memory\ usage.\ These\ are\ used\ by\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unittest\ default\ methods,\ but\ here\ 'events'\ is\ used\ instead.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ dummy\_list\ =\ DummyList()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ self.failures\ =\ dummy\_list}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ self.errors\ =\ dummy\_list}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ self.skipped\ =\ dummy\_list}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ self.expectedFailures\ =\ dummy\_list}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ self.unexpectedSuccesses\ =\ dummy\_list}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00181}00181\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tblib\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ tblib.pickling\_support.install()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ self.events\ =\ []}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getstate\_\_(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ this\ class\ picklable\ by\ removing\ the\ file-\/like\ buffer}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ attributes.\ This\ is\ possible\ since\ they\ aren't\ used\ after\ unpickling}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ after\ being\ sent\ to\ ParallelTestSuite.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ state\ =\ self.\_\_dict\_\_.copy()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ state.pop(\textcolor{stringliteral}{"{}\_stdout\_buffer"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ state.pop(\textcolor{stringliteral}{"{}\_stderr\_buffer"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ state.pop(\textcolor{stringliteral}{"{}\_original\_stdout"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ state.pop(\textcolor{stringliteral}{"{}\_original\_stderr"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ state}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00196}00196\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00197}00197\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00198}00198\ \ \ \ \ \textcolor{keyword}{def\ }test\_index(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.testsRun\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00200}00200\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00201}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_af796c8cdd8f2e2c21f7b7d21737f4a6f}{00201}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_af796c8cdd8f2e2c21f7b7d21737f4a6f}{\_confirm\_picklable}}(self,\ obj):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00203}00203\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Confirm\ that\ obj\ can\ be\ pickled\ and\ unpickled\ as\ multiprocessing\ will}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ need\ to\ pickle\ the\ exception\ in\ the\ child\ process\ and\ unpickle\ it\ in}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ parent\ process.\ Let\ the\ exception\ rise,\ if\ not.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ pickle.loads(pickle.dumps(obj))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00209}00209\ \ \ \ \ \textcolor{keyword}{def\ }\_print\_unpicklable\_subtest(self,\ test,\ subtest,\ pickle\_exc):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00211}00211\ \textcolor{stringliteral}{Subtest\ failed:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00212}00212\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00213}00213\ \textcolor{stringliteral}{\ \ \ \ test:\ \{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00214}00214\ \textcolor{stringliteral}{\ subtest:\ \{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00215}00215\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00216}00216\ \textcolor{stringliteral}{Unfortunately,\ the\ subtest\ that\ failed\ cannot\ be\ pickled,\ so\ the\ parallel}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00217}00217\ \textcolor{stringliteral}{test\ runner\ cannot\ handle\ it\ cleanly.\ Here\ is\ the\ pickling\ error:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00218}00218\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00219}00219\ \textcolor{stringliteral}{>\ \{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00220}00220\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00221}00221\ \textcolor{stringliteral}{You\ should\ re-\/run\ this\ test\ with\ -\/-\/parallel=1\ to\ reproduce\ the\ failure}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00222}00222\ \textcolor{stringliteral}{with\ a\ cleaner\ failure\ message.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00223}00223\ \textcolor{stringliteral}{"{}"{}"{}}.format(test,\ subtest,\ pickle\_exc))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00225}00225\ \ \ \ \ \textcolor{keyword}{def\ }check\_picklable(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ that\ sys.exc\_info()\ tuples\ are\ picklable.\ This\ displays\ a}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ clear\ multiprocessing.pool.RemoteTraceback\ generated\ in\ the\ child}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ process\ instead\ of\ a\ multiprocessing.pool.MaybeEncodingError,\ making}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ root\ cause\ easier\ to\ figure\ out\ for\ users\ who\ aren't\ familiar}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ with\ the\ multiprocessing\ module.\ Since\ we're\ in\ a\ forked\ process,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ our\ best\ chance\ to\ communicate\ with\ them\ is\ to\ print\ to\ stdout.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_af796c8cdd8f2e2c21f7b7d21737f4a6f}{\_confirm\_picklable}}(err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ original\_exc\_txt\ =\ repr(err[1])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ original\_exc\_txt\ =\ textwrap.fill(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ original\_exc\_txt,\ 75,\ initial\_indent=\textcolor{stringliteral}{"{}\ \ \ \ "{}},\ subsequent\_indent=\textcolor{stringliteral}{"{}\ \ \ \ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ pickle\_exc\_txt\ =\ repr(exc)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ pickle\_exc\_txt\ =\ textwrap.fill(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pickle\_exc\_txt,\ 75,\ initial\_indent=\textcolor{stringliteral}{"{}\ \ \ \ "{}},\ subsequent\_indent=\textcolor{stringliteral}{"{}\ \ \ \ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tblib\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00245}00245\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00246}00246\ \textcolor{stringliteral}{\{\}\ failed:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00247}00247\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00248}00248\ \textcolor{stringliteral}{\{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00249}00249\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00250}00250\ \textcolor{stringliteral}{Unfortunately,\ tracebacks\ cannot\ be\ pickled,\ making\ it\ impossible\ for\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00251}00251\ \textcolor{stringliteral}{parallel\ test\ runner\ to\ handle\ this\ exception\ cleanly.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00252}00252\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00253}00253\ \textcolor{stringliteral}{In\ order\ to\ see\ the\ traceback,\ you\ should\ install\ tblib:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00254}00254\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ python\ -\/m\ pip\ install\ tblib}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00256}00256\ \textcolor{stringliteral}{"{}"{}"{}}.format(test,\ original\_exc\_txt))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00259}00259\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00260}00260\ \textcolor{stringliteral}{\{\}\ failed:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00261}00261\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00262}00262\ \textcolor{stringliteral}{\{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00263}00263\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00264}00264\ \textcolor{stringliteral}{Unfortunately,\ the\ exception\ it\ raised\ cannot\ be\ pickled,\ making\ it\ impossible}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00265}00265\ \textcolor{stringliteral}{for\ the\ parallel\ test\ runner\ to\ handle\ it\ cleanly.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00266}00266\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00267}00267\ \textcolor{stringliteral}{Here's\ the\ error\ encountered\ while\ trying\ to\ pickle\ the\ exception:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00268}00268\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00269}00269\ \textcolor{stringliteral}{\{\}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00270}00270\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00271}00271\ \textcolor{stringliteral}{You\ should\ re-\/run\ this\ test\ with\ the\ -\/-\/parallel=1\ option\ to\ reproduce\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00272}00272\ \textcolor{stringliteral}{failure\ and\ get\ a\ correct\ traceback.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00273}00273\ \textcolor{stringliteral}{"{}"{}"{}}.format(test,\ original\_exc\_txt,\ pickle\_exc\_txt))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00275}00275\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00276}00276\ \ \ \ \ \textcolor{keyword}{def\ }check\_subtest\_picklable(self,\ test,\ subtest):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_af796c8cdd8f2e2c21f7b7d21737f4a6f}{\_confirm\_picklable}}(subtest)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_af96600d4dcc85c40c6a78bf1fd0b01fc}{\_print\_unpicklable\_subtest}}(test,\ subtest,\ exc)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00282}00282\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00283}00283\ \ \ \ \ \textcolor{keyword}{def\ }startTestRun(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ super().startTestRun()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}startTestRun"{}},))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00287}00287\ \ \ \ \ \textcolor{keyword}{def\ }stopTestRun(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ super().stopTestRun()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}stopTestRun"{}},))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00291}00291\ \ \ \ \ \textcolor{keyword}{def\ }startTest(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ super().startTest(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}startTest"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00294}00294\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00295}00295\ \ \ \ \ \textcolor{keyword}{def\ }stopTest(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ super().stopTest(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}stopTest"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00299}00299\ \ \ \ \ \textcolor{keyword}{def\ }addDuration(self,\ test,\ elapsed):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ super().addDuration(test,\ elapsed)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addDuration"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ elapsed))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00302}00302\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00303}00303\ \ \ \ \ \textcolor{keyword}{def\ }addError(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a73284cd2ade84cb18cbe30662d7bdb28}{check\_picklable}}(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00305}00305\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ event\_occurred\_before\_first\_test\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}}\ ==\ -\/1}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ event\_occurred\_before\_first\_test\ \textcolor{keywordflow}{and}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ test,\ unittest.suite.\_ErrorHolder}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addError"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ test.id(),\ err))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addError"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ err))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00313}00313\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ super().addError(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00316}00316\ \ \ \ \ \textcolor{keyword}{def\ }addFailure(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a73284cd2ade84cb18cbe30662d7bdb28}{check\_picklable}}(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addFailure"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ err))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ super().addFailure(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00321}00321\ \ \ \ \ \textcolor{keyword}{def\ }addSubTest(self,\ test,\ subtest,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Follow\ Python's\ implementation\ of\ unittest.TestResult.addSubTest()\ by}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ doing\ anything\ when\ a\ subtest\ is\ successful.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ err\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Call\ check\_picklable()\ before\ check\_subtest\_picklable()\ since}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\_picklable()\ performs\ the\ tblib\ check.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a73284cd2ade84cb18cbe30662d7bdb28}{check\_picklable}}(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a5680f547046cd2cc088be10b4439def5}{check\_subtest\_picklable}}(test,\ subtest)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addSubTest"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ subtest,\ err))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ super().addSubTest(test,\ subtest,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00332}00332\ \ \ \ \ \textcolor{keyword}{def\ }addSuccess(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addSuccess"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ super().addSuccess(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00336}00336\ \ \ \ \ \textcolor{keyword}{def\ }addSkip(self,\ test,\ reason):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addSkip"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ reason))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ super().addSkip(test,\ reason)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00339}00339\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00340}00340\ \ \ \ \ \textcolor{keyword}{def\ }addExpectedFailure(self,\ test,\ err):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ tblib\ isn't\ installed,\ pickling\ the\ traceback\ will\ always\ fail.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ However\ we\ don't\ want\ tblib\ to\ be\ required\ for\ running\ the\ tests}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ when\ they\ pass\ or\ fail\ as\ expected.\ Drop\ the\ traceback\ when\ an}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ expected\ failure\ occurs.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tblib\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ err\ =\ err[0],\ err[1],\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a73284cd2ade84cb18cbe30662d7bdb28}{check\_picklable}}(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addExpectedFailure"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}},\ err))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ super().addExpectedFailure(test,\ err)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00350}00350\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00351}00351\ \ \ \ \ \textcolor{keyword}{def\ }addUnexpectedSuccess(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}}.append((\textcolor{stringliteral}{"{}addUnexpectedSuccess"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_aadecf409f9770a90df17453bdcce14ae}{test\_index}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ super().addUnexpectedSuccess(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00354}00354\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00355}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a37d2c617d6d0249ff19ca3222386da9f}{00355}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_a37d2c617d6d0249ff19ca3222386da9f}{wasSuccessful}}(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Tells\ whether\ or\ not\ this\ result\ was\ a\ success."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ failure\_types\ =\ \{\textcolor{stringliteral}{"{}addError"{}},\ \textcolor{stringliteral}{"{}addFailure"{}},\ \textcolor{stringliteral}{"{}addSubTest"{}},\ \textcolor{stringliteral}{"{}addUnexpectedSuccess"{}}\}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ all(e[0]\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ failure\_types\ \textcolor{keywordflow}{for}\ e\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_result_afa45b28894abcbd08ee61bcda17e4cae}{events}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00359}00359\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00360}00360\ \ \ \ \ \textcolor{keyword}{def\ }\_exc\_info\_to\_string(self,\ err,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ this\ method\ no-\/op.\ It\ only\ powers\ the\ default\ unittest\ behavior}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ recording\ errors,\ but\ this\ class\ pickles\ errors\ into\ 'events'}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00367}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner}{00367}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner}{RemoteTestRunner}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00368}00368\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ Run\ tests\ and\ record\ everything\ but\ don't\ display\ anything.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00370}00370\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ The\ implementation\ matches\ the\ unpythonic\ coding\ style\ of\ unittest2.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00373}00373\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00374}00374\ \ \ \ \ resultclass\ =\ RemoteTestResult}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00375}00375\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00376}00376\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ failfast=False,\ resultclass=None,\ buffer=False):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_aac35cbe256b5a43f42951ea847d92adf}{failfast}}\ =\ failfast}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_a227cef3f1aa38ae3bfcdbfe47bf4e2ae}{buffer}}\ =\ buffer}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ resultclass\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_a7b72ffc4b51f8690010faa0e4d86e156}{resultclass}}\ =\ resultclass}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00382}00382\ \ \ \ \ \textcolor{keyword}{def\ }run(self,\ test):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ result\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_a7b72ffc4b51f8690010faa0e4d86e156}{resultclass}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ unittest.registerResult(result)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ result.failfast\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_aac35cbe256b5a43f42951ea847d92adf}{failfast}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ result.buffer\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_remote_test_runner_a227cef3f1aa38ae3bfcdbfe47bf4e2ae}{buffer}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{namespacetest}{test}}(result)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00389}00389\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00391}00391\ \textcolor{keyword}{def\ }get\_max\_test\_processes():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00392}00392\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ The\ maximum\ number\ of\ test\ processes\ when\ using\ the\ -\/-\/parallel\ option.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00395}00395\ \ \ \ \ \textcolor{comment}{\#\ The\ current\ implementation\ of\ the\ parallel\ test\ runner\ requires}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00396}00396\ \ \ \ \ \textcolor{comment}{\#\ multiprocessing\ to\ start\ subprocesses\ with\ fork(),\ forkserver(),\ or}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00397}00397\ \ \ \ \ \textcolor{comment}{\#\ spawn().}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00398}00398\ \ \ \ \ \textcolor{keywordflow}{if}\ multiprocessing.get\_start\_method()\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}fork"{}},\ \textcolor{stringliteral}{"{}spawn"{}},\ \textcolor{stringliteral}{"{}forkserver"{}}\}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 1}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00400}00400\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ int(os.environ[\textcolor{stringliteral}{"{}DJANGO\_TEST\_PROCESSES"{}}])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00402}00402\ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ multiprocessing.cpu\_count()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00406}00406\ \textcolor{keyword}{def\ }parallel\_type(value):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00407}00407\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Parse\ value\ passed\ to\ the\ -\/-\/parallel\ option."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00408}00408\ \ \ \ \ \textcolor{keywordflow}{if}\ value\ ==\ \textcolor{stringliteral}{"{}auto"{}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00410}00410\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ int(value)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00412}00412\ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ argparse.ArgumentTypeError(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{value!r\}\ is\ not\ an\ integer\ or\ the\ string\ 'auto'"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00418}00418\ \_worker\_id\ =\ 0}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00419}00419\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00421}00421\ \textcolor{keyword}{def\ }\_init\_worker(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00422}00422\ \ \ \ \ counter,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00423}00423\ \ \ \ \ initial\_settings=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00424}00424\ \ \ \ \ serialized\_contents=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00425}00425\ \ \ \ \ process\_setup=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00426}00426\ \ \ \ \ process\_setup\_args=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00427}00427\ \ \ \ \ debug\_mode=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00428}00428\ \ \ \ \ used\_aliases=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00429}00429\ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00430}00430\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00431}00431\ \textcolor{stringliteral}{\ \ \ \ Switch\ to\ databases\ dedicated\ to\ this\ worker\ and\ run\ system\ checks.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00432}00432\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00433}00433\ \textcolor{stringliteral}{\ \ \ \ This\ helper\ lives\ at\ module-\/level\ because\ of\ the\ multiprocessing\ module's}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00434}00434\ \textcolor{stringliteral}{\ \ \ \ requirements.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00435}00435\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00437}00437\ \ \ \ \ \textcolor{keyword}{global}\ \_worker\_id}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00438}00438\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00439}00439\ \ \ \ \ \textcolor{keyword}{with}\ counter.get\_lock():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ counter.value\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \_worker\_id\ =\ counter.value}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00443}00443\ \ \ \ \ is\_spawn\_or\_forkserver\ =\ multiprocessing.get\_start\_method()\ \textcolor{keywordflow}{in}\ \{}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}forkserver"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}spawn"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00446}00446\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00447}00447\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00448}00448\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_spawn\_or\_forkserver:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ process\_setup\ \textcolor{keywordflow}{and}\ callable(process\_setup):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ process\_setup\_args\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ process\_setup\_args\ =\ ()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ process\_setup(*process\_setup\_args)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{venv_2lib_2python3_813_2site-packages_2django_2____init_____8py_a46c3570239468ddc9d41cf51ecb869dd}{django.setup}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ setup\_test\_environment(debug=debug\_mode)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00455}00455\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00456}00456\ \ \ \ \ db\_aliases\ =\ used\_aliases\ \textcolor{keywordflow}{if}\ used\_aliases\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ connections}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00457}00457\ \ \ \ \ \textcolor{keywordflow}{for}\ alias\ \textcolor{keywordflow}{in}\ db\_aliases:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ connection\ =\ connections[alias]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_spawn\_or\_forkserver:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Restore\ initial\ settings\ in\ spawned\ processes.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ connection.settings\_dict.update(initial\_settings[alias])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value\ :=\ serialized\_contents.get(alias):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ connection.\_test\_serialized\_contents\ =\ value}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ connection.creation.setup\_worker\_connection(\_worker\_id)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ is\_spawn\_or\_forkserver}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ os.environ.get(\textcolor{stringliteral}{"{}RUNNING\_DJANGOS\_TEST\_SUITE"{}})\ ==\ \textcolor{stringliteral}{"{}true"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ connection.creation.mark\_expected\_failures\_and\_skips()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00471}00471\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_spawn\_or\_forkserver:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ call\_command(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}check"{}},\ stdout=io.StringIO(),\ stderr=io.StringIO(),\ databases=used\_aliases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00475}00475\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00477}00477\ \textcolor{keyword}{def\ }\_safe\_init\_worker(init\_worker,\ counter,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00478}00478\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ init\_worker(counter,\ *args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00480}00480\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ counter.get\_lock():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ a\ value\ that\ will\ not\ increment\ above\ zero\ any\ time\ soon.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ counter.value\ =\ -\/1000}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00487}00487\ \textcolor{keyword}{def\ }\_run\_subsuite(args):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00488}00488\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00489}00489\ \textcolor{stringliteral}{\ \ \ \ Run\ a\ suite\ of\ tests\ with\ a\ RemoteTestRunner\ and\ return\ a\ RemoteTestResult.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00490}00490\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ This\ helper\ lives\ at\ module-\/level\ and\ its\ arguments\ are\ wrapped\ in\ a\ tuple}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ because\ of\ the\ multiprocessing\ module's\ requirements.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00494}00494\ \ \ \ \ runner\_class,\ subsuite\_index,\ subsuite,\ failfast,\ buffer\ =\ args}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00495}00495\ \ \ \ \ runner\ =\ runner\_class(failfast=failfast,\ buffer=buffer)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00496}00496\ \ \ \ \ result\ =\ runner.run(subsuite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00497}00497\ \ \ \ \ \textcolor{keywordflow}{return}\ subsuite\_index,\ result.events}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00499}00499\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00500}00500\ \textcolor{keyword}{def\ }\_process\_setup\_stub(*args):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00501}00501\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Stub\ method\ to\ simplify\ run()\ implementation."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00502}00502\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00503}00503\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00504}00504\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00505}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite}{00505}}\ \textcolor{keyword}{class\ }ParallelTestSuite(unittest.TestSuite):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00506}00506\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00507}00507\ \textcolor{stringliteral}{\ \ \ \ Run\ a\ series\ of\ tests\ in\ parallel\ in\ several\ processes.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00508}00508\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00509}00509\ \textcolor{stringliteral}{\ \ \ \ While\ the\ unittest\ module's\ documentation\ implies\ that\ orchestrating\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00510}00510\ \textcolor{stringliteral}{\ \ \ \ execution\ of\ tests\ is\ the\ responsibility\ of\ the\ test\ runner,\ in\ practice,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00511}00511\ \textcolor{stringliteral}{\ \ \ \ it\ appears\ that\ TestRunner\ classes\ are\ more\ concerned\ with\ formatting\ and}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00512}00512\ \textcolor{stringliteral}{\ \ \ \ displaying\ test\ results.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00513}00513\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00514}00514\ \textcolor{stringliteral}{\ \ \ \ Since\ there\ are\ fewer\ use\ cases\ for\ customizing\ TestSuite\ than\ TestRunner,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00515}00515\ \textcolor{stringliteral}{\ \ \ \ implementing\ parallelization\ at\ the\ level\ of\ the\ TestSuite\ improves}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00516}00516\ \textcolor{stringliteral}{\ \ \ \ interoperability\ with\ existing\ custom\ test\ runners.\ A\ single\ instance\ of\ a}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00517}00517\ \textcolor{stringliteral}{\ \ \ \ test\ runner\ can\ still\ collect\ results\ from\ all\ tests\ without\ being\ aware}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00518}00518\ \textcolor{stringliteral}{\ \ \ \ that\ they\ have\ been\ run\ in\ parallel.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00519}00519\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00520}00520\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00521}00521\ \ \ \ \ \textcolor{comment}{\#\ In\ case\ someone\ wants\ to\ modify\ these\ in\ a\ subclass.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00522}00522\ \ \ \ \ init\_worker\ =\ \_init\_worker}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00523}00523\ \ \ \ \ process\_setup\ =\ \_process\_setup\_stub}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00524}00524\ \ \ \ \ process\_setup\_args\ =\ ()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00525}00525\ \ \ \ \ run\_subsuite\ =\ \_run\_subsuite}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00526}00526\ \ \ \ \ runner\_class\ =\ RemoteTestRunner}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00527}00527\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00528}00528\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ self,\ subsuites,\ processes,\ failfast=False,\ debug\_mode=False,\ buffer=False}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00530}00530\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ self.subsuites\ =\ subsuites}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ self.processes\ =\ processes}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ self.failfast\ =\ failfast}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ self.debug\_mode\ =\ debug\_mode}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ self.buffer\ =\ buffer}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ self.initial\_settings\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ self.serialized\_contents\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ self.used\_aliases\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00540}00540\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00541}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a398f38493dee1d2bf7eb647d8bce683b}{00541}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a398f38493dee1d2bf7eb647d8bce683b}{run}}(self,\ result):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00543}00543\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Distribute\ TestCases\ across\ workers.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00544}00544\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00545}00545\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ an\ identifier\ of\ each\ TestCase\ with\ its\ result\ in\ order\ to\ use}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00546}00546\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ imap\_unordered\ to\ show\ results\ as\ soon\ as\ they're\ available.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00547}00547\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00548}00548\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ To\ minimize\ pickling\ errors\ when\ getting\ results\ from\ workers:}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00549}00549\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00550}00550\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ pass\ back\ numeric\ indexes\ in\ self.subsuites\ instead\ of\ tests}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00551}00551\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ make\ tracebacks\ picklable\ with\ tblib,\ if\ available}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00552}00552\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00553}00553\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Even\ with\ tblib,\ errors\ may\ still\ occur\ for\ dynamically\ created}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00554}00554\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ exception\ classes\ which\ cannot\ be\ unpickled.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00555}00555\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_ae9ed9ee7b83af9759ca921202c75120d}{initialize\_suite}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ counter\ =\ multiprocessing.Value(ctypes.c\_int,\ 0)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ pool\ =\ multiprocessing.Pool(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ processes=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a77ec0937264c9e6548c04d03d1cf31dc}{processes}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ initializer=functools.partial(\_safe\_init\_worker,\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a7f6abe6261449b6f6b927d44bbb8d21e}{init\_worker}}.\_\_func\_\_),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ initargs=[}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ counter,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a2e5768fc0c4fbcb14178a343aced5b8f}{initial\_settings}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a7b598aacb55256c29f9a75939c406b45}{serialized\_contents}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a0de294822a13e861195d4d39a007b538}{process\_setup}}.\_\_func\_\_,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a181c00348fff5ec616ad1af680793d9c}{process\_setup\_args}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a6ab52d731efeafbeeb6332e89d9b9f59}{debug\_mode}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_adb82d2876e517eeb4a206e38e624c095}{used\_aliases}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ ],}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ args\ =\ [}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ (self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a7903b45215506b5a109c72ca4ce5257d}{runner\_class}},\ index,\ subsuite,\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_ae011a347c6f5691d4a8ff6d90b1d58f4}{failfast}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a90e76c61e24285da5b75b460b974a51a}{buffer}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ index,\ subsuite\ \textcolor{keywordflow}{in}\ enumerate(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a726bf0a81660adb447fb784d227deaf4}{subsuites}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ buffer\ in\ the\ main\ process\ to\ avoid\ error\ propagation\ issues.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ result.buffer\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00577}00577\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ test\_results\ =\ pool.imap\_unordered(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a593ea0290970befdbca41fe4dd0130ba}{run\_subsuite}}.\_\_func\_\_,\ args)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00579}00579\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ result.shouldStop:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pool.terminate()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00584}00584\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subsuite\_index,\ events\ =\ test\_results.next(timeout=0.1)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ multiprocessing.TimeoutError\ \textcolor{keyword}{as}\ err:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ counter.value\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ err.add\_note(\textcolor{stringliteral}{"{}ERROR:\ \_init\_worker\ failed,\ see\ prior\ traceback"{}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pool.close()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ StopIteration:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pool.close()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00596}00596\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ tests\ =\ list(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a726bf0a81660adb447fb784d227deaf4}{subsuites}}[subsuite\_index])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ event\ \textcolor{keywordflow}{in}\ events:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a4f1ca1c8190e3b39d61c5008483ab1b0}{handle\_event}}(result,\ tests,\ event)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00600}00600\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ pool.join()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00602}00602\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00604}00604\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00605}00605\ \ \ \ \ \textcolor{keyword}{def\ }handle\_event(self,\ result,\ tests,\ event):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ event\_name\ =\ event[0]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ handler\ =\ getattr(result,\ event\_name,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ handler\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ test\_index\ =\ event[1]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ event\_occurred\_before\_first\_test\ =\ test\_index\ ==\ -\/1}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ event\_name\ ==\ \textcolor{stringliteral}{"{}addError"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ event\_occurred\_before\_first\_test}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ len(event)\ >=\ 4}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ test\_id\ =\ event[2]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ test\ =\ unittest.suite.\_ErrorHolder(test\_id)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ event[3:]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ test\ =\ tests[test\_index]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ event[2:]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ handler(test,\ *args)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00624}00624\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00625}00625\ \ \ \ \ \textcolor{keyword}{def\ }\_\_iter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iter(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a726bf0a81660adb447fb784d227deaf4}{subsuites}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00627}00627\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00628}00628\ \ \ \ \ \textcolor{keyword}{def\ }initialize\_suite(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ multiprocessing.get\_start\_method()\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}forkserver"{}},\ \textcolor{stringliteral}{"{}spawn"{}}\}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a2e5768fc0c4fbcb14178a343aced5b8f}{initial\_settings}}\ =\ \{}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias:\ connections[alias].settings\_dict\ \textcolor{keywordflow}{for}\ alias\ \textcolor{keywordflow}{in}\ connections}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_parallel_test_suite_a7b598aacb55256c29f9a75939c406b45}{serialized\_contents}}\ =\ \{}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias:\ connections[alias].\_test\_serialized\_contents}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ alias\ \textcolor{keywordflow}{in}\ connections}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ alias\ \textcolor{keywordflow}{in}\ self.serialized\_aliases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00638}00638\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00639}00639\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00640}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler}{00640}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler}{Shuffler}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00641}00641\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00642}00642\ \textcolor{stringliteral}{\ \ \ \ This\ class\ implements\ shuffling\ with\ a\ special\ consistency\ property.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00643}00643\ \textcolor{stringliteral}{\ \ \ \ Consistency\ means\ that,\ for\ a\ given\ seed\ and\ key\ function,\ if\ two\ sets\ of}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00644}00644\ \textcolor{stringliteral}{\ \ \ \ items\ are\ shuffled,\ the\ resulting\ order\ will\ agree\ on\ the\ intersection\ of}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00645}00645\ \textcolor{stringliteral}{\ \ \ \ the\ two\ sets.\ For\ example,\ if\ items\ are\ removed\ from\ an\ original\ set,\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00646}00646\ \textcolor{stringliteral}{\ \ \ \ shuffled\ order\ for\ the\ new\ set\ will\ be\ the\ shuffled\ order\ of\ the\ original}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00647}00647\ \textcolor{stringliteral}{\ \ \ \ set\ restricted\ to\ the\ smaller\ set.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00648}00648\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00649}00649\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00650}00650\ \ \ \ \ \textcolor{comment}{\#\ This\ doesn't\ need\ to\ be\ cryptographically\ strong,\ so\ use\ what's\ fastest.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00651}00651\ \ \ \ \ hash\_algorithm\ =\ \textcolor{stringliteral}{"{}md5"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00652}00652\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00653}00653\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00654}00654\ \ \ \ \ \textcolor{keyword}{def\ }\_hash\_text(cls,\ text):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ h\ =\ hashlib.new(cls.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a6dd8f006dd389b4c0329684f00670959}{hash\_algorithm}},\ usedforsecurity=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ h.update(text.encode(\textcolor{stringliteral}{"{}utf-\/8"{}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ h.hexdigest()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00658}00658\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00659}00659\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ seed=None):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ seed\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Limit\ seeds\ to\ 10\ digits\ for\ simpler\ output.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ seed\ =\ random.randint(0,\ 10**10\ -\/\ 1)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ seed\_source\ =\ \textcolor{stringliteral}{"{}generated"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ seed\_source\ =\ \textcolor{stringliteral}{"{}given"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a8307df49ec6f68e65dba04c9d9e46a5e}{seed}}\ =\ seed}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a163d3fd8a5f7aea447bfb870a830c073}{seed\_source}}\ =\ seed\_source}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00668}00668\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00669}00669\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00670}00670\ \ \ \ \ \textcolor{keyword}{def\ }seed\_display(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{self.seed!r\}\ (\{self.seed\_source\})"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00672}00672\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00673}00673\ \ \ \ \ \textcolor{keyword}{def\ }\_hash\_item(self,\ item,\ key):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ text\ =\ \textcolor{stringliteral}{"{}\{\}\{\}"{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a8307df49ec6f68e65dba04c9d9e46a5e}{seed}},\ key(item))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a3ea3803e150060568612a1da0cc5b724}{\_hash\_text}}(text)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00676}00676\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00677}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_aeeb8c474dd7aa27372ca2e014513ea1d}{00677}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_aeeb8c474dd7aa27372ca2e014513ea1d}{shuffle}}(self,\ items,\ key):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00679}00679\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ new\ list\ of\ the\ items\ in\ a\ shuffled\ order.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00680}00680\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00681}00681\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ \`{}key\`{}\ is\ a\ function\ that\ accepts\ an\ item\ in\ \`{}items\`{}\ and\ returns}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00682}00682\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ a\ string\ unique\ for\ that\ item\ that\ can\ be\ viewed\ as\ a\ string\ id.\ The}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00683}00683\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ order\ of\ the\ return\ value\ is\ deterministic.\ It\ depends\ on\ the\ seed}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00684}00684\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ key\ function\ but\ not\ on\ the\ original\ order.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00685}00685\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ hashes\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ item\ \textcolor{keywordflow}{in}\ items:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ hashed\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler_a83a8072dc8c5a0f09d6ce02ffa77ad16}{\_hash\_item}}(item,\ key)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hashed\ \textcolor{keywordflow}{in}\ hashes:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}item\ \{!r\}\ has\ same\ hash\ \{!r\}\ as\ item\ \{!r\}"{}}.format(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ item,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hashed,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hashes[hashed],}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(msg)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ hashes[hashed]\ =\ item}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [hashes[hashed]\ \textcolor{keywordflow}{for}\ hashed\ \textcolor{keywordflow}{in}\ sorted(hashes)]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00698}00698\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00699}00699\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00700}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner}{00700}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner}{DiscoverRunner}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00701}00701\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ Django\ test\ runner\ that\ uses\ unittest2\ test\ discovery."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00702}00702\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00703}00703\ \ \ \ \ test\_suite\ =\ unittest.TestSuite}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00704}00704\ \ \ \ \ parallel\_test\_suite\ =\ ParallelTestSuite}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00705}00705\ \ \ \ \ test\_runner\ =\ unittest.TextTestRunner}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00706}00706\ \ \ \ \ test\_loader\ =\ unittest.defaultTestLoader}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00707}00707\ \ \ \ \ reorder\_by\ =\ (TestCase,\ SimpleTestCase)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00708}00708\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00709}00709\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ pattern=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ top\_level=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ verbosity=1,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ interactive=True,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ failfast=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ keepdb=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ reverse=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ debug\_mode=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ debug\_sql=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ parallel=0,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ tags=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ exclude\_tags=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ test\_name\_patterns=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00724}00724\ \ \ \ \ \ \ \ \ pdb=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00725}00725\ \ \ \ \ \ \ \ \ buffer=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00726}00726\ \ \ \ \ \ \ \ \ enable\_faulthandler=True,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ timing=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ shuffle=False,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ logger=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ durations=None,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00732}00732\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a93394ca225269882397d09105708d220}{pattern}}\ =\ pattern}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a23a2aeec974824680208d1f629e71740}{top\_level}}\ =\ top\_level}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}}\ =\ verbosity}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a80dc5d3c256c4b8a65ea870ab6ed306d}{interactive}}\ =\ interactive}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a623abfb4a6751b228b8aec9365d8c5e8}{failfast}}\ =\ failfast}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_acd0912d102ef845dc714308e470f46e4}{keepdb}}\ =\ keepdb}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a069db2e77d3a640027efbc8f6de2542f}{reverse}}\ =\ reverse}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a7bd5d72b1992394c3b9170ce96f7c33b}{debug\_mode}}\ =\ debug\_mode}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_abb6f3c9c483a327419739c7056aae427}{debug\_sql}}\ =\ debug\_sql}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}}\ =\ parallel}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969acdd55528ff9f732fcfce5bb976c8}{tags}}\ =\ set(tags\ \textcolor{keywordflow}{or}\ [])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac795bc6605edbf34c7de125d14d180dd}{exclude\_tags}}\ =\ set(exclude\_tags\ \textcolor{keywordflow}{or}\ [])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ faulthandler.is\_enabled()\ \textcolor{keywordflow}{and}\ enable\_faulthandler:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ faulthandler.enable(file=sys.stderr.fileno())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (AttributeError,\ io.UnsupportedOperation):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ faulthandler.enable(file=sys.\_\_stderr\_\_.fileno())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0bc5f2ba99c068609cf41d5cef54f77d}{pdb}}\ =\ pdb}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0bc5f2ba99c068609cf41d5cef54f77d}{pdb}}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}You\ cannot\ use\ -\/-\/pdb\ with\ parallel\ tests;\ pass\ -\/-\/parallel=1\ to\ use\ it."{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a6d782ba3762f6c9c429aff2e04caf0b5}{buffer}}\ =\ buffer}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a28dfdf478da8518346fc0e1a8052c7a9}{test\_name\_patterns}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a1f4e10a6be807f6255c55ed1329352fa}{time\_keeper}}\ =\ \doxymbox{\hyperlink{classdjango_1_1test_1_1utils_1_1_time_keeper}{TimeKeeper}}()\ \textcolor{keywordflow}{if}\ timing\ \textcolor{keywordflow}{else}\ \doxymbox{\hyperlink{classdjango_1_1test_1_1utils_1_1_null_time_keeper}{NullTimeKeeper}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ test\_name\_patterns:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unittest\ does\ not\ export\ the\ \_convert\_select\_pattern\ function}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ converts\ command-\/line\ arguments\ to\ patterns.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a28dfdf478da8518346fc0e1a8052c7a9}{test\_name\_patterns}}\ =\ \{}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pattern\ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{in}\ pattern\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}*\%s*"{}}\ \%\ pattern}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ pattern\ \textcolor{keywordflow}{in}\ test\_name\_patterns}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a2272ad4f5c1c48d32887728f5e227627}{shuffle}}\ =\ shuffle}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a4b207c1fb540121cc739c3e0a2a62827}{logger}}\ =\ logger}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ad4ca0b667792265d341c3e90283e9dbe}{durations}}\ =\ durations}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00769}00769\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00770}00770\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00771}00771\ \ \ \ \ \textcolor{keyword}{def\ }add\_arguments(cls,\ parser):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/failfast"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Stops\ the\ test\ suite\ after\ the\ first\ failure."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/t"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/top-\/level-\/directory"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}top\_level"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Top\ level\ of\ project\ for\ unittest\ discovery."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00782}00782\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/p"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/pattern"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{stringliteral}{"{}test*.py"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}The\ test\ matching\ pattern.\ Defaults\ to\ test*.py."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keepdb"{}},\ action=\textcolor{stringliteral}{"{}store\_true"{}},\ help=\textcolor{stringliteral}{"{}Preserves\ the\ test\ DB\ between\ runs."{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/shuffle"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ \ \ \ \ nargs=\textcolor{stringliteral}{"{}?"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ type=int,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}SEED"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Shuffles\ test\ case\ order."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/r"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/reverse"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Reverses\ test\ case\ order."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00805}00805\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/debug-\/mode"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Sets\ settings.DEBUG\ to\ True."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00812}00812\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/d"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/debug-\/sql"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00814}00814\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00815}00815\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Prints\ logged\ SQL\ queries\ on\ failure."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/parallel"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \ \ \ \ nargs=\textcolor{stringliteral}{"{}?"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00820}00820\ \ \ \ \ \ \ \ \ \ \ \ \ const=\textcolor{stringliteral}{"{}auto"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \ \ \ \ default=0,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ \ \ \ \ type=parallel\_type,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}N"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Run\ tests\ using\ up\ to\ N\ parallel\ processes.\ Use\ the\ value\ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00826}00826\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'"{}auto"{}\ to\ run\ one\ test\ process\ for\ each\ processor\ core.'}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00830}00830\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/tag"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}tags"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Run\ only\ tests\ with\ the\ specified\ tag.\ Can\ be\ used\ multiple\ times."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/exclude-\/tag"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}exclude\_tags"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ run\ tests\ with\ the\ specified\ tag.\ Can\ be\ used\ multiple\ times."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00842}00842\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/pdb"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00843}00843\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00844}00844\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Runs\ a\ debugger\ (pdb,\ or\ ipdb\ if\ installed)\ on\ error\ or\ failure."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00845}00845\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00846}00846\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00847}00847\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/b"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00848}00848\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/buffer"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00849}00849\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00850}00850\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Discard\ output\ from\ passing\ tests."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00851}00851\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00852}00852\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/faulthandler"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}enable\_faulthandler"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Disables\ the\ Python\ faulthandler\ module\ during\ tests."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00858}00858\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00859}00859\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/timing"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00860}00860\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00861}00861\ \ \ \ \ \ \ \ \ \ \ \ \ help=(\textcolor{stringliteral}{"{}Output\ timings,\ including\ database\ set\ up\ and\ total\ run\ time."{}}),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00862}00862\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00863}00863\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00864}00864\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/k"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00866}00866\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}test\_name\_patterns"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Only\ run\ test\ methods\ and\ classes\ that\ match\ the\ pattern\ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00869}00869\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}or\ substring.\ Can\ be\ used\ multiple\ times.\ Same\ as\ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}unittest\ -\/k\ option."{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00873}00873\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/durations"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}durations"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ \ \ \ \ type=int,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}N"{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Show\ the\ N\ slowest\ test\ cases\ (N=0\ for\ all)."{}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00881}00881\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00882}00882\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00883}00883\ \ \ \ \ \textcolor{keyword}{def\ }shuffle\_seed(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00884}00884\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00885}00885\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00886}00886\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}.seed}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00887}00887\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00888}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{00888}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(self,\ msg,\ level=None):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00889}00889\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00890}00890\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Log\ the\ message\ at\ the\ given\ logging\ level\ (the\ default\ is\ INFO).}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00891}00891\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00892}00892\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ a\ logger\ isn't\ set,\ the\ message\ is\ instead\ printed\ to\ the\ console,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00893}00893\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ respecting\ the\ configured\ verbosity.\ A\ verbosity\ of\ 0\ prints\ no\ output,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00894}00894\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ a\ verbosity\ of\ 1\ prints\ INFO\ and\ above,\ and\ a\ verbosity\ of\ 2\ or\ higher}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00895}00895\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ prints\ all\ levels.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00896}00896\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ level\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \ \ \ \ level\ =\ logging.INFO}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a4b207c1fb540121cc739c3e0a2a62827}{logger}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}}\ <=\ 0\ \textcolor{keywordflow}{or}\ (self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}}\ ==\ 1\ \textcolor{keywordflow}{and}\ level\ <\ logging.INFO):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00902}00902\ \ \ \ \ \ \ \ \ \ \ \ \ print(msg)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00903}00903\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a4b207c1fb540121cc739c3e0a2a62827}{logger}}.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(level,\ msg)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00905}00905\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00906}00906\ \ \ \ \ \textcolor{keyword}{def\ }setup\_test\_environment(self,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ setup\_test\_environment(debug=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a7bd5d72b1992394c3b9170ce96f7c33b}{debug\_mode}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00908}00908\ \ \ \ \ \ \ \ \ unittest.installHandler()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00909}00909\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00910}00910\ \ \ \ \ \textcolor{keyword}{def\ }setup\_shuffler(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00911}00911\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a2272ad4f5c1c48d32887728f5e227627}{shuffle}}\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00912}00912\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00913}00913\ \ \ \ \ \ \ \ \ shuffler\ =\ \doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_shuffler}{Shuffler}}(seed=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a2272ad4f5c1c48d32887728f5e227627}{shuffle}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(f\textcolor{stringliteral}{"{}Using\ shuffle\ seed:\ \{shuffler.seed\_display\}"{}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}\ =\ shuffler}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00916}00916\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00917}00917\ \ \ \ \ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00918}00918\ \ \ \ \ \textcolor{keyword}{def\ }load\_with\_patterns(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ original\_test\_name\_patterns\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.testNamePatterns}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00920}00920\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.testNamePatterns\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a28dfdf478da8518346fc0e1a8052c7a9}{test\_name\_patterns}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00922}00922\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Restore\ the\ original\ patterns.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.testNamePatterns\ =\ original\_test\_name\_patterns}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00926}00926\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00927}00927\ \ \ \ \ \textcolor{keyword}{def\ }load\_tests\_for\_label(self,\ label,\ discover\_kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00928}00928\ \ \ \ \ \ \ \ \ label\_as\_path\ =\ os.path.abspath(label)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ tests\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00930}00930\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00931}00931\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ a\ module,\ or\ "{}module.ClassName[.method\_name]"{},\ just\ run\ those.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.exists(label\_as\_path):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac61fe910c2d86e8dee60e8c28c136921}{load\_with\_patterns}}():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tests\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.loadTestsFromName(label)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tests.countTestCases():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00937}00937\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Try\ discovery\ if\ "{}label"{}\ is\ a\ package\ or\ directory.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ is\_importable,\ is\_package\ =\ try\_importing(label)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_importable:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_package:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ os.path.isdir(label\_as\_path):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(label\_as\_path):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00944}00944\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ tests\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00945}00945\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00946}00946\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}One\ of\ the\ test\ labels\ is\ a\ path\ to\ a\ file:\ \{label!r\},\ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00947}00947\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}which\ is\ not\ supported.\ Use\ a\ dotted\ module\ name\ or\ "{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00948}00948\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}path\ to\ a\ directory\ instead."{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00949}00949\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00950}00950\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00951}00951\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00952}00952\ \ \ \ \ \ \ \ \ kwargs\ =\ discover\_kwargs.copy()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00953}00953\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isdir(label\_as\_path)\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a23a2aeec974824680208d1f629e71740}{top\_level}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00954}00954\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}top\_level\_dir"{}}]\ =\ find\_top\_level(label\_as\_path)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00955}00955\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00956}00956\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac61fe910c2d86e8dee60e8c28c136921}{load\_with\_patterns}}():}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00957}00957\ \ \ \ \ \ \ \ \ \ \ \ \ tests\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.discover(start\_dir=label,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00958}00958\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00959}00959\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ unittest\ forget\ the\ top-\/level\ dir\ it\ calculated\ from\ this\ run,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00960}00960\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ support\ running\ tests\ from\ two\ different\ top-\/levels.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00961}00961\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8c18aecd27742155569f9e4c06b88b04}{test\_loader}}.\_top\_level\_dir\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00962}00962\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00963}00963\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00964}00964\ \ \ \ \ \textcolor{keyword}{def\ }build\_suite(self,\ test\_labels=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00965}00965\ \ \ \ \ \ \ \ \ test\_labels\ =\ test\_labels\ \textcolor{keywordflow}{or}\ [\textcolor{stringliteral}{"{}."{}}]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00966}00966\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00967}00967\ \ \ \ \ \ \ \ \ discover\_kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00968}00968\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a93394ca225269882397d09105708d220}{pattern}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00969}00969\ \ \ \ \ \ \ \ \ \ \ \ \ discover\_kwargs[\textcolor{stringliteral}{"{}pattern"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a93394ca225269882397d09105708d220}{pattern}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00970}00970\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a23a2aeec974824680208d1f629e71740}{top\_level}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00971}00971\ \ \ \ \ \ \ \ \ \ \ \ \ discover\_kwargs[\textcolor{stringliteral}{"{}top\_level\_dir"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a23a2aeec974824680208d1f629e71740}{top\_level}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00972}00972\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_acfe0043eff28cbdd56067eb0aef85620}{setup\_shuffler}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00973}00973\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00974}00974\ \ \ \ \ \ \ \ \ all\_tests\ =\ []}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00975}00975\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ label\ \textcolor{keywordflow}{in}\ test\_labels:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00976}00976\ \ \ \ \ \ \ \ \ \ \ \ \ tests\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a2d9fb2276554457aacaa30153148562e}{load\_tests\_for\_label}}(label,\ discover\_kwargs)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00977}00977\ \ \ \ \ \ \ \ \ \ \ \ \ all\_tests.extend(iter\_test\_cases(tests))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00978}00978\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969acdd55528ff9f732fcfce5bb976c8}{tags}}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac795bc6605edbf34c7de125d14d180dd}{exclude\_tags}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969acdd55528ff9f732fcfce5bb976c8}{tags}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00981}00981\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00982}00982\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Including\ test\ tag(s):\ \%s."{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(sorted(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969acdd55528ff9f732fcfce5bb976c8}{tags}})),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00983}00983\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ level=logging.DEBUG,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00984}00984\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00985}00985\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac795bc6605edbf34c7de125d14d180dd}{exclude\_tags}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00986}00986\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00987}00987\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Excluding\ test\ tag(s):\ \%s."{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(sorted(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac795bc6605edbf34c7de125d14d180dd}{exclude\_tags}})),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00988}00988\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ level=logging.DEBUG,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00989}00989\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00990}00990\ \ \ \ \ \ \ \ \ \ \ \ \ all\_tests\ =\ filter\_tests\_by\_tags(all\_tests,\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969acdd55528ff9f732fcfce5bb976c8}{tags}},\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ac795bc6605edbf34c7de125d14d180dd}{exclude\_tags}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00991}00991\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00992}00992\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Put\ the\ failures\ detected\ at\ load\ time\ first\ for\ quicker\ feedback.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00993}00993\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \_FailedTest\ objects\ include\ things\ like\ test\ modules\ that\ couldn't\ be}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00994}00994\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ found\ or\ that\ couldn't\ be\ loaded\ due\ to\ syntax\ errors.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00995}00995\ \ \ \ \ \ \ \ \ test\_types\ =\ (unittest.loader.\_FailedTest,\ *self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0f2a55bcfca18106c26da14a565f3ad4}{reorder\_by}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00996}00996\ \ \ \ \ \ \ \ \ all\_tests\ =\ list(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00997}00997\ \ \ \ \ \ \ \ \ \ \ \ \ reorder\_tests(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00998}00998\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ all\_tests,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l00999}00999\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ test\_types,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01000}01000\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shuffler=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01001}01001\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reverse=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a069db2e77d3a640027efbc8f6de2542f}{reverse}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01002}01002\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01003}01003\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01004}01004\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(\textcolor{stringliteral}{"{}Found\ \%d\ test(s)."{}}\ \%\ len(all\_tests))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01005}01005\ \ \ \ \ \ \ \ \ suite\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_aedd9d6b9ce500037d1f074421ae02f12}{test\_suite}}(all\_tests)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01006}01006\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01007}01007\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01008}01008\ \ \ \ \ \ \ \ \ \ \ \ \ subsuites\ =\ partition\_suite\_by\_case(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01009}01009\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Since\ tests\ are\ distributed\ across\ processes\ on\ a\ per-\/TestCase}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01010}01010\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ basis,\ there's\ no\ need\ for\ more\ processes\ than\ TestCases.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01011}01011\ \ \ \ \ \ \ \ \ \ \ \ \ processes\ =\ min(self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}},\ len(subsuites))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01012}01012\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Update\ also\ "{}parallel"{}\ because\ it's\ used\ to\ determine\ the\ number}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01013}01013\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ test\ databases.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01014}01014\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}}\ =\ processes}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01015}01015\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ processes\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01016}01016\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ suite\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a20e4b66862db142d43e58675ca8368a4}{parallel\_test\_suite}}(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01017}01017\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subsuites,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01018}01018\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ processes,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01019}01019\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a623abfb4a6751b228b8aec9365d8c5e8}{failfast}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01020}01020\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a7bd5d72b1992394c3b9170ce96f7c33b}{debug\_mode}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01021}01021\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a6d782ba3762f6c9c429aff2e04caf0b5}{buffer}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01022}01022\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01023}01023\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ suite}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01024}01024\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01025}01025\ \ \ \ \ \textcolor{keyword}{def\ }setup\_databases(self,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01026}01026\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_setup\_databases(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01027}01027\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01028}01028\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a80dc5d3c256c4b8a65ea870ab6ed306d}{interactive}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01029}01029\ \ \ \ \ \ \ \ \ \ \ \ \ time\_keeper=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a1f4e10a6be807f6255c55ed1329352fa}{time\_keeper}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01030}01030\ \ \ \ \ \ \ \ \ \ \ \ \ keepdb=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_acd0912d102ef845dc714308e470f46e4}{keepdb}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01031}01031\ \ \ \ \ \ \ \ \ \ \ \ \ debug\_sql=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_abb6f3c9c483a327419739c7056aae427}{debug\_sql}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01032}01032\ \ \ \ \ \ \ \ \ \ \ \ \ parallel=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01033}01033\ \ \ \ \ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01034}01034\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01035}01035\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01036}01036\ \ \ \ \ \textcolor{keyword}{def\ }get\_resultclass(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01037}01037\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_abb6f3c9c483a327419739c7056aae427}{debug\_sql}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01038}01038\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ DebugSQLTextTestResult}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01039}01039\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0bc5f2ba99c068609cf41d5cef54f77d}{pdb}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01040}01040\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ PDBDebugResult}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01041}01041\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01042}01042\ \ \ \ \ \textcolor{keyword}{def\ }get\_test\_runner\_kwargs(self):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01043}01043\ \ \ \ \ \ \ \ \ kwargs\ =\ \{}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01044}01044\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}failfast"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a623abfb4a6751b228b8aec9365d8c5e8}{failfast}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01045}01045\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}resultclass"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ab0b5c01d17cc57b4d43be6927b0cdcd4}{get\_resultclass}}(),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01046}01046\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}verbosity"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01047}01047\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}buffer"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a6d782ba3762f6c9c429aff2e04caf0b5}{buffer}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01048}01048\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}durations"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ad4ca0b667792265d341c3e90283e9dbe}{durations}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01049}01049\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01050}01050\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ kwargs}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01051}01051\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01052}01052\ \ \ \ \ \textcolor{keyword}{def\ }run\_checks(self,\ databases):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01053}01053\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Checks\ are\ run\ after\ database\ creation\ since\ some\ checks\ require}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01054}01054\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ database\ access.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01055}01055\ \ \ \ \ \ \ \ \ call\_command(\textcolor{stringliteral}{"{}check"{}},\ verbosity=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}},\ databases=databases)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01056}01056\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01057}01057\ \ \ \ \ \textcolor{keyword}{def\ }run\_suite(self,\ suite,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01058}01058\ \ \ \ \ \ \ \ \ kwargs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a969861a67c9255a657f427565b8a34d3}{get\_test\_runner\_kwargs}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01059}01059\ \ \ \ \ \ \ \ \ runner\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_abfca239968820bd7c9f6efc7bfab846d}{test\_runner}}(**kwargs)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01060}01060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01061}01061\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ runner.run(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01062}01062\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01063}01063\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01064}01064\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ seed\_display\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a14e8970806a317f8ed562bb6a8ce35d8}{\_shuffler}}.seed\_display}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01065}01065\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(f\textcolor{stringliteral}{"{}Used\ shuffle\ seed:\ \{seed\_display\}"{}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01066}01066\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01067}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a9a59b31d8cc90a1b3763723b928af23e}{01067}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a9a59b31d8cc90a1b3763723b928af23e}{teardown\_databases}}(self,\ old\_config,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01068}01068\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Destroy\ all\ the\ non-\/mirror\ databases."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01069}01069\ \ \ \ \ \ \ \ \ \_teardown\_databases(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01070}01070\ \ \ \ \ \ \ \ \ \ \ \ \ old\_config,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01071}01071\ \ \ \ \ \ \ \ \ \ \ \ \ verbosity=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a036754b2c493b94ad08155426485a659}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01072}01072\ \ \ \ \ \ \ \ \ \ \ \ \ parallel=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0e9ca367e6b258e565199d5cbad3a80c}{parallel}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01073}01073\ \ \ \ \ \ \ \ \ \ \ \ \ keepdb=self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_acd0912d102ef845dc714308e470f46e4}{keepdb}},}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01074}01074\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01075}01075\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01076}01076\ \ \ \ \ \textcolor{keyword}{def\ }teardown\_test\_environment(self,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01077}01077\ \ \ \ \ \ \ \ \ unittest.removeHandler()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01078}01078\ \ \ \ \ \ \ \ \ teardown\_test\_environment()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01079}01079\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01080}01080\ \ \ \ \ \textcolor{keyword}{def\ }suite\_result(self,\ suite,\ result,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01081}01081\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01082}01082\ \ \ \ \ \ \ \ \ \ \ \ \ len(result.failures)\ +\ len(result.errors)\ +\ len(result.unexpectedSuccesses)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01083}01083\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01084}01084\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01085}01085\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_databases(self,\ suite):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01086}01086\ \ \ \ \ \ \ \ \ databases\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01087}01087\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ test\ \textcolor{keywordflow}{in}\ iter\_test\_cases(suite):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01088}01088\ \ \ \ \ \ \ \ \ \ \ \ \ test\_databases\ =\ getattr(test,\ \textcolor{stringliteral}{"{}databases"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01089}01089\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ test\_databases\ ==\ \textcolor{stringliteral}{"{}\_\_all\_\_"{}}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01090}01090\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ test\_databases\ =\ connections}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01091}01091\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ test\_databases:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01092}01092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ serialized\_rollback\ =\ getattr(test,\ \textcolor{stringliteral}{"{}serialized\_rollback"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01093}01093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ databases.update(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01094}01094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (alias,\ serialized\_rollback\ \textcolor{keywordflow}{or}\ databases.get(alias,\ \textcolor{keyword}{False}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01095}01095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ alias\ \textcolor{keywordflow}{in}\ test\_databases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01096}01096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01097}01097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ databases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01098}01098\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01099}01099\ \ \ \ \ \textcolor{keyword}{def\ }get\_databases(self,\ suite):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01100}01100\ \ \ \ \ \ \ \ \ databases\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a3be626d2ffe6b37337975ea9a36a5864}{\_get\_databases}}(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01101}01101\ \ \ \ \ \ \ \ \ unused\_databases\ =\ [alias\ \textcolor{keywordflow}{for}\ alias\ \textcolor{keywordflow}{in}\ connections\ \textcolor{keywordflow}{if}\ alias\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ databases]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01102}01102\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ unused\_databases:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01103}01103\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_af5ad8e2895b3f0c5e0a6d7113199d641}{log}}(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01104}01104\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Skipping\ setup\ of\ unused\ database(s):\ \%s."{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01105}01105\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(sorted(unused\_databases)),}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01106}01106\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ level=logging.DEBUG,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01107}01107\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01108}01108\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ databases}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01109}01109\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01110}\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a09ab551006b1d6daecc371c5107ab8a7}{01110}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a09ab551006b1d6daecc371c5107ab8a7}{run\_tests}}(self,\ test\_labels,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01111}01111\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01112}01112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Run\ the\ unit\ tests\ for\ all\ the\ test\ labels\ in\ the\ provided\ list.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01113}01113\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01114}01114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Test\ labels\ should\ be\ dotted\ Python\ paths\ to\ test\ modules,\ test}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01115}01115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ classes,\ or\ test\ methods.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01116}01116\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01117}01117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ number\ of\ tests\ that\ failed.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01118}01118\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01119}01119\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_addcc711ec073c7d6788d8432698e32a0}{setup\_test\_environment}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01120}01120\ \ \ \ \ \ \ \ \ suite\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a59c1b9e138786179fdbfce3ab15bf2c8}{build\_suite}}(test\_labels)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01121}01121\ \ \ \ \ \ \ \ \ databases\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_ad447cd139bbf24a8ca2d0c4bd0bb9810}{get\_databases}}(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01122}01122\ \ \ \ \ \ \ \ \ suite.serialized\_aliases\ =\ set(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01123}01123\ \ \ \ \ \ \ \ \ \ \ \ \ alias\ \textcolor{keywordflow}{for}\ alias,\ serialize\ \textcolor{keywordflow}{in}\ databases.items()\ \textcolor{keywordflow}{if}\ serialize}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01124}01124\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01125}01125\ \ \ \ \ \ \ \ \ suite.used\_aliases\ =\ set(databases)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01126}01126\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a1f4e10a6be807f6255c55ed1329352fa}{time\_keeper}}.timed(\textcolor{stringliteral}{"{}Total\ database\ setup"{}}):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01127}01127\ \ \ \ \ \ \ \ \ \ \ \ \ old\_config\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a0d0e5535bc81321036b4c7bf0c427c13}{setup\_databases}}(}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01128}01128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ aliases=databases,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01129}01129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ serialized\_aliases=suite.serialized\_aliases,}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01130}01130\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01131}01131\ \ \ \ \ \ \ \ \ run\_failed\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01132}01132\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01133}01133\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a8f80b43061df29713df7a15e044e0c9c}{run\_checks}}(databases)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01134}01134\ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a99281fb1f3d4c875584a18ff411d365e}{run\_suite}}(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01135}01135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01136}01136\ \ \ \ \ \ \ \ \ \ \ \ \ run\_failed\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01137}01137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01138}01138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01139}01139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01140}01140\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a1f4e10a6be807f6255c55ed1329352fa}{time\_keeper}}.timed(\textcolor{stringliteral}{"{}Total\ database\ teardown"{}}):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01141}01141\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a9a59b31d8cc90a1b3763723b928af23e}{teardown\_databases}}(old\_config)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01142}01142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a84e59abc8273d36637b2fbbad98f6c31}{teardown\_test\_environment}}()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01143}01143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01144}01144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Silence\ teardown\ exceptions\ if\ an\ exception\ was\ raised\ during}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01145}01145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ runs\ to\ avoid\ shadowing\ it.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01146}01146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ run\_failed:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01147}01147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01148}01148\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_a1f4e10a6be807f6255c55ed1329352fa}{time\_keeper}}.print\_results()}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01149}01149\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1test_1_1runner_1_1_discover_runner_aac1e8da611c2283ca842504fdb4322f3}{suite\_result}}(suite,\ result)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01150}01150\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01151}01151\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01152}01152\ \textcolor{keyword}{def\ }try\_importing(label):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01153}01153\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01154}01154\ \textcolor{stringliteral}{\ \ \ \ Try\ importing\ a\ test\ label,\ and\ return\ (is\_importable,\ is\_package).}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01155}01155\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01156}01156\ \textcolor{stringliteral}{\ \ \ \ Relative\ labels\ like\ "{}."{}\ and\ "{}.."{}\ are\ seen\ as\ directories.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01157}01157\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01158}01158\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01159}01159\ \ \ \ \ \ \ \ \ mod\ =\ import\_module(label)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01160}01160\ \ \ \ \ \textcolor{keywordflow}{except}\ (ImportError,\ TypeError):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01161}01161\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (\textcolor{keyword}{False},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01162}01162\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01163}01163\ \ \ \ \ \textcolor{keywordflow}{return}\ (\textcolor{keyword}{True},\ hasattr(mod,\ \textcolor{stringliteral}{"{}\_\_path\_\_"{}}))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01164}01164\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01165}01165\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01166}01166\ \textcolor{keyword}{def\ }find\_top\_level(top\_level):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01167}01167\ \ \ \ \ \textcolor{comment}{\#\ Try\ to\ be\ a\ bit\ smarter\ than\ unittest\ about\ finding\ the\ default\ top-\/level}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01168}01168\ \ \ \ \ \textcolor{comment}{\#\ for\ a\ given\ directory\ path,\ to\ avoid\ breaking\ relative\ imports.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01169}01169\ \ \ \ \ \textcolor{comment}{\#\ (Unittest's\ default\ is\ to\ set\ top-\/level\ equal\ to\ the\ path,\ which\ means}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01170}01170\ \ \ \ \ \textcolor{comment}{\#\ relative\ imports\ will\ result\ in\ "{}Attempted\ relative\ import\ in}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01171}01171\ \ \ \ \ \textcolor{comment}{\#\ non-\/package."{}).}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01172}01172\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01173}01173\ \ \ \ \ \textcolor{comment}{\#\ We'd\ be\ happy\ to\ skip\ this\ and\ require\ dotted\ module\ paths\ (which\ don't}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01174}01174\ \ \ \ \ \textcolor{comment}{\#\ cause\ this\ problem)\ instead\ of\ file\ paths\ (which\ do),\ but\ in\ the\ case\ of}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01175}01175\ \ \ \ \ \textcolor{comment}{\#\ a\ directory\ in\ the\ cwd,\ which\ would\ be\ equally\ valid\ if\ considered\ as\ a}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01176}01176\ \ \ \ \ \textcolor{comment}{\#\ top-\/level\ module\ or\ as\ a\ directory\ path,\ unittest\ unfortunately\ prefers}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01177}01177\ \ \ \ \ \textcolor{comment}{\#\ the\ latter.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01178}01178\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01179}01179\ \ \ \ \ \ \ \ \ init\_py\ =\ os.path.join(top\_level,\ \textcolor{stringliteral}{"{}\_\_init\_\_.py"{}})}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01180}01180\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.exists(init\_py):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01181}01181\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01182}01182\ \ \ \ \ \ \ \ \ try\_next\ =\ os.path.dirname(top\_level)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01183}01183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ try\_next\ ==\ top\_level:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01184}01184\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \_\_init\_\_.py\ all\ the\ way\ down?\ give\ up.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01185}01185\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01186}01186\ \ \ \ \ \ \ \ \ top\_level\ =\ try\_next}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01187}01187\ \ \ \ \ \textcolor{keywordflow}{return}\ top\_level}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01188}01188\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01189}01189\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01190}01190\ \textcolor{keyword}{def\ }\_class\_shuffle\_key(cls):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01191}01191\ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{cls.\_\_module\_\_\}.\{cls.\_\_qualname\_\_\}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01192}01192\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01193}01193\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01194}01194\ \textcolor{keyword}{def\ }shuffle\_tests(tests,\ shuffler):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01195}01195\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01196}01196\ \textcolor{stringliteral}{\ \ \ \ Return\ an\ iterator\ over\ the\ given\ tests\ in\ a\ shuffled\ order,\ keeping\ tests}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01197}01197\ \textcolor{stringliteral}{\ \ \ \ next\ to\ other\ tests\ of\ their\ class.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01198}01198\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01199}01199\ \textcolor{stringliteral}{\ \ \ \ \`{}tests\`{}\ should\ be\ an\ iterable\ of\ tests.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01200}01200\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01201}01201\ \ \ \ \ tests\_by\_type\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01202}01202\ \ \ \ \ \textcolor{keywordflow}{for}\ \_,\ class\_tests\ \textcolor{keywordflow}{in}\ itertools.groupby(tests,\ type):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01203}01203\ \ \ \ \ \ \ \ \ class\_tests\ =\ list(class\_tests)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01204}01204\ \ \ \ \ \ \ \ \ test\_type\ =\ type(class\_tests[0])}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01205}01205\ \ \ \ \ \ \ \ \ class\_tests\ =\ shuffler.shuffle(class\_tests,\ key=\textcolor{keyword}{lambda}\ test:\ test.id())}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01206}01206\ \ \ \ \ \ \ \ \ tests\_by\_type[test\_type]\ =\ class\_tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01207}01207\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01208}01208\ \ \ \ \ classes\ =\ shuffler.shuffle(tests\_by\_type,\ key=\_class\_shuffle\_key)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01209}01209\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01210}01210\ \ \ \ \ \textcolor{keywordflow}{return}\ itertools.chain(*(tests\_by\_type[cls]\ \textcolor{keywordflow}{for}\ cls\ \textcolor{keywordflow}{in}\ classes))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01211}01211\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01212}01212\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01213}01213\ \textcolor{keyword}{def\ }reorder\_test\_bin(tests,\ shuffler=None,\ reverse=False):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01214}01214\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01215}01215\ \textcolor{stringliteral}{\ \ \ \ Return\ an\ iterator\ that\ reorders\ the\ given\ tests,\ keeping\ tests\ next\ to}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01216}01216\ \textcolor{stringliteral}{\ \ \ \ other\ tests\ of\ their\ class.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01217}01217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01218}01218\ \textcolor{stringliteral}{\ \ \ \ \`{}tests\`{}\ should\ be\ an\ iterable\ of\ tests\ that\ supports\ reversed().}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01219}01219\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01220}01220\ \ \ \ \ \textcolor{keywordflow}{if}\ shuffler\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01221}01221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ reverse:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01222}01222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ reversed(tests)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01223}01223\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ function\ must\ return\ an\ iterator.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01224}01224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iter(tests)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01225}01225\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01226}01226\ \ \ \ \ tests\ =\ shuffle\_tests(tests,\ shuffler)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01227}01227\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ reverse:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01228}01228\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tests}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01229}01229\ \ \ \ \ \textcolor{comment}{\#\ Arguments\ to\ reversed()\ must\ be\ reversible.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01230}01230\ \ \ \ \ \textcolor{keywordflow}{return}\ reversed(list(tests))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01231}01231\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01232}01232\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01233}01233\ \textcolor{keyword}{def\ }reorder\_tests(tests,\ classes,\ reverse=False,\ shuffler=None):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01234}01234\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01235}01235\ \textcolor{stringliteral}{\ \ \ \ Reorder\ an\ iterable\ of\ tests,\ grouping\ by\ the\ given\ TestCase\ classes.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01236}01236\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01237}01237\ \textcolor{stringliteral}{\ \ \ \ This\ function\ also\ removes\ any\ duplicates\ and\ reorders\ so\ that\ tests\ of\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01238}01238\ \textcolor{stringliteral}{\ \ \ \ same\ type\ are\ consecutive.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01239}01239\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01240}01240\ \textcolor{stringliteral}{\ \ \ \ The\ result\ is\ returned\ as\ an\ iterator.\ \`{}classes\`{}\ is\ a\ sequence\ of\ types.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01241}01241\ \textcolor{stringliteral}{\ \ \ \ Tests\ that\ are\ instances\ of\ \`{}classes[0]\`{}\ are\ grouped\ first,\ followed\ by}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01242}01242\ \textcolor{stringliteral}{\ \ \ \ instances\ of\ \`{}classes[1]\`{},\ etc.\ Tests\ that\ are\ not\ instances\ of\ any\ of\ the}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01243}01243\ \textcolor{stringliteral}{\ \ \ \ classes\ are\ grouped\ last.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01244}01244\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01245}01245\ \textcolor{stringliteral}{\ \ \ \ If\ \`{}reverse\`{}\ is\ True,\ the\ tests\ within\ each\ \`{}classes\`{}\ group\ are\ reversed,}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01246}01246\ \textcolor{stringliteral}{\ \ \ \ but\ without\ reversing\ the\ order\ of\ \`{}classes\`{}\ itself.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01247}01247\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01248}01248\ \textcolor{stringliteral}{\ \ \ \ The\ \`{}shuffler\`{}\ argument\ is\ an\ optional\ instance\ of\ this\ module's\ \`{}Shuffler\`{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01249}01249\ \textcolor{stringliteral}{\ \ \ \ class.\ If\ provided,\ tests\ will\ be\ shuffled\ within\ each\ \`{}classes\`{}\ group,\ but}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01250}01250\ \textcolor{stringliteral}{\ \ \ \ keeping\ tests\ with\ other\ tests\ of\ their\ TestCase\ class.\ Reversing\ is}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01251}01251\ \textcolor{stringliteral}{\ \ \ \ applied\ after\ shuffling\ to\ allow\ reversing\ the\ same\ random\ order.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01252}01252\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01253}01253\ \ \ \ \ \textcolor{comment}{\#\ Each\ bin\ maps\ TestCase\ class\ to\ OrderedSet\ of\ tests.\ This\ permits\ tests}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01254}01254\ \ \ \ \ \textcolor{comment}{\#\ to\ be\ grouped\ by\ TestCase\ class\ even\ if\ provided\ non-\/consecutively.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01255}01255\ \ \ \ \ bins\ =\ [defaultdict(OrderedSet)\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(len(classes)\ +\ 1)]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01256}01256\ \ \ \ \ *class\_bins,\ last\_bin\ =\ bins}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01257}01257\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01258}01258\ \ \ \ \ \textcolor{keywordflow}{for}\ test\ \textcolor{keywordflow}{in}\ tests:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01259}01259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ test\_bin,\ test\_class\ \textcolor{keywordflow}{in}\ zip(class\_bins,\ classes):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01260}01260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(test,\ test\_class):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01261}01261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01262}01262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01263}01263\ \ \ \ \ \ \ \ \ \ \ \ \ test\_bin\ =\ last\_bin}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01264}01264\ \ \ \ \ \ \ \ \ test\_bin[type(test)].add(test)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01265}01265\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01266}01266\ \ \ \ \ \textcolor{keywordflow}{for}\ test\_bin\ \textcolor{keywordflow}{in}\ bins:}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01267}01267\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Call\ list()\ since\ reorder\_test\_bin()'s\ input\ must\ support\ reversed().}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01268}01268\ \ \ \ \ \ \ \ \ tests\ =\ list(itertools.chain.from\_iterable(test\_bin.values()))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01269}01269\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ reorder\_test\_bin(tests,\ shuffler=shuffler,\ reverse=reverse)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01270}01270\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01271}01271\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01272}01272\ \textcolor{keyword}{def\ }partition\_suite\_by\_case(suite):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01273}01273\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Partition\ a\ test\ suite\ by\ TestCase,\ preserving\ the\ order\ of\ tests."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01274}01274\ \ \ \ \ suite\_class\ =\ type(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01275}01275\ \ \ \ \ all\_tests\ =\ iter\_test\_cases(suite)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01276}01276\ \ \ \ \ \textcolor{keywordflow}{return}\ [suite\_class(tests)\ \textcolor{keywordflow}{for}\ \_,\ tests\ \textcolor{keywordflow}{in}\ itertools.groupby(all\_tests,\ type)]}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01277}01277\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01278}01278\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01279}01279\ \textcolor{keyword}{def\ }test\_match\_tags(test,\ tags,\ exclude\_tags):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01280}01280\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(test,\ unittest.loader.\_FailedTest):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01281}01281\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Tests\ that\ couldn't\ load\ always\ match\ to\ prevent\ tests\ from\ falsely}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01282}01282\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ passing\ due\ e.g.\ to\ syntax\ errors.}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01283}01283\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01284}01284\ \ \ \ \ test\_tags\ =\ set(getattr(test,\ \textcolor{stringliteral}{"{}tags"{}},\ []))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01285}01285\ \ \ \ \ test\_fn\_name\ =\ getattr(test,\ \textcolor{stringliteral}{"{}\_testMethodName"{}},\ str(test))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01286}01286\ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(test,\ test\_fn\_name):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01287}01287\ \ \ \ \ \ \ \ \ test\_fn\ =\ getattr(test,\ test\_fn\_name)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01288}01288\ \ \ \ \ \ \ \ \ test\_fn\_tags\ =\ list(getattr(test\_fn,\ \textcolor{stringliteral}{"{}tags"{}},\ []))}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01289}01289\ \ \ \ \ \ \ \ \ test\_tags\ =\ test\_tags.union(test\_fn\_tags)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01290}01290\ \ \ \ \ \textcolor{keywordflow}{if}\ tags\ \textcolor{keywordflow}{and}\ test\_tags.isdisjoint(tags):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01291}01291\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01292}01292\ \ \ \ \ \textcolor{keywordflow}{return}\ test\_tags.isdisjoint(exclude\_tags)}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01293}01293\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01294}01294\ }
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01295}01295\ \textcolor{keyword}{def\ }filter\_tests\_by\_tags(tests,\ tags,\ exclude\_tags):}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01296}01296\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ matching\ tests\ as\ an\ iterator."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runner_8py_source_l01297}01297\ \ \ \ \ \textcolor{keywordflow}{return}\ (test\ \textcolor{keywordflow}{for}\ test\ \textcolor{keywordflow}{in}\ tests\ \textcolor{keywordflow}{if}\ test\_match\_tags(test,\ tags,\ exclude\_tags))}
+
+\end{DoxyCode}

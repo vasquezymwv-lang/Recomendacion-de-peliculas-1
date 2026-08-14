@@ -1,0 +1,673 @@
+\doxysection{sync.\+py}
+\hypertarget{asgiref_2sync_8py_source}{}\label{asgiref_2sync_8py_source}\index{venv/lib/python3.13/site-\/packages/asgiref/sync.py@{venv/lib/python3.13/site-\/packages/asgiref/sync.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00001}00001\ \textcolor{keyword}{import}\ asyncio}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00002}00002\ \textcolor{keyword}{import}\ asyncio.coroutines}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00003}00003\ \textcolor{keyword}{import}\ contextvars}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00004}00004\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00005}00005\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00006}00006\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00007}00007\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00008}00008\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00009}00009\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00010}00010\ \textcolor{keyword}{import}\ weakref}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Awaitable,\ Callable,\ Coroutine}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00012}00012\ \textcolor{keyword}{from}\ concurrent.futures\ \textcolor{keyword}{import}\ Future,\ InvalidStateError,\ ThreadPoolExecutor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00013}00013\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00014}00014\ \ \ \ \ TYPE\_CHECKING,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00015}00015\ \ \ \ \ Any,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00016}00016\ \ \ \ \ Dict,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00017}00017\ \ \ \ \ Generic,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00018}00018\ \ \ \ \ List,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00019}00019\ \ \ \ \ Optional,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00020}00020\ \ \ \ \ ParamSpec,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00021}00021\ \ \ \ \ TypeVar,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00022}00022\ \ \ \ \ overload,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00023}00023\ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00025}00025\ \textcolor{keyword}{from}\ .current\_thread\_executor\ \textcolor{keyword}{import}\ CurrentThreadExecutor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00026}00026\ \textcolor{keyword}{from}\ .local\ \textcolor{keyword}{import}\ Local,\ \_rehome,\ \_Storage}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00028}00028\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00029}00029\ \ \ \ \ \textcolor{comment}{\#\ This\ is\ not\ available\ to\ import\ at\ runtime}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00030}00030\ \ \ \ \ \textcolor{keyword}{from}\ \_typeshed\ \textcolor{keyword}{import}\ OptExcInfo}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00032}00032\ \_F\ =\ TypeVar(\textcolor{stringliteral}{"{}\_F"{}},\ bound=Callable[...,\ Any])}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00033}00033\ \_P\ =\ ParamSpec(\textcolor{stringliteral}{"{}\_P"{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00034}00034\ \_R\ =\ TypeVar(\textcolor{stringliteral}{"{}\_R"{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00037}00037\ \textcolor{keyword}{def\ }\_restore\_context(context:\ contextvars.Context)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00038}00038\ \ \ \ \ \textcolor{comment}{\#\ Check\ for\ changes\ in\ contextvars,\ and\ set\ them\ to\ the\ current}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00039}00039\ \ \ \ \ \textcolor{comment}{\#\ context\ for\ downstream\ consumers}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00040}00040\ \ \ \ \ \textcolor{keywordflow}{for}\ cvar\ \textcolor{keywordflow}{in}\ context:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ cvalue\ =\ context.get(cvar)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ asgiref\ is\ deliberately\ moving\ this\ context\ onto\ the\ current\ thread,}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ re-\/home\ any\ Local\ storage\ to\ it.\ This\ keeps\ Local\ data\ visible}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ across\ async\_to\_sync\ /\ sync\_to\_async\ boundaries\ while\ leaving\ data}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ merely\ inherited\ by\ an\ unrelated\ thread\ isolated\ (see\ asgiref.local).}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(cvalue,\ \_Storage):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ cvalue\ =\ \_rehome(cvalue)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cvar.get()\ !=\ cvalue:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cvar.set(cvalue)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ cvar.set(cvalue)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00055}00055\ \textcolor{comment}{\#\ Python\ 3.12\ deprecates\ asyncio.iscoroutinefunction()\ as\ an\ alias\ for}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00056}00056\ \textcolor{comment}{\#\ inspect.iscoroutinefunction(),\ whilst\ also\ removing\ the\ \_is\_coroutine\ marker.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00057}00057\ \textcolor{comment}{\#\ The\ latter\ is\ replaced\ with\ the\ inspect.markcoroutinefunction\ decorator.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00058}00058\ \textcolor{comment}{\#\ Until\ 3.12\ is\ the\ minimum\ supported\ Python\ version,\ provide\ a\ shim.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00060}00060\ \textcolor{keywordflow}{if}\ hasattr(inspect,\ \textcolor{stringliteral}{"{}markcoroutinefunction"{}}):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00061}00061\ \ \ \ \ iscoroutinefunction\ =\ inspect.iscoroutinefunction}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00062}00062\ \ \ \ \ markcoroutinefunction:\ Callable[[\_F],\ \_F]\ =\ inspect.markcoroutinefunction}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00063}00063\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00064}00064\ \ \ \ \ iscoroutinefunction\ =\ asyncio.iscoroutinefunction\ \ \textcolor{comment}{\#\ type:\ ignore[assignment]}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00066}00066\ \ \ \ \ \textcolor{keyword}{def\ }markcoroutinefunction(func:\ \_F)\ -\/>\ \_F:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ func.\_is\_coroutine\ =\ asyncio.coroutines.\_is\_coroutine\ \ \textcolor{comment}{\#\ type:\ ignore}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ func}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00071}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context}{00071}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context}{AsyncSingleThreadContext}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00072}00072\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Context\ manager\ to\ run\ async\ code\ inside\ the\ same\ thread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00073}00073\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ Normally,\ AsyncToSync\ functions\ run\ either\ inside\ a\ separate\ ThreadPoolExecutor\ or}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ the\ main\ event\ loop\ if\ it\ exists.\ This\ context\ manager\ ensures\ that\ all\ AsyncToSync}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ functions\ execute\ within\ the\ same\ thread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00077}00077\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ This\ context\ manager\ is\ re-\/entrant,\ so\ only\ the\ outer-\/most\ call\ to}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ AsyncSingleThreadContext\ will\ set\ the\ context.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00080}00080\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ Usage:}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00082}00082\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ asyncio}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ >>>\ with\ AsyncSingleThreadContext():}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ async\_to\_sync(asyncio.sleep(1))()}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00088}00088\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context_a238aa212fc0aa2251e504f3d2372477f}{token}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00091}00091\ \ \ \ \ \textcolor{keyword}{def\ }\_\_enter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ AsyncToSync.async\_single\_thread\_context.get()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context_a238aa212fc0aa2251e504f3d2372477f}{token}}\ =\ AsyncToSync.async\_single\_thread\_context.set(self)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00099}00099\ \ \ \ \ \textcolor{keyword}{def\ }\_\_exit\_\_(self,\ exc,\ value,\ tb):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context_a238aa212fc0aa2251e504f3d2372477f}{token}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ executor\ =\ AsyncToSync.context\_to\_thread\_executor.pop(self,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ executor:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ executor.shutdown()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ AsyncToSync.async\_single\_thread\_context.reset(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_single_thread_context_a238aa212fc0aa2251e504f3d2372477f}{token}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00109}00109\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00110}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context}{00110}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context}{ThreadSensitiveContext}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00111}00111\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Async\ context\ manager\ to\ manage\ context\ for\ thread\ sensitive\ mode}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00112}00112\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ This\ context\ manager\ controls\ which\ thread\ pool\ executor\ is\ used\ when\ in}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ thread\ sensitive\ mode.\ By\ default,\ a\ single\ thread\ pool\ executor\ is\ shared}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ within\ a\ process.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00116}00116\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ The\ ThreadSensitiveContext()\ context\ manager\ may\ be\ used\ to\ specify\ a}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ thread\ pool\ per\ context.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00119}00119\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ This\ context\ manager\ is\ re-\/entrant,\ so\ only\ the\ outer-\/most\ call\ to}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ ThreadSensitiveContext\ will\ set\ the\ context.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00122}00122\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ Usage:}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00124}00124\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ time}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ >>>\ async\ with\ ThreadSensitiveContext():}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ await\ sync\_to\_async(time.sleep,\ 1)()}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00128}00128\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00130}00130\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context_af4d5aa71c80f7569cf9ff8ae0be1f384}{token}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00133}00133\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aenter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ SyncToAsync.thread\_sensitive\_context.get()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context_af4d5aa71c80f7569cf9ff8ae0be1f384}{token}}\ =\ SyncToAsync.thread\_sensitive\_context.set(self)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00141}00141\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aexit\_\_(self,\ exc,\ value,\ tb):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context_af4d5aa71c80f7569cf9ff8ae0be1f384}{token}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ executor\ =\ SyncToAsync.context\_to\_thread\_executor.pop(self,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ SyncToAsync.thread\_sensitive\_context.reset(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_thread_sensitive_context_af4d5aa71c80f7569cf9ff8ae0be1f384}{token}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ executor:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ executor's\ worker\ thread\ may\ itself\ be\ waiting\ for\ this}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ event\ loop,\ so\ a\ blocking\ shutdown()\ here\ would\ deadlock\ it.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Join\ in\ a\ dedicated\ thread,\ not\ the\ loop's\ default\ executor:}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ work\ queued\ there\ may\ itself\ be\ needed\ to\ unpark\ the\ worker,}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ joins\ occupying\ its\ slots\ would\ starve\ it.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ future:\ \textcolor{stringliteral}{"{}Future[None]"{}}\ =\ Future()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }join()\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor.shutdown()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ future.set\_result(\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ InvalidStateError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ await\ below\ was\ cancelled\ while\ we\ were\ joining.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ threading.Thread(target=join,\ daemon=\textcolor{keyword}{True}).start()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ await\ asyncio.wrap\_future(future)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00167}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync}{00167}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync}{AsyncToSync}}(Generic[\_P,\ \_R]):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00168}00168\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ Utility\ class\ which\ turns\ an\ awaitable\ that\ only\ works\ on\ the\ thread\ with}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ the\ event\ loop\ into\ a\ synchronous\ callable\ that\ works\ in\ a\ subthread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00171}00171\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ If\ the\ call\ stack\ contains\ an\ async\ loop,\ the\ code\ runs\ there.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ Otherwise,\ the\ code\ runs\ in\ a\ new\ loop\ in\ a\ new\ thread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00174}00174\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ Either\ way,\ this\ thread\ then\ pauses\ and\ waits\ to\ run\ any\ thread\_sensitive}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ code\ called\ from\ further\ down\ the\ call\ stack\ using\ SyncToAsync,\ before}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ finally\ exiting\ once\ the\ async\ task\ returns.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00179}00179\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00180}00180\ \ \ \ \ \textcolor{comment}{\#\ Keeps\ a\ reference\ to\ the\ CurrentThreadExecutor\ in\ local\ context,\ so\ that}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00181}00181\ \ \ \ \ \textcolor{comment}{\#\ any\ sync\_to\_async\ inside\ the\ wrapped\ code\ can\ find\ it.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00182}00182\ \ \ \ \ executors:\ \textcolor{stringliteral}{"{}Local"{}}\ =\ \doxymbox{\hyperlink{classasgiref_1_1local_1_1_local}{Local}}()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00183}00183\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00184}00184\ \ \ \ \ \textcolor{comment}{\#\ When\ we\ can't\ find\ a\ CurrentThreadExecutor\ from\ the\ context,\ such\ as}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00185}00185\ \ \ \ \ \textcolor{comment}{\#\ inside\ create\_task,\ we'll\ look\ it\ up\ here\ from\ the\ running\ event\ loop.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00186}00186\ \ \ \ \ loop\_thread\_executors:\ \textcolor{stringliteral}{"{}Dict[asyncio.AbstractEventLoop,\ CurrentThreadExecutor]"{}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00188}00188\ \ \ \ \ async\_single\_thread\_context:\ \textcolor{stringliteral}{"{}contextvars.ContextVar[AsyncSingleThreadContext]"{}}\ =\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ contextvars.ContextVar(\textcolor{stringliteral}{"{}async\_single\_thread\_context"{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00190}00190\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00192}00192\ \ \ \ \ context\_to\_thread\_executor:\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}weakref.WeakKeyDictionary[AsyncSingleThreadContext,\ ThreadPoolExecutor]"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00194}00194\ \ \ \ \ )\ =\ weakref.WeakKeyDictionary()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00195}00195\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00196}00196\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ awaitable:\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]\ |\ Callable[\_P,\ Awaitable[\_R]],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ force\_new\_loop:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00200}00200\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(awaitable)\ \textcolor{keywordflow}{or}\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ iscoroutinefunction(awaitable)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ iscoroutinefunction(getattr(awaitable,\ \textcolor{stringliteral}{"{}\_\_call\_\_"{}},\ awaitable))}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Python\ does\ not\ have\ very\ reliable\ detection\ of\ async\ functions}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (lots\ of\ false\ negatives)\ so\ this\ is\ just\ a\ warning.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}async\_to\_sync\ was\ passed\ a\ non-\/async-\/marked\ callable"{}},\ stacklevel=2}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_accca392a7ce4301b09c738f00a0c5ca8}{awaitable}}\ =\ awaitable}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a91617bc51a15ec87a4ea0e9b0349956f}{\_\_self\_\_}}\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_accca392a7ce4301b09c738f00a0c5ca8}{awaitable}}.\_\_self\_\_\ \ \textcolor{comment}{\#\ type:\ ignore[union-\/attr]}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_aeb0082475495865bbbf3ef7ef0b4d648}{force\_new\_loop}}\ =\ force\_new\_loop}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00217}00217\ \ \ \ \ \textcolor{keyword}{def\ }\_\_call\_\_(self,\ *args:\ \_P.args,\ **kwargs:\ \_P.kwargs)\ -\/>\ \_R:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \_\_traceback\_hide\_\_\ =\ \textcolor{keyword}{True}\ \ \textcolor{comment}{\#\ noqa:\ F841}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00219}00219\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ main\_event\_loop\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_aeb0082475495865bbbf3ef7ef0b4d648}{force\_new\_loop}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ There's\ no\ event\ loop\ in\ this\ thread.\ Look\ for\ the\ threadlocal\ if}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we're\ inside\ SyncToAsync}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ main\_event\_loop\_pid\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SyncToAsync.threadlocal,\ \textcolor{stringliteral}{"{}main\_event\_loop\_pid"{}},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ make\ sure\ the\ parent\ loop\ is\ from\ the\ same\ process\ -\/\ if}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ they've\ forked,\ this\ is\ not\ going\ to\ be\ valid\ any\ more\ (\#194)}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ main\_event\_loop\_pid\ \textcolor{keywordflow}{and}\ main\_event\_loop\_pid\ ==\ os.getpid():}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ main\_event\_loop\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SyncToAsync.threadlocal,\ \textcolor{stringliteral}{"{}main\_event\_loop"{}},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ You\ can't\ call\ AsyncToSync\ from\ a\ thread\ with\ a\ running\ event\ loop}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ asyncio.get\_running\_loop()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}You\ cannot\ use\ AsyncToSync\ in\ the\ same\ thread\ as\ an\ async\ event\ loop\ -\/\ "{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}just\ await\ the\ async\ function\ directly."{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00244}00244\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ a\ future\ for\ the\ return\ information}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ call\_result:\ \textcolor{stringliteral}{"{}Future[\_R]"{}}\ =\ Future()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00247}00247\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ a\ CurrentThreadExecutor\ we'll\ use\ to\ idle\ in\ this\ thread\ -\/\ we}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ need\ one\ for\ every\ sync\ frame,\ even\ if\ there's\ one\ above\ us\ in\ the}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ same\ thread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ old\_executor\ =\ getattr(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_ae49fb54c004f187e6771190bc802dfa1}{executors}},\ \textcolor{stringliteral}{"{}current"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ current\_executor\ =\ \doxymbox{\hyperlink{classasgiref_1_1current__thread__executor_1_1_current_thread_executor}{CurrentThreadExecutor}}(old\_executor)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_ae49fb54c004f187e6771190bc802dfa1}{executors}}.current\ =\ current\_executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Wrapping\ context\ in\ list\ so\ it\ can\ be\ reassigned\ from\ within}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}main\_wrap`.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ context\ =\ [contextvars.copy\_context()]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ task\ context\ so\ that\ parent\ task\ knows\ which\ task\ to\ propagate}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ an\ asyncio.CancelledError\ to.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ task\_context\ =\ getattr(SyncToAsync.threadlocal,\ \textcolor{stringliteral}{"{}task\_context"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ call\_soon\_threadsafe\ to\ schedule\ a\ synchronous\ callback\ on\ the}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ main\ event\ loop's\ thread\ if\ it's\ there,\ otherwise\ make\ a\ new\ loop}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in\ this\ thread.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ awaitable\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a5cd648df4bd3a14f5066038ce8b5ef78}{main\_wrap}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ call\_result,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.exc\_info(),}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task\_context,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ prepare\ an\ awaitable\ which\ can\ be\ passed\ as\ is\ to\ self.main\_wrap,}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ that\ \`{}args`\ and\ \`{}kwargs`\ don't\ need\ to\ be}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ destructured\ when\ passed\ to\ self.main\_wrap}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (which\ is\ required\ by\ \`{}ParamSpec`)}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ that\ may\ cause\ overlapping\ arguments}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_accca392a7ce4301b09c738f00a0c5ca8}{awaitable}}(*args,\ **kwargs),}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00279}00279\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{async\ def\ }new\_loop\_wrap()\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\ =\ asyncio.get\_running\_loop()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a6042541a219ef709afaebfb7abd6d8ea}{loop\_thread\_executors}}[loop]\ =\ current\_executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ awaitable}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a6042541a219ef709afaebfb7abd6d8ea}{loop\_thread\_executors}}[loop]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00287}00287\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ main\_event\_loop\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ main\_event\_loop.call\_soon\_threadsafe(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ main\_event\_loop.create\_task,\ awaitable}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ running\_in\_main\_event\_loop\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ running\_in\_main\_event\_loop\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ CurrentThreadExecutor\ until\ the\ future\ is\ done.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_executor.run\_until\_future(call\_result)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ running\_in\_main\_event\_loop\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ running\_in\_main\_event\_loop:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_executor\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_abef0ea683c1bd094533826fc70dd7386}{async\_single\_thread\_context}}.get(\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ single\_thread\_context\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_abef0ea683c1bd094533826fc70dd7386}{async\_single\_thread\_context}}.get()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00307}00307\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ single\_thread\_context\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a8ce3a441c52d90e9ebf99fb77c9199d8}{context\_to\_thread\_executor}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_executor\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a8ce3a441c52d90e9ebf99fb77c9199d8}{context\_to\_thread\_executor}}[}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ single\_thread\_context}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_executor\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a8ce3a441c52d90e9ebf99fb77c9199d8}{context\_to\_thread\_executor}}[single\_thread\_context]\ =\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ our\ own\ event\ loop\ -\/\ in\ a\ new\ thread\ -\/\ and\ run\ inside\ that.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_executor\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_future\ =\ loop\_executor.submit(asyncio.run,\ new\_loop\_wrap())}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ CurrentThreadExecutor\ until\ the\ future\ is\ done.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_executor.run\_until\_future(loop\_future)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Wait\ for\ future\ and/or\ allow\ for\ exception\ propagation}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop\_future.result()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \_restore\_context(context[0])}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Restore\ old\ current\ thread\ executor\ state}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_ae49fb54c004f187e6771190bc802dfa1}{executors}}.current\ =\ old\_executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00330}00330\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Wait\ for\ results\ from\ the\ future.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ call\_result.result()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00334}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a23e9ef7a73da98dad9e3f4e65846969b}{00334}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a23e9ef7a73da98dad9e3f4e65846969b}{\_\_get\_\_}}(self,\ parent:\ Any,\ objtype:\ Any)\ -\/>\ Callable[\_P,\ \_R]:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Include\ self\ for\ methods}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ func\ =\ functools.partial(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_ae3d04d50ed7c2ad36569a75463eac3b8}{\_\_call\_\_}},\ parent)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ functools.update\_wrapper(func,\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_accca392a7ce4301b09c738f00a0c5ca8}{awaitable}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00341}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a5cd648df4bd3a14f5066038ce8b5ef78}{00341}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync_a5cd648df4bd3a14f5066038ce8b5ef78}{main\_wrap}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ call\_result:\ \textcolor{stringliteral}{"{}Future[\_R]"{}},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ exc\_info:\ \textcolor{stringliteral}{"{}OptExcInfo"{}},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ task\_context:\ \textcolor{stringliteral}{"{}Optional[List[asyncio.Task[Any]]]"{}},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ context:\ list[contextvars.Context],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ awaitable:\ Coroutine[Any,\ Any,\ \_R]\ |\ Awaitable[\_R],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00348}00348\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Wraps\ the\ awaitable\ with\ something\ that\ puts\ the\ result\ into\ the}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ result/exception\ future.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00353}00353\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \_\_traceback\_hide\_\_\ =\ \textcolor{keyword}{True}\ \ \textcolor{comment}{\#\ noqa:\ F841}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00355}00355\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ context\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \_restore\_context(context[0])}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ current\_task\ =\ asyncio.current\_task()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ current\_task\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ task\_context\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ task\_context.append(current\_task)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00362}00362\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ an\ exception,\ run\ the\ function\ inside\ the\ except\ block}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ after\ raising\ it\ so\ exc\_info\ is\ correctly\ populated.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exc\_info[1]:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ exc\_info[1]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ await\ awaitable}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ await\ awaitable}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ call\_result.set\_exception(e)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ call\_result.set\_result(result)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ current\_task\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ task\_context\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task\_context.remove(current\_task)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ context[0]\ =\ contextvars.copy\_context()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00383}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async}{00383}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async}{SyncToAsync}}(Generic[\_P,\ \_R]):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00384}00384\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00385}00385\ \textcolor{stringliteral}{\ \ \ \ Utility\ class\ which\ turns\ a\ synchronous\ callable\ into\ an\ awaitable\ that}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00386}00386\ \textcolor{stringliteral}{\ \ \ \ runs\ in\ a\ threadpool.\ It\ also\ sets\ a\ threadlocal\ inside\ the\ thread\ so}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00387}00387\ \textcolor{stringliteral}{\ \ \ \ calls\ to\ AsyncToSync\ can\ escape\ it.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00388}00388\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ If\ thread\_sensitive\ is\ passed,\ the\ code\ will\ run\ in\ the\ same\ thread\ as\ any}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00390}00390\ \textcolor{stringliteral}{\ \ \ \ outer\ code.\ This\ is\ needed\ for\ underlying\ Python\ code\ that\ is\ not}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ threadsafe\ (for\ example,\ code\ which\ handles\ SQLite\ database\ connections).}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00392}00392\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ If\ the\ outermost\ program\ is\ async\ (i.e.\ SyncToAsync\ is\ outermost),\ then}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ this\ will\ be\ a\ dedicated\ single\ sub-\/thread\ that\ all\ sync\ code\ runs\ in,}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00395}00395\ \textcolor{stringliteral}{\ \ \ \ one\ after\ the\ other.\ If\ the\ outermost\ program\ is\ sync\ (i.e.\ AsyncToSync\ is}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00396}00396\ \textcolor{stringliteral}{\ \ \ \ outermost),\ this\ will\ just\ be\ the\ main\ thread.\ This\ is\ achieved\ by\ idling}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00397}00397\ \textcolor{stringliteral}{\ \ \ \ with\ a\ CurrentThreadExecutor\ while\ AsyncToSync\ is\ blocking\ its\ sync\ parent,}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00398}00398\ \textcolor{stringliteral}{\ \ \ \ rather\ than\ just\ blocking.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00399}00399\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00400}00400\ \textcolor{stringliteral}{\ \ \ \ If\ executor\ is\ passed\ in,\ that\ will\ be\ used\ instead\ of\ the\ loop's\ default\ executor.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00401}00401\ \textcolor{stringliteral}{\ \ \ \ In\ order\ to\ pass\ in\ an\ executor,\ thread\_sensitive\ must\ be\ set\ to\ False,\ otherwise}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00402}00402\ \textcolor{stringliteral}{\ \ \ \ a\ TypeError\ will\ be\ raised.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00403}00403\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00405}00405\ \ \ \ \ \textcolor{comment}{\#\ Storage\ for\ main\ event\ loop\ references}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00406}00406\ \ \ \ \ threadlocal\ =\ threading.local()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00407}00407\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00408}00408\ \ \ \ \ \textcolor{comment}{\#\ Single-\/thread\ executor\ for\ thread-\/sensitive\ code}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00409}00409\ \ \ \ \ single\_thread\_executor\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00410}00410\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00411}00411\ \ \ \ \ \textcolor{comment}{\#\ Maintain\ a\ contextvar\ for\ the\ current\ execution\ context.\ Optionally\ used}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00412}00412\ \ \ \ \ \textcolor{comment}{\#\ for\ thread\ sensitive\ mode.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00413}00413\ \ \ \ \ thread\_sensitive\_context:\ \textcolor{stringliteral}{"{}contextvars.ContextVar[ThreadSensitiveContext]"{}}\ =\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ contextvars.ContextVar(\textcolor{stringliteral}{"{}thread\_sensitive\_context"{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00415}00415\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00417}00417\ \ \ \ \ \textcolor{comment}{\#\ Contextvar\ that\ is\ used\ to\ detect\ if\ the\ single\ thread\ executor}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00418}00418\ \ \ \ \ \textcolor{comment}{\#\ would\ be\ awaited\ on\ while\ already\ being\ used\ in\ the\ same\ context}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00419}00419\ \ \ \ \ deadlock\_context:\ \textcolor{stringliteral}{"{}contextvars.ContextVar[bool]"{}}\ =\ contextvars.ContextVar(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}deadlock\_context"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00421}00421\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00423}00423\ \ \ \ \ \textcolor{comment}{\#\ Maintaining\ a\ weak\ reference\ to\ the\ context\ ensures\ that\ thread\ pools\ are}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00424}00424\ \ \ \ \ \textcolor{comment}{\#\ erased\ once\ the\ context\ goes\ out\ of\ scope.\ This\ terminates\ the\ thread\ pool.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00425}00425\ \ \ \ \ context\_to\_thread\_executor:\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}weakref.WeakKeyDictionary[ThreadSensitiveContext,\ ThreadPoolExecutor]"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00427}00427\ \ \ \ \ )\ =\ weakref.WeakKeyDictionary()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00429}00429\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ func:\ Callable[\_P,\ \_R],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ thread\_sensitive:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ executor:\ Optional[\textcolor{stringliteral}{"{}ThreadPoolExecutor"{}}]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ context:\ contextvars.Context\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00435}00435\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ callable(func)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ iscoroutinefunction(func)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ iscoroutinefunction(getattr(func,\ \textcolor{stringliteral}{"{}\_\_call\_\_"{}},\ func))}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{"{}sync\_to\_async\ can\ only\ be\ applied\ to\ sync\ functions."{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ functools.update\_wrapper(self,\ func)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ab4a9c6d0366fcd482446f6d3fd999bec}{func}}\ =\ func}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ad7f438204526442b9c76ef4539e6f614}{context}}\ =\ context}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a4d3225b21295131aa7ad728175b03e3e}{\_thread\_sensitive}}\ =\ thread\_sensitive}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ markcoroutinefunction(self)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ thread\_sensitive\ \textcolor{keywordflow}{and}\ executor\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{"{}executor\ must\ not\ be\ set\ when\ thread\_sensitive\ is\ True"{}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a3c9e043abacb158b68ca5db2a5996ed8}{\_executor}}\ =\ executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a7ce8087daff8ec417ce2e6213493113c}{\_\_self\_\_}}\ =\ func.\_\_self\_\_\ \ \textcolor{comment}{\#\ type:\ ignore}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00457}00457\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_call\_\_(self,\ *args:\ \_P.args,\ **kwargs:\ \_P.kwargs)\ -\/>\ \_R:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \_\_traceback\_hide\_\_\ =\ \textcolor{keyword}{True}\ \ \textcolor{comment}{\#\ noqa:\ F841}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ loop\ =\ asyncio.get\_running\_loop()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00460}00460\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Work\ out\ what\ thread\ to\ run\ the\ code\ in}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a4d3225b21295131aa7ad728175b03e3e}{\_thread\_sensitive}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ current\_thread\_executor\ =\ getattr(AsyncToSync.executors,\ \textcolor{stringliteral}{"{}current"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ current\_thread\_executor:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ a\ parent\ sync\ thread\ above\ somewhere,\ use\ that}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ current\_thread\_executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a9e9f817548a7ab99ff50e405241693cb}{thread\_sensitive\_context}}.get(\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ a\ way\ of\ retrieving\ the\ current\ context,\ attempt}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ use\ a\ per-\/context\ thread\ pool\ executor}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ thread\_sensitive\_context\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a9e9f817548a7ab99ff50e405241693cb}{thread\_sensitive\_context}}.get()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00471}00471\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ thread\_sensitive\_context\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a9f074408f90234a7fd3ca8e3bcbc48e8}{context\_to\_thread\_executor}}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Re-\/use\ thread\ executor\ in\ current\ context}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a9f074408f90234a7fd3ca8e3bcbc48e8}{context\_to\_thread\_executor}}[thread\_sensitive\_context]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Create\ new\ thread\ executor\ in\ current\ context}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a9f074408f90234a7fd3ca8e3bcbc48e8}{context\_to\_thread\_executor}}[thread\_sensitive\_context]\ =\ executor}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ loop\ \textcolor{keywordflow}{in}\ AsyncToSync.loop\_thread\_executors:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Re-\/use\ thread\ executor\ for\ running\ loop}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ AsyncToSync.loop\_thread\_executors[loop]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a77adf3f8241618b3e673239cf3b383f1}{deadlock\_context}}.get(\textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Single\ thread\ executor\ already\ being\ used,\ would\ deadlock"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise,\ we\ run\ it\ in\ a\ fixed\ single\ thread}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a3224ef88a3483d78c21c489f2aabf9d7}{single\_thread\_executor}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a77adf3f8241618b3e673239cf3b383f1}{deadlock\_context}}.set(\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ the\ passed\ in\ executor,\ or\ the\ loop's\ default\ if\ it\ is\ None}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ executor\ =\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a3c9e043abacb158b68ca5db2a5996ed8}{\_executor}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00493}00493\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ context\ =\ contextvars.copy\_context()\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ad7f438204526442b9c76ef4539e6f614}{context}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ad7f438204526442b9c76ef4539e6f614}{context}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}\`{}child``\ is\ the\ deferred\ sync\ function\ to\ be\ run,\ with\ its\ args}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ kwargs\ bound.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ child\ =\ functools.partial(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ab4a9c6d0366fcd482446f6d3fd999bec}{func}},\ *args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ On\ the\ worker\ thread,\ thread\_handler\ runs\ \`{}\`{}func(child)``.\ \`{}\`{}func``}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ enters\ \`{}\`{}context``\ (via\ context.run);\ then,\ inside\ it,\ \`{}\`{}run\_child``}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ re-\/homes\ any\ Local\ storage\ to\ the\ worker\ thread\ so\ it\ stays\ visible}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ there\ (see\ \_restore\_context),\ and\ finally\ calls\ \`{}\`{}child``.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }func(child:\ Callable[[],\ \_R])\ -\/>\ \_R:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_child()\ -\/>\ \_R:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_restore\_context(context)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ child()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ context.run(run\_child)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00509}00509\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ task\_context:\ list[asyncio.Task[Any]]\ =\ []}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ code\ in\ the\ right\ thread}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ exec\_coro\ =\ loop.run\_in\_executor(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ executor,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ functools.partial(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a5edc846caa6d9abfb741b01327cba606}{thread\_handler}},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.exc\_info(),}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task\_context,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ child,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ ret:\ \_R}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ ret\ =\ await\ asyncio.shield(exec\_coro)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ asyncio.CancelledError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ cancel\_parent\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task\ =\ task\_context[0]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task.cancel()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ task}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cancel\_parent\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ asyncio.CancelledError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ IndexError:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exec\_coro.done():}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cancel\_parent:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exec\_coro.cancel()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ ret\ =\ await\ exec\_coro}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ad7f438204526442b9c76ef4539e6f614}{context}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_restore\_context(context)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a77adf3f8241618b3e673239cf3b383f1}{deadlock\_context}}.set(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00548}00548\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ret}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00550}00550\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00551}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_aebdfbe3f01079a529fd2f39810597381}{00551}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_aebdfbe3f01079a529fd2f39810597381}{\_\_get\_\_}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ self,\ parent:\ Any,\ objtype:\ Any}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00553}00553\ \ \ \ \ )\ -\/>\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00555}00555\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Include\ self\ for\ methods}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00556}00556\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ func\ =\ functools.partial(self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a46259fd73d26c265aebc44a55b60d2d0}{\_\_call\_\_}},\ parent)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ functools.update\_wrapper(func,\ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_ab4a9c6d0366fcd482446f6d3fd999bec}{func}})}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00559}00559\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00560}\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a5edc846caa6d9abfb741b01327cba606}{00560}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_a5edc846caa6d9abfb741b01327cba606}{thread\_handler}}(self,\ loop,\ exc\_info,\ task\_context,\ func,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00562}00562\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Wraps\ the\ sync\ application\ with\ exception\ handling.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00563}00563\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00564}00564\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \_\_traceback\_hide\_\_\ =\ \textcolor{keyword}{True}\ \ \textcolor{comment}{\#\ noqa:\ F841}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00566}00566\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ threadlocal\ for\ AsyncToSync}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_abf2b0a0ff1f2b3283cfc4b127bca4561}{threadlocal}}.main\_event\_loop\ =\ loop}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_abf2b0a0ff1f2b3283cfc4b127bca4561}{threadlocal}}.main\_event\_loop\_pid\ =\ os.getpid()}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async_abf2b0a0ff1f2b3283cfc4b127bca4561}{threadlocal}}.task\_context\ =\ task\_context}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00571}00571\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ function}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ an\ exception,\ run\ the\ function\ inside\ the\ except\ block}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ after\ raising\ it\ so\ exc\_info\ is\ correctly\ populated.}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exc\_info[1]:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ exc\_info[1]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00583}00583\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00584}00584\ \textcolor{preprocessor}{@overload}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00585}00585\ \textcolor{keyword}{def\ }async\_to\_sync(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00586}00586\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00587}00587\ \ \ \ \ force\_new\_loop:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00588}00588\ )\ -\/>\ Callable[}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00589}00589\ \ \ \ \ [Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]\ |\ Callable[\_P,\ Awaitable[\_R]]],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00590}00590\ \ \ \ \ Callable[\_P,\ \_R],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00591}00591\ ]:\ ...}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00592}00592\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00593}00593\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00594}00594\ \textcolor{preprocessor}{@overload}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00595}00595\ \textcolor{keyword}{def\ }async\_to\_sync(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00596}00596\ \ \ \ \ awaitable:\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]\ |\ Callable[\_P,\ Awaitable[\_R]],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00597}00597\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00598}00598\ \ \ \ \ force\_new\_loop:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00599}00599\ )\ -\/>\ Callable[\_P,\ \_R]:\ ...}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00600}00600\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00601}00601\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00602}00602\ \textcolor{keyword}{def\ }async\_to\_sync(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00603}00603\ \ \ \ \ awaitable:\ None\ |\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]\ |\ Callable[\_P,\ Awaitable[\_R]]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00605}00605\ \ \ \ \ )\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00606}00606\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00607}00607\ \ \ \ \ force\_new\_loop:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00608}00608\ )\ -\/>\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00609}00609\ \ \ \ \ Callable[}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ [Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]\ |\ Callable[\_P,\ Awaitable[\_R]]],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ Callable[\_P,\ \_R],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00612}00612\ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00613}00613\ \ \ \ \ |\ Callable[\_P,\ \_R]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00614}00614\ ):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00615}00615\ \ \ \ \ \textcolor{keywordflow}{if}\ awaitable\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{lambda}\ f:\ \doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync}{AsyncToSync}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ f,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ force\_new\_loop=force\_new\_loop,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00620}00620\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classasgiref_1_1sync_1_1_async_to_sync}{AsyncToSync}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ awaitable,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ force\_new\_loop=force\_new\_loop,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00623}00623\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00624}00624\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00625}00625\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00626}00626\ \textcolor{preprocessor}{@overload}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00627}00627\ \textcolor{keyword}{def\ }sync\_to\_async(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00628}00628\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00629}00629\ \ \ \ \ thread\_sensitive:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00630}00630\ \ \ \ \ executor:\ Optional[\textcolor{stringliteral}{"{}ThreadPoolExecutor"{}}]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00631}00631\ \ \ \ \ context:\ contextvars.Context\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00632}00632\ )\ -\/>\ Callable[[Callable[\_P,\ \_R]],\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]]:\ ...}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00633}00633\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00634}00634\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00635}00635\ \textcolor{preprocessor}{@overload}}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00636}00636\ \textcolor{keyword}{def\ }sync\_to\_async(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00637}00637\ \ \ \ \ func:\ Callable[\_P,\ \_R],}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00638}00638\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00639}00639\ \ \ \ \ thread\_sensitive:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00640}00640\ \ \ \ \ executor:\ Optional[\textcolor{stringliteral}{"{}ThreadPoolExecutor"{}}]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00641}00641\ \ \ \ \ context:\ contextvars.Context\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00642}00642\ )\ -\/>\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]:\ ...}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00643}00643\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00644}00644\ }
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00645}00645\ \textcolor{keyword}{def\ }sync\_to\_async(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00646}00646\ \ \ \ \ func:\ Callable[\_P,\ \_R]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00647}00647\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00648}00648\ \ \ \ \ thread\_sensitive:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00649}00649\ \ \ \ \ executor:\ Optional[\textcolor{stringliteral}{"{}ThreadPoolExecutor"{}}]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00650}00650\ \ \ \ \ context:\ contextvars.Context\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00651}00651\ )\ -\/>\ (}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00652}00652\ \ \ \ \ Callable[[Callable[\_P,\ \_R]],\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00653}00653\ \ \ \ \ |\ Callable[\_P,\ Coroutine[Any,\ Any,\ \_R]]}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00654}00654\ ):}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00655}00655\ \ \ \ \ \textcolor{keywordflow}{if}\ func\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{lambda}\ f:\ \doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async}{SyncToAsync}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ f,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ thread\_sensitive=thread\_sensitive,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ executor=executor,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ context=context,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00662}00662\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classasgiref_1_1sync_1_1_sync_to_async}{SyncToAsync}}(}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ thread\_sensitive=thread\_sensitive,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ executor=executor,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ context=context,}
+\DoxyCodeLine{\Hypertarget{asgiref_2sync_8py_source_l00667}00667\ \ \ \ \ )}
+
+\end{DoxyCode}

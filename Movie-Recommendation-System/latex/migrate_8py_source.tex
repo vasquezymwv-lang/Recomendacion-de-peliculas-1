@@ -1,0 +1,515 @@
+\doxysection{migrate.\+py}
+\hypertarget{migrate_8py_source}{}\label{migrate_8py_source}\index{venv/lib/python3.13/site-\/packages/django/core/management/commands/migrate.py@{venv/lib/python3.13/site-\/packages/django/core/management/commands/migrate.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00001}00001\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00002}00002\ \textcolor{keyword}{import}\ time}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00003}00003\ \textcolor{keyword}{from}\ importlib\ \textcolor{keyword}{import}\ import\_module}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1apps}{django.apps}}\ \textcolor{keyword}{import}\ apps}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1base}{django.core.management.base}}\ \textcolor{keyword}{import}\ BaseCommand,\ CommandError,\ no\_translations}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1sql}{django.core.management.sql}}\ \textcolor{keyword}{import}\ emit\_post\_migrate\_signal,\ emit\_pre\_migrate\_signal}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ DEFAULT\_DB\_ALIAS,\ connections,\ router}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1migrations_1_1autodetector}{django.db.migrations.autodetector}}\ \textcolor{keyword}{import}\ MigrationAutodetector}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1migrations_1_1executor}{django.db.migrations.executor}}\ \textcolor{keyword}{import}\ MigrationExecutor}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1migrations_1_1loader}{django.db.migrations.loader}}\ \textcolor{keyword}{import}\ AmbiguityError}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1migrations_1_1state}{django.db.migrations.state}}\ \textcolor{keyword}{import}\ ModelState,\ ProjectState}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1module__loading}{django.utils.module\_loading}}\ \textcolor{keyword}{import}\ module\_has\_submodule}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1text}{django.utils.text}}\ \textcolor{keyword}{import}\ Truncator}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00017}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command}{00017}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00018}00018\ \ \ \ \ autodetector\ =\ MigrationAutodetector}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00019}00019\ \ \ \ \ help\ =\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00020}00020\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Updates\ database\ schema.\ Manages\ both\ apps\ with\ migrations\ and\ those\ without."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00021}00021\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00023}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ae5fa1a875ebd1ab0e503991ff637c340}{00023}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ae5fa1a875ebd1ab0e503991ff637c340}{add\_arguments}}(self,\ parser):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00024}00024\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}app\_label"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00026}00026\ \ \ \ \ \ \ \ \ \ \ \ \ nargs=\textcolor{stringliteral}{"{}?"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}App\ label\ of\ an\ application\ to\ synchronize\ the\ state."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00028}00028\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00029}00029\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00030}00030\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}migration\_name"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \ \ \ \ nargs=\textcolor{stringliteral}{"{}?"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Database\ state\ will\ be\ brought\ to\ the\ state\ after\ that\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'migration.\ Use\ the\ name\ "{}zero"{}\ to\ unapply\ all\ migrations.'},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/noinput"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/input"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}interactive"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Tells\ Django\ to\ NOT\ prompt\ the\ user\ for\ input\ of\ any\ kind."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/database"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \ \ \ \ default=DEFAULT\_DB\_ALIAS,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \ \ \ \ choices=tuple(connections),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Nominates\ a\ database\ to\ synchronize.\ Defaults\ to\ the\ "{}default"{}\ '}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}database."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/fake"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Mark\ migrations\ as\ run\ without\ actually\ running\ them."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/fake-\/initial"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Detect\ if\ tables\ already\ exist\ and\ fake-\/apply\ initial\ migrations\ if\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}so.\ Make\ sure\ that\ the\ current\ database\ schema\ matches\ your\ initial\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}migration\ before\ using\ this\ flag.\ Django\ will\ only\ check\ for\ an\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}existing\ table\ name."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/plan"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Shows\ a\ list\ of\ the\ migration\ actions\ that\ will\ be\ performed."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/run-\/syncdb"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Creates\ tables\ for\ apps\ without\ migrations."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/check"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}check\_unapplied"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Exits\ with\ a\ non-\/zero\ status\ if\ unapplied\ migrations\ exist\ and\ does\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}not\ actually\ apply\ migrations."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/prune"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}prune"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Delete\ nonexistent\ migrations\ from\ the\ django\_migrations\ table."{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00092}00092\ \ \ \ \ \textcolor{keyword}{def\ }get\_check\_kwargs(self,\ options):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ kwargs\ =\ super().get\_check\_kwargs(options)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{**kwargs,\ \textcolor{stringliteral}{"{}databases"{}}:\ [options[\textcolor{stringliteral}{"{}database"{}}]]\}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00096}00096\ \ \ \ \ \textcolor{preprocessor}{@no\_translations}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00097}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a659ec347367471d5c828fc3520ebc0fa}{00097}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a659ec347367471d5c828fc3520ebc0fa}{handle}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ database\ =\ options[\textcolor{stringliteral}{"{}database"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ =\ options[\textcolor{stringliteral}{"{}verbosity"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a9d898efdab9a2edc05bd5f4404fea485}{interactive}}\ =\ options[\textcolor{stringliteral}{"{}interactive"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Import\ the\ 'management'\ module\ within\ each\ installed\ app,\ to\ register}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dispatcher\ events.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ apps.get\_app\_configs():}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ module\_has\_submodule(app\_config.module,\ \textcolor{stringliteral}{"{}management"{}}):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ import\_module(\textcolor{stringliteral}{"{}.management"{}},\ app\_config.name)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ database\ we're\ operating\ from}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ connection\ =\ connections[database]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Hook\ for\ backends\ needing\ any\ database\ preparation}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ connection.prepare\_database()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Work\ out\ which\ apps\ have\ migrations\ and\ which\ do\ not}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ executor\ =\ \doxymbox{\hyperlink{classdjango_1_1db_1_1migrations_1_1executor_1_1_migration_executor}{MigrationExecutor}}(connection,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ae8643a9aa93368717db82c98536c770e}{migration\_progress\_callback}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Raise\ an\ error\ if\ any\ migrations\ are\ applied\ before\ their}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dependencies.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ executor.loader.check\_consistent\_history(connection)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Before\ anything\ else,\ see\ if\ there's\ conflicting\ apps\ and\ drop\ out}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ hard\ if\ there\ are\ any}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ conflicts\ =\ executor.loader.detect\_conflicts()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ conflicts:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ name\_str\ =\ \textcolor{stringliteral}{"{};\ "{}}.join(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ in\ \%s"{}}\ \%\ (\textcolor{stringliteral}{"{},\ "{}}.join(names),\ app)\ \textcolor{keywordflow}{for}\ app,\ names\ \textcolor{keywordflow}{in}\ conflicts.items()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Conflicting\ migrations\ detected;\ multiple\ leaf\ nodes\ in\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}migration\ graph:\ (\%s).\(\backslash\)nTo\ fix\ them\ run\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'python\ manage.py\ makemigrations\ -\/-\/merge'"{}}\ \%\ name\_str}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ they\ supplied\ command\ line\ arguments,\ work\ out\ what\ they\ mean.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ run\_syncdb\ =\ options[\textcolor{stringliteral}{"{}run\_syncdb"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ target\_app\_labels\_only\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Validate\ app\_label.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ app\_label\ =\ options[\textcolor{stringliteral}{"{}app\_label"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ apps.get\_app\_config(app\_label)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError\ \textcolor{keyword}{as}\ err:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(str(err))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ run\_syncdb:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_label\ \textcolor{keywordflow}{in}\ executor.loader.migrated\_apps:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can't\ use\ run\_syncdb\ with\ app\ '\%s'\ as\ it\ has\ migrations."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ app\_label}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ app\_label\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ executor.loader.migrated\_apps:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}App\ '\%s'\ does\ not\ have\ migrations."{}}\ \%\ app\_label)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]\ \textcolor{keywordflow}{and}\ options[\textcolor{stringliteral}{"{}migration\_name"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ migration\_name\ =\ options[\textcolor{stringliteral}{"{}migration\_name"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ migration\_name\ ==\ \textcolor{stringliteral}{"{}zero"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ targets\ =\ [(app\_label,\ \textcolor{keywordtype}{None})]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ migration\ =\ executor.loader.get\_migration\_by\_prefix(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_label,\ migration\_name}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AmbiguityError:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}More\ than\ one\ migration\ matches\ '\%s'\ in\ app\ '\%s'.\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Please\ be\ more\ specific."{}}\ \%\ (migration\_name,\ app\_label)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cannot\ find\ a\ migration\ matching\ '\%s'\ from\ app\ '\%s'."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (migration\_name,\ app\_label)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\ =\ (app\_label,\ migration.name)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Partially\ applied\ squashed\ migrations\ are\ not\ included\ in\ the}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ graph,\ use\ the\ last\ replacement\ instead.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ executor.loader.graph.nodes}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ target\ \textcolor{keywordflow}{in}\ executor.loader.replacements}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ incomplete\_migration\ =\ executor.loader.replacements[target]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\ =\ incomplete\_migration.replaces[-\/1]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ targets\ =\ [target]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ target\_app\_labels\_only\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ targets\ =\ [}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ executor.loader.graph.leaf\_nodes()\ \textcolor{keywordflow}{if}\ key[0]\ ==\ app\_label}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ targets\ =\ executor.loader.graph.leaf\_nodes()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00188}00188\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}prune"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Migrations\ can\ be\ pruned\ only\ when\ an\ app\ is\ specified."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}Pruning\ migrations:"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_HEADING)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ to\_prune\ =\ sorted(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ migration}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ migration\ \textcolor{keywordflow}{in}\ set(executor.loader.applied\_migrations)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ -\/\ set(executor.loader.disk\_migrations)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ migration[0]\ ==\ app\_label}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ squashed\_migrations\_with\_deleted\_replaced\_migrations\ =\ [}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ migration\_key}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ migration\_key,\ migration\_obj\ \textcolor{keywordflow}{in}\ executor.loader.replacements.items()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(replaced\ \textcolor{keywordflow}{in}\ to\_prune\ \textcolor{keywordflow}{for}\ replaced\ \textcolor{keywordflow}{in}\ migration\_obj.replaces)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ squashed\_migrations\_with\_deleted\_replaced\_migrations:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ Cannot\ use\ -\/-\/prune\ because\ the\ following\ squashed\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}migrations\ have\ their\ 'replaces'\ attributes\ and\ may\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}be\ recorded\ as\ applied:"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ migration\ \textcolor{keywordflow}{in}\ squashed\_migrations\_with\_deleted\_replaced\_migrations:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app,\ name\ =\ migration}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(f\textcolor{stringliteral}{"{}\ \ \ \ \{app\}.\{name\}"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ Re-\/run\ 'manage.py\ migrate'\ if\ they\ are\ not\ marked\ as\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}applied,\ and\ remove\ 'replaces'\ attributes\ in\ their\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Migration\ classes."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ to\_prune:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ migration\ \textcolor{keywordflow}{in}\ to\_prune:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app,\ name\ =\ migration}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(f\textcolor{stringliteral}{"{}\ \ Pruning\ \{app\}.\{name\}"{}}),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ending=\textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor.recorder.record\_unapplied(app,\ name)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ OK"{}}))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ No\ migrations\ to\ prune."{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00239}00239\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ plan\ =\ executor.migration\_plan(targets)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00241}00241\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}plan"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}Planned\ operations:"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ plan:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ No\ planned\ migration\ operations."{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ migration,\ backwards\ \textcolor{keywordflow}{in}\ plan:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(str(migration),\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_HEADING)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ operation\ \textcolor{keywordflow}{in}\ migration.operations:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ message,\ is\_error\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a360dec8d4e90effceb86cd40c13fb3a6}{describe\_operation}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation,\ backwards}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.WARNING\ \textcolor{keywordflow}{if}\ is\_error\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ \ \ "{}}\ +\ message,\ style)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}check\_unapplied"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(1)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}check\_unapplied"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ plan:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(1)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}prune"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00264}00264\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ At\ this\ point,\ ignore\ run\_syncdb\ if\ there\ aren't\ any\ apps\ to\ sync.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ run\_syncdb\ =\ options[\textcolor{stringliteral}{"{}run\_syncdb"{}}]\ \textcolor{keywordflow}{and}\ executor.loader.unmigrated\_apps}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Print\ some\ useful\ info}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_HEADING(\textcolor{stringliteral}{"{}Operations\ to\ perform:"{}}))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ run\_syncdb:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ Synchronize\ unmigrated\ app:\ \%s"{}}\ \%\ app\_label}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(\textcolor{stringliteral}{"{}\ \ Synchronize\ unmigrated\ apps:\ "{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ (\textcolor{stringliteral}{"{},\ "{}}.join(sorted(executor.loader.unmigrated\_apps)))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ target\_app\_labels\_only:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(\textcolor{stringliteral}{"{}\ \ Apply\ all\ migrations:\ "{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ (\textcolor{stringliteral}{"{},\ "{}}.join(sorted(\{a\ \textcolor{keywordflow}{for}\ a,\ n\ \textcolor{keywordflow}{in}\ targets\}))\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}(none)"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ targets[0][1]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(\textcolor{stringliteral}{"{}\ \ Unapply\ all\ migrations:\ "{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ str(targets[0][0])}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_LABEL(\textcolor{stringliteral}{"{}\ \ Target\ specific\ migration:\ "{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ \textcolor{stringliteral}{"{}\%s,\ from\ \%s"{}}\ \%\ (targets[0][1],\ targets[0][0])}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ pre\_migrate\_state\ =\ executor.\_create\_project\_state(with\_applied\_migrations=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ pre\_migrate\_apps\ =\ pre\_migrate\_state.apps}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ emit\_pre\_migrate\_signal(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a9d898efdab9a2edc05bd5f4404fea485}{interactive}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ connection.alias,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ stdout=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ apps=pre\_migrate\_apps,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ plan=plan,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00309}00309\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ syncdb\ phase.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ run\_syncdb:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_HEADING(\textcolor{stringliteral}{"{}Synchronizing\ apps\ without\ migrations:"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}app\_label"{}}]:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a93e4d14d21f2de4d181aa1d62dedb902}{sync\_apps}}(connection,\ [app\_label])}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a93e4d14d21f2de4d181aa1d62dedb902}{sync\_apps}}(connection,\ executor.loader.unmigrated\_apps)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Migrate!}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.MIGRATE\_HEADING(\textcolor{stringliteral}{"{}Running\ migrations:"{}}))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ plan:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ No\ migrations\ to\ apply."{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there's\ changes\ that\ aren't\ in\ migrations\ yet,\ tell\ them}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ how\ to\ fix\ it.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ autodetector\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a91f650c13a43bc3407d9693b4e8a251a}{autodetector}}(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ executor.loader.project\_state(),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ProjectState.from\_apps(apps),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ changes\ =\ autodetector.changes(graph=executor.loader.graph)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ changes:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ Your\ models\ in\ app(s):\ \%s\ have\ changes\ that\ are\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}yet\ reflected\ in\ a\ migration,\ and\ so\ won't\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}applied."{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(repr(app)\ \textcolor{keywordflow}{for}\ app\ \textcolor{keywordflow}{in}\ sorted(changes))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ Run\ 'manage.py\ makemigrations'\ to\ make\ new\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}migrations,\ and\ then\ re-\/run\ 'manage.py\ migrate'\ to\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}apply\ them."{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ fake\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ fake\_initial\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ fake\ =\ options[\textcolor{stringliteral}{"{}fake"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ fake\_initial\ =\ options[\textcolor{stringliteral}{"{}fake\_initial"{}}]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ post\_migrate\_state\ =\ executor.migrate(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ targets,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ plan=plan,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ state=pre\_migrate\_state.clone(),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ fake=fake,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ fake\_initial=fake\_initial,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ post\_migrate\ signals\ have\ access\ to\ all\ models.\ Ensure\ that\ all}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ models\ are\ reloaded\ in\ case\ any\ are\ delayed.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ post\_migrate\_state.clear\_delayed\_apps\_cache()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ post\_migrate\_apps\ =\ post\_migrate\_state.apps}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Re-\/render\ models\ of\ real\ apps\ to\ include\ relationships\ now\ that}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we've\ got\ a\ final\ state.\ This\ wouldn't\ be\ necessary\ if\ real\ apps}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ models\ were\ rendered\ with\ relationships\ in\ the\ first\ place.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ post\_migrate\_apps.bulk\_update():}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ model\_keys\ =\ []}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\_state\ \textcolor{keywordflow}{in}\ post\_migrate\_apps.real\_models:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_key\ =\ model\_state.app\_label,\ model\_state.name\_lower}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_keys.append(model\_key)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ post\_migrate\_apps.unregister\_model(*model\_key)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ post\_migrate\_apps.render\_multiple(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ [ModelState.from\_model(apps.get\_model(*model))\ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ model\_keys]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00378}00378\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Send\ the\ post\_migrate\ signal,\ so\ individual\ apps\ can\ do\ whatever\ they}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ need\ to\ do\ at\ this\ point.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ emit\_post\_migrate\_signal(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a9d898efdab9a2edc05bd5f4404fea485}{interactive}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ connection.alias,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ stdout=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}},}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ apps=post\_migrate\_apps,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ plan=plan,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00389}00389\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00390}00390\ \ \ \ \ \textcolor{keyword}{def\ }migration\_progress\_callback(self,\ action,\ migration=None,\ fake=False):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ compute\_time\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >\ 1}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ action\ ==\ \textcolor{stringliteral}{"{}apply\_start"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ compute\_time:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}}\ =\ time.monotonic()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ Applying\ \%s..."{}}\ \%\ migration,\ ending=\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.flush()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ action\ ==\ \textcolor{stringliteral}{"{}apply\_success"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ elapsed\ =\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (\%.3fs)"{}}\ \%\ (time.monotonic()\ -\/\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}})\ \textcolor{keywordflow}{if}\ compute\_time\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fake:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ FAKED"{}}\ +\ elapsed))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ OK"{}}\ +\ elapsed))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ action\ ==\ \textcolor{stringliteral}{"{}unapply\_start"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ compute\_time:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}}\ =\ time.monotonic()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ Unapplying\ \%s..."{}}\ \%\ migration,\ ending=\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.flush()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ action\ ==\ \textcolor{stringliteral}{"{}unapply\_success"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ elapsed\ =\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (\%.3fs)"{}}\ \%\ (time.monotonic()\ -\/\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}})\ \textcolor{keywordflow}{if}\ compute\_time\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fake:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ FAKED"{}}\ +\ elapsed))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ OK"{}}\ +\ elapsed))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ action\ ==\ \textcolor{stringliteral}{"{}render\_start"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ compute\_time:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}}\ =\ time.monotonic()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ Rendering\ model\ states..."{}},\ ending=\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.flush()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ action\ ==\ \textcolor{stringliteral}{"{}render\_success"{}}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ elapsed\ =\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (\%.3fs)"{}}\ \%\ (time.monotonic()\ -\/\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_ac852f4e6a181afef57940580dfda13ea}{start}})\ \textcolor{keywordflow}{if}\ compute\_time\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.SUCCESS(\textcolor{stringliteral}{"{}\ DONE"{}}\ +\ elapsed))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00430}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a93e4d14d21f2de4d181aa1d62dedb902}{00430}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a93e4d14d21f2de4d181aa1d62dedb902}{sync\_apps}}(self,\ connection,\ app\_labels):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Run\ the\ old\ syncdb-\/style\ operation\ on\ a\ list\ of\ app\_labels."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.cursor()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ tables\ =\ connection.introspection.table\_names(cursor)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Build\ the\ manifest\ of\ apps\ and\ models\ that\ are\ to\ be\ synchronized.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ all\_models\ =\ [}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.label,}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ router.get\_migratable\_models(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config,\ connection.alias,\ include\_auto\_created=\textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ apps.get\_app\_configs()}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_config.models\_module\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ app\_config.label\ \textcolor{keywordflow}{in}\ app\_labels}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }model\_installed(model):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ opts\ =\ model.\_meta}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ converter\ =\ connection.introspection.identifier\_converter}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (converter(opts.db\_table)\ \textcolor{keywordflow}{in}\ tables)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ (}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ opts.auto\_created}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ converter(opts.auto\_created.\_meta.db\_table)\ \textcolor{keywordflow}{in}\ tables}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00457}00457\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ manifest\ =\ \{}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ app\_name:\ list(filter(model\_installed,\ model\_list))}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_name,\ model\_list\ \textcolor{keywordflow}{in}\ all\_models}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00462}00462\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Create\ the\ tables\ for\ each\ model}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ Creating\ tables..."{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.schema\_editor()\ \textcolor{keyword}{as}\ editor:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_name,\ model\_list\ \textcolor{keywordflow}{in}\ manifest.items():}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ model\_list:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Never\ install\ unmanaged\ models,\ etc.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ model.\_meta.can\_migrate(connection):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 3:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ \ \ Processing\ \%s.\%s\ model"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (app\_name,\ model.\_meta.object\_name)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ \ \ Creating\ table\ \%s"{}}\ \%\ model.\_meta.db\_table}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ editor.create\_model(model)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Deferred\ SQL\ is\ executed\ when\ exiting\ the\ editor's\ context.}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_aff7bd8bd93ae75050cf2c45c2ad9f08b}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}\ \ \ \ Running\ deferred\ SQL..."{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00487}00487\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00488}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a360dec8d4e90effceb86cd40c13fb3a6}{00488}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1migrate_1_1_command_a360dec8d4e90effceb86cd40c13fb3a6}{describe\_operation}}(operation,\ backwards):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ string\ that\ describes\ a\ migration\ operation\ for\ -\/-\/plan."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ prefix\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ is\_error\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(operation,\ \textcolor{stringliteral}{"{}code"{}}):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ code\ =\ operation.reverse\_code\ \textcolor{keywordflow}{if}\ backwards\ \textcolor{keywordflow}{else}\ operation.code}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ (code.\_\_doc\_\_\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}})\ \textcolor{keywordflow}{if}\ code\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ hasattr(operation,\ \textcolor{stringliteral}{"{}sql"{}}):}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ operation.reverse\_sql\ \textcolor{keywordflow}{if}\ backwards\ \textcolor{keywordflow}{else}\ operation.sql}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ backwards:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ =\ \textcolor{stringliteral}{"{}Undo\ "{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ action\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ str(action).replace(\textcolor{stringliteral}{"{}\(\backslash\)n"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ backwards:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ \textcolor{stringliteral}{"{}IRREVERSIBLE"{}}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ is\_error\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ action:}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ \textcolor{stringliteral}{"{}\ -\/>\ "{}}\ +\ action}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ truncated\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1text_1_1_truncator}{Truncator}}(action)}
+\DoxyCodeLine{\Hypertarget{migrate_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ prefix\ +\ operation.describe()\ +\ truncated.chars(40),\ is\_error}
+
+\end{DoxyCode}

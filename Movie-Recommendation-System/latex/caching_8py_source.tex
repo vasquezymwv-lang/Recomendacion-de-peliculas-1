@@ -1,0 +1,1031 @@
+\doxysection{caching.\+py}
+\hypertarget{caching_8py_source}{}\label{caching_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/caching.py@{venv/lib/python3.13/site-\/packages/fsspec/caching.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00003}00003\ \textcolor{keyword}{import}\ collections}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00004}00004\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00005}00005\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00006}00006\ \textcolor{keyword}{import}\ math}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00007}00007\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00008}00008\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00009}00009\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ OrderedDict}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Callable}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00011}00011\ \textcolor{keyword}{from}\ concurrent.futures\ \textcolor{keyword}{import}\ Future,\ ThreadPoolExecutor}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00012}00012\ \textcolor{keyword}{from}\ itertools\ \textcolor{keyword}{import}\ groupby}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00013}00013\ \textcolor{keyword}{from}\ operator\ \textcolor{keyword}{import}\ itemgetter}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00014}00014\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TYPE\_CHECKING,\ Any,\ ClassVar,\ Generic,\ NamedTuple,\ TypeVar}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00016}00016\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00017}00017\ \ \ \ \ \textcolor{keyword}{import}\ mmap}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00019}00019\ \ \ \ \ \textcolor{keyword}{from}\ typing\_extensions\ \textcolor{keyword}{import}\ ParamSpec}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00021}00021\ \ \ \ \ P\ =\ ParamSpec(\textcolor{stringliteral}{"{}P"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00022}00022\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00023}00023\ \ \ \ \ P\ =\ TypeVar(\textcolor{stringliteral}{"{}P"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00025}00025\ T\ =\ TypeVar(\textcolor{stringliteral}{"{}T"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00028}00028\ logger\ =\ logging.getLogger(\textcolor{stringliteral}{"{}fsspec.caching"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00030}00030\ Fetcher\ =\ Callable[[int,\ int],\ bytes]\ \ \textcolor{comment}{\#\ Maps\ (start,\ end)\ to\ bytes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00031}00031\ MultiFetcher\ =\ Callable[[list[int,\ int]],\ bytes]\ \ \textcolor{comment}{\#\ Maps\ [(start,\ end)]\ to\ bytes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00034}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{00034}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Pass-\/though\ cache:\ doesn't\ keep\ anything,\ calls\ every\ time}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00036}00036\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ Acts\ as\ base\ class\ for\ other\ cachers}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00038}00038\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ blocksize:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ far\ to\ read\ ahead\ in\ numbers\ of\ bytes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ fetcher:\ func}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Function\ of\ the\ form\ f(start,\ end)\ which\ gets\ bytes\ from\ remote\ as}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ specified}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ size:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ big\ this\ file\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00050}00050\ \ \ \ \ name:\ ClassVar[str]\ =\ \textcolor{stringliteral}{"{}none"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00052}00052\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}\ =\ blocksize}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}\ =\ fetcher}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ =\ size}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ bytes\ that\ we\ actually\ requested}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00062}00062\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ stop:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stop\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ stop\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ stop:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ stop)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00071}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ae8b3732a39ba3dea61bc76cac0ee8a34}{00071}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ae8b3732a39ba3dea61bc76cac0ee8a34}{\_reset\_stats}}(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Reset\ hit\ and\ miss\ counts\ for\ a\ more\ ganular\ report\ e.g.\ by\ file."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00076}00076\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00077}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aff7f41106783e6f94db6544d6a7ba699}{00077}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aff7f41106783e6f94db6544d6a7ba699}{\_log\_stats}}(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ formatted\ string\ of\ the\ cache\ statistics."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ ==\ 0\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ cache\ that\ does\ nothing,\ this\ is\ for\ logs\ only}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\ ,\ \{self.name\}:\ \{self.hit\_count\}\ hits,\ \{self.miss\_count\}\ misses,\ \{self.total\_requested\_bytes\}\ total\ requested\ bytes"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00084}00084\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ use\ rich\ for\ better\ formatting}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ <\{self.\_\_class\_\_.\_\_name\_\_\}:}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ block\ size\ \ :\ \ \ \{self.blocksize\}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ block\ count\ :\ \ \ \{self.nblocks\}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ file\ size\ \ \ :\ \ \ \{self.size\}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ cache\ hits\ \ :\ \ \ \{self.hit\_count\}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ cache\ misses:\ \ \ \{self.miss\_count\}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ total\ requested\ bytes:\ \{self.total\_requested\_bytes\}>}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00097}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache}{00097}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache}{MMapCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00098}00098\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}memory-\/mapped\ sparse\ file\ cache}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00099}00099\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ Opens\ temporary\ file,\ which\ is\ filled\ blocks-\/wise\ when\ data\ is\ requested.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ Ensure\ there\ is\ enough\ disc\ space\ in\ the\ temporary\ location.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00102}00102\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ This\ cache\ method\ might\ only\ work\ on\ posix}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00104}00104\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ blocksize:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ far\ to\ read\ ahead\ in\ numbers\ of\ bytes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00109}00109\ \textcolor{stringliteral}{\ \ \ \ fetcher:\ Fetcher}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Function\ of\ the\ form\ f(start,\ end)\ which\ gets\ bytes\ from\ remote\ as}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ specified}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ size:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ big\ this\ file\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ location:\ str}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Where\ to\ create\ the\ temporary\ file.\ If\ None,\ a\ temporary\ file\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ created\ using\ tempfile.TemporaryFile().}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ blocks:\ set[int]}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Set\ of\ block\ numbers\ that\ have\ already\ been\ fetched.\ If\ None,\ an\ empty}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ set\ is\ created.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ multi\_fetcher:\ MultiFetcher}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Function\ of\ the\ form\ f([(start,\ end)])\ which\ gets\ bytes\ from\ remote}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ specified.\ This\ function\ is\ used\ to\ fetch\ multiple\ blocks\ at\ once.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ not\ specified,\ the\ fetcher\ function\ is\ used\ instead.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00126}00126\ \ \ \ \ name\ =\ \textcolor{stringliteral}{"{}mmap"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00128}00128\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ blocksize:\ int,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ fetcher:\ Fetcher,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ size:\ int,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ location:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ blocks:\ set[int]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ multi\_fetcher:\ MultiFetcher\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00136}00136\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_adbc84d87dd0f0d10bda28424c76c6973}{blocks}}\ =\ set()\ \textcolor{keywordflow}{if}\ blocks\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ blocks}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}}\ =\ location}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a1dc62015bd9f0160d2e58d1d22edbdcf}{multi\_fetcher}}\ =\ multi\_fetcher}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a06f65630a99fa071a95650c2616ce564}{\_makefile}}()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00142}00142\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00143}00143\ \ \ \ \ \textcolor{keyword}{def\ }\_makefile(self)\ -\/>\ mmap.mmap\ |\ bytearray:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ mmap}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ tempfile}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00146}00146\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ bytearray()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ posix\ version}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ os.path.exists(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fd\ =\ tempfile.TemporaryFile()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_adbc84d87dd0f0d10bda28424c76c6973}{blocks}}\ =\ set()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fd\ =\ open(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}},\ \textcolor{stringliteral}{"{}wb+"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ fd.seek(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ -\/\ 1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ fd.write(b\textcolor{stringliteral}{"{}1"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ fd.flush()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ fd\ =\ open(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_aa49947cb3fd10c3895b5427cd066df07}{location}},\ \textcolor{stringliteral}{"{}r+b"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ mmap.mmap(fd.fileno(),\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00164}00164\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00165}00165\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ logger.debug(f\textcolor{stringliteral}{"{}MMap\ cache\ fetching\ \{start\}-\/\{end\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ end:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ start\_block\ =\ start\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ end\_block\ =\ end\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ block\_range\ =\ range(start\_block,\ end\_block\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Determine\ which\ blocks\ need\ to\ be\ fetched.\ This\ sequence\ is\ sorted\ by\ construction.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ need\ =\ (i\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ block\_range\ \textcolor{keywordflow}{if}\ i\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_adbc84d87dd0f0d10bda28424c76c6973}{blocks}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Count\ the\ number\ of\ blocks\ already\ cached}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ sum(1\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ block\_range\ \textcolor{keywordflow}{if}\ i\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_adbc84d87dd0f0d10bda28424c76c6973}{blocks}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ ranges\ =\ []}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Consolidate\ needed\ blocks.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Algorithm\ adapted\ from\ Python\ 2.x\ itertools\ documentation.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ are\ grouping\ an\ enumerated\ sequence\ of\ blocks.\ By\ comparing\ when\ the\ difference}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ between\ an\ ascending\ range\ (provided\ by\ enumerate)\ and\ the\ needed\ block\ numbers}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ can\ detect\ when\ the\ block\ number\ skips\ values.\ The\ key\ computes\ this\ difference.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Whenever\ the\ difference\ changes,\ we\ know\ that\ we\ have\ previously\ cached\ block(s),}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ a\ new\ group\ is\ started.\ In\ other\ words,\ this\ algorithm\ neatly\ groups}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ runs\ of\ consecutive\ block\ numbers\ so\ they\ can\ be\ fetched\ together.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ \_,\ \_blocks\ \textcolor{keywordflow}{in}\ groupby(enumerate(need),\ key=\textcolor{keyword}{lambda}\ x:\ x[0]\ -\/\ x[1]):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Extract\ the\ blocks\ from\ the\ enumerated\ sequence}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \_blocks\ =\ tuple(map(itemgetter(1),\ \_blocks))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Compute\ start\ of\ first\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ sstart\ =\ \_blocks[0]\ *\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Compute\ the\ end\ of\ the\ last\ block.\ Last\ block\ may\ not\ be\ full\ size.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ send\ =\ min(\_blocks[-\/1]\ *\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}},\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00198}00198\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Fetch\ bytes\ (could\ be\ multiple\ consecutive\ blocks)}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ send\ -\/\ sstart}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}MMap\ get\ blocks\ \{\_blocks[0]\}-\/\{\_blocks[-\/1]\}\ (\{sstart\}-\/\{send\})"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ ranges.append((sstart,\ send))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Update\ set\ of\ cached\ blocks}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_adbc84d87dd0f0d10bda28424c76c6973}{blocks}}.update(\_blocks)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Update\ cache\ statistics\ with\ number\ of\ blocks\ we\ had\ to\ cache}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ len(\_blocks)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00210}00210\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ ranges:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}[start:end]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00213}00213\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a1dc62015bd9f0160d2e58d1d22edbdcf}{multi\_fetcher}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(f\textcolor{stringliteral}{"{}MMap\ get\ blocks\ \{ranges\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ idx,\ r\ \textcolor{keywordflow}{in}\ enumerate(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a1dc62015bd9f0160d2e58d1d22edbdcf}{multi\_fetcher}}(ranges)):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sstart,\ send\ =\ ranges[idx]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(f\textcolor{stringliteral}{"{}MMap\ copy\ block\ (\{sstart\}-\/\{send\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}[sstart:send]\ =\ r}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ sstart,\ send\ \textcolor{keywordflow}{in}\ ranges:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(f\textcolor{stringliteral}{"{}MMap\ get\ block\ (\{sstart\}-\/\{send\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}[sstart:send]\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(sstart,\ send)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}[start:end]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00227}00227\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getstate\_\_(self)\ -\/>\ dict[str,\ Any]:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ state\ =\ self.\_\_dict\_\_.copy()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Remove\ the\ unpicklable\ entries.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}cache"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ state}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00233}00233\ \ \ \ \ \textcolor{keyword}{def\ }\_\_setstate\_\_(self,\ state:\ dict[str,\ Any])\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Restore\ instance\ attributes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ self.\_\_dict\_\_.update(state)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a381cd05909c471c3213c35aedbd4c270}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_m_map_cache_a06f65630a99fa071a95650c2616ce564}{\_makefile}}()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00239}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache}{00239}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache}{ReadAheadCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00240}00240\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cache\ which\ reads\ only\ when\ we\ get\ beyond\ a\ block\ of\ data}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00241}00241\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ This\ is\ a\ much\ simpler\ version\ of\ BytesCache,\ and\ does\ not\ attempt\ to}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ fill\ holes\ in\ the\ cache\ or\ keep\ fragments\ alive.\ It\ is\ best\ suited\ to}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ many\ small\ reads\ in\ a\ sequential\ order\ (e.g.,\ reading\ lines\ from\ a\ file).}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00247}00247\ \ \ \ \ name\ =\ \textcolor{stringliteral}{"{}readahead"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00249}00249\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}}\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a47060fdc0dde48287399cd9d8932c005}{end}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00255}00255\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ end:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ l\ =\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ \textcolor{keywordflow}{and}\ end\ <=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a47060fdc0dde48287399cd9d8932c005}{end}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cache\ hit}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}}[start\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ :\ end\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ <=\ start\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a47060fdc0dde48287399cd9d8932c005}{end}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ partial\ hit}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ part\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}}[start\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ :]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ l\ -\/=\ len(part)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a47060fdc0dde48287399cd9d8932c005}{end}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ miss}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ part\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ end\ =\ min(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}},\ end\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ end)\ \ \textcolor{comment}{\#\ new\ block\ replaces\ old}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ =\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a47060fdc0dde48287399cd9d8932c005}{end}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a3452f93a2e3d869e147acaee51dfadb2}{start}}\ +\ len(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ part\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_read_ahead_cache_a10fe2eaee3c4b8fc5daa4100b65ebacd}{cache}}[:l]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00283}00283\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00284}00284\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00285}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache}{00285}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache}{FirstChunkCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00286}00286\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Caches\ the\ first\ block\ of\ a\ file\ only}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00287}00287\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ This\ may\ be\ useful\ for\ file\ types\ where\ the\ metadata\ is\ stored\ in\ the\ header,}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ but\ is\ randomly\ accessed.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00292}00292\ \ \ \ \ name\ =\ \textcolor{stringliteral}{"{}first"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00294}00294\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ blocksize\ >\ size:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ this\ will\ buffer\ the\ whole\ thing}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ blocksize\ =\ size}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache_aa734a71a7ebe8c6dced4f9df72ed5e5c}{cache}}:\ bytes\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00301}00301\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ start\ =\ start\ \textcolor{keywordflow}{or}\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}FirstChunkCache:\ requested\ start\ >\ file\ size"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00306}00306\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ end\ =\ min(end,\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache_aa734a71a7ebe8c6dced4f9df72ed5e5c}{cache}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(0,\ end)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache_aa734a71a7ebe8c6dced4f9df72ed5e5c}{cache}}\ =\ data[:\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data[start:]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache_aa734a71a7ebe8c6dced4f9df72ed5e5c}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(0,\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ part\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_first_chunk_cache_aa734a71a7ebe8c6dced4f9df72ed5e5c}{cache}}[start:end]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ part\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}},\ end)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ part}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ end)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00333}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache}{00333}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache}{BlockCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00334}00334\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ Cache\ holding\ memory\ as\ a\ set\ of\ blocks.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00336}00336\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ Requests\ are\ only\ ever\ made\ \`{}\`{}blocksize\`{}\`{}\ at\ a\ time,\ and\ are}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ stored\ in\ an\ LRU\ cache.\ The\ least\ recently\ accessed\ block\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ discarded\ when\ more\ than\ \`{}\`{}maxblocks\`{}\`{}\ are\ stored.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00340}00340\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ blocksize\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ number\ of\ bytes\ to\ store\ in\ each\ block.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00345}00345\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Requests\ are\ only\ ever\ made\ for\ \`{}\`{}blocksize\`{}\`{},\ so\ this}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ should\ balance\ the\ overhead\ of\ making\ a\ request\ against}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ granularity\ of\ the\ blocks.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ fetcher\ :\ Callable}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00349}00349\ \textcolor{stringliteral}{\ \ \ \ size\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ total\ size\ of\ the\ file\ being\ cached.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ maxblocks\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ blocks\ to\ cache\ for.\ The\ maximum\ memory}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ use\ for\ this\ cache\ is\ then\ \`{}\`{}blocksize\ *\ maxblocks\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00355}00355\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00356}00356\ \ \ \ \ name\ =\ \textcolor{stringliteral}{"{}blockcache"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00357}00357\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00358}00358\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int,\ maxblocks:\ int\ =\ 32}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00360}00360\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}\ =\ math.ceil(size\ /\ blocksize)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a4c5d8171f60a9df39b314c60c7fd40e1}{maxblocks}}\ =\ maxblocks}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}\ =\ functools.lru\_cache(maxblocks)(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_acc44544ac59c1c8f9a4cbc2f58eeffd8}{\_fetch\_block}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00366}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_ac21e794d6652717b2b06eb86c22745af}{00366}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_ac21e794d6652717b2b06eb86c22745af}{cache\_info}}(self):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00368}00368\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ statistics\ on\ the\ block\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00369}00369\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00370}00370\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ NamedTuple}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00373}00373\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Returned\ directly\ from\ the\ LRU\ Cache\ used\ internally.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_ac21e794d6652717b2b06eb86c22745af}{cache\_info}}()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00377}00377\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getstate\_\_(self)\ -\/>\ dict[str,\ Any]:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ state\ =\ self.\_\_dict\_\_}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_fetch\_block\_cached"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ state}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00382}00382\ \ \ \ \ \textcolor{keyword}{def\ }\_\_setstate\_\_(self,\ state:\ dict[str,\ Any])\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ self.\_\_dict\_\_.update(state)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}\ =\ functools.lru\_cache(state[\textcolor{stringliteral}{"{}maxblocks"{}}])(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_acc44544ac59c1c8f9a4cbc2f58eeffd8}{\_fetch\_block}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00388}00388\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ end:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a00d36456ccb10dd00579401efb08ab8c}{\_read\_cache}}(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ start,\ end,\ start\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}},\ (end\ -\/\ 1)\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00399}00399\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00400}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_acc44544ac59c1c8f9a4cbc2f58eeffd8}{00400}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_acc44544ac59c1c8f9a4cbc2f58eeffd8}{\_fetch\_block}}(self,\ block\_number:\ int)\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00402}00402\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Fetch\ the\ block\ of\ data\ for\ \`{}block\_number\`{}.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00403}00403\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ block\_number\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}'block\_number=\{block\_number\}'\ is\ greater\ than\ "{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}the\ number\ of\ blocks\ (\{self.nblocks\})"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ start\ =\ block\_number\ *\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ end\ =\ start\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}BlockCache\ fetching\ block\ \%d"{}},\ block\_number)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ block\_contents\ =\ super().\_fetch(start,\ end)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ block\_contents}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00418}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a00d36456ccb10dd00579401efb08ab8c}{00418}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a00d36456ccb10dd00579401efb08ab8c}{\_read\_cache}}(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ self,\ start:\ int,\ end:\ int,\ start\_block\_number:\ int,\ end\_block\_number:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00420}00420\ \ \ \ \ )\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00422}00422\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Read\ from\ our\ block\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00423}00423\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00424}00424\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00425}00425\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00426}00426\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ start,\ end\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00427}00427\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ start\ and\ end\ byte\ positions.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00428}00428\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ start\_block\_number,\ end\_block\_number\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00429}00429\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ start\ and\ end\ block\ numbers.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00430}00430\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ start\_pos\ =\ start\ \%\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ end\_pos\ =\ end\ \%\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\_pos\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ end\_pos\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00435}00435\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\_block\_number\ ==\ end\_block\_number:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ block:\ bytes\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}(start\_block\_number)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ block[start\_pos:end\_pos]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00440}00440\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ read\ from\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}(start\_block\_number)[start\_pos:]]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00444}00444\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ intermediate\ blocks}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ it'd\ be\ nice\ to\ combine\ these\ into\ one\ big\ request.\ However}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ doesn't\ play\ nicely\ with\ our\ LRU\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ out.extend(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ map(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ range(start\_block\_number\ +\ 1,\ end\_block\_number),}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ final\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ out.append(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_block_cache_a53320bd451206503a7ffb83506ba3385}{\_fetch\_block\_cached}}(end\_block\_number)[:end\_pos])}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00457}00457\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}.join(out)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00459}00459\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00460}00460\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00461}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache}{00461}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache}{BytesCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00462}00462\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cache\ which\ holds\ data\ in\ a\ in-\/memory\ bytes\ object}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00463}00463\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00464}00464\ \textcolor{stringliteral}{\ \ \ \ Implements\ read-\/ahead\ by\ the\ block\ size,\ for\ semi-\/random\ reads\ progressing}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00465}00465\ \textcolor{stringliteral}{\ \ \ \ through\ the\ file.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00466}00466\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00467}00467\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00469}00469\ \textcolor{stringliteral}{\ \ \ \ trim:\ bool}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00470}00470\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ As\ we\ read\ more\ data,\ whether\ to\ discard\ the\ start\ of\ the\ buffer\ when}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00471}00471\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ we\ are\ more\ than\ a\ blocksize\ ahead\ of\ it.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00472}00472\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00473}00473\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00474}00474\ \ \ \ \ name:\ ClassVar[str]\ =\ \textcolor{stringliteral}{"{}bytes"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00475}00475\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00476}00476\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int,\ trim:\ bool\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00478}00478\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_afab914e32f72a583274e6057422c1373}{trim}}\ =\ trim}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00485}00485\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ only\ set\ start/end\ after\ fetch,\ in\ case\ it\ fails?}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ this\ where\ retry\ logic\ might\ go?}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ end:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ end\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cache\ hit:\ we\ have\ all\ the\ required\ data}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ offset\ =\ start\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}[offset\ :\ offset\ +\ end\ -\/\ start]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00504}00504\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ bend\ =\ min(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}},\ end\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ bend\ =\ end}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00509}00509\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ bend\ ==\ start\ \textcolor{keywordflow}{or}\ start\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00512}00512\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ start\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}})\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ First\ read,\ or\ extending\ both\ before\ and\ after}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ bend\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ bend)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ =\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00525}00525\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ -\/\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ bend\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ bend)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ =\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ =\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ new\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ bend\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ end\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ bend\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(start,\ bend)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ =\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ bend\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}},\ bend)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ +\ new}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00547}00547\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ +\ len(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ offset\ =\ start\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}[offset\ :\ offset\ +\ end\ -\/\ start]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_afab914e32f72a583274e6057422c1373}{trim}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ num\ =\ (self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a0ade404b490c9768b771cd7f92f5c607}{end}}\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}})\ //\ (self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ num\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a17d60c71d4881a6bc365a6c401207fd4}{start}}\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}\ *\ num}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}}[self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}\ *\ num\ :]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00557}00557\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00558}00558\ \ \ \ \ \textcolor{keyword}{def\ }\_\_len\_\_(self)\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ len(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_bytes_cache_a4afc857669957533eeffe85aee8c94f8}{cache}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00560}00560\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00561}00561\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00562}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_all_bytes}{00562}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_all_bytes}{AllBytes}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00563}00563\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cache\ entire\ contents\ of\ the\ file"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00564}00564\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00565}00565\ \ \ \ \ name:\ ClassVar[str]\ =\ \textcolor{stringliteral}{"{}all"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00566}00566\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00567}00567\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ blocksize:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ fetcher:\ Fetcher\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ size:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ data:\ bytes\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00573}00573\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)\ \ \textcolor{comment}{\#\ type:\ ignore[arg-\/type]}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ data\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a2c97c1aa7a1dd2b2661113f93de5d3dd}{fetcher}}(0,\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_all_bytes_aa2d29d4e41d2bc94ffe4af27c1da6773}{data}}\ =\ data}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00580}00580\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00581}00581\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ stop:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_all_bytes_aa2d29d4e41d2bc94ffe4af27c1da6773}{data}}[start:stop]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00584}00584\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00586}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file}{00586}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file}{KnownPartsOfAFile}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00587}00587\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00588}00588\ \textcolor{stringliteral}{\ \ \ \ Cache\ holding\ known\ file\ parts.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00589}00589\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00591}00591\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00592}00592\ \textcolor{stringliteral}{\ \ \ \ blocksize:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00593}00593\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ far\ to\ read\ ahead\ in\ numbers\ of\ bytes}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00594}00594\ \textcolor{stringliteral}{\ \ \ \ fetcher:\ func}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00595}00595\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Function\ of\ the\ form\ f(start,\ end)\ which\ gets\ bytes\ from\ remote\ as}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00596}00596\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ specified}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00597}00597\ \textcolor{stringliteral}{\ \ \ \ size:\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00598}00598\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ How\ big\ this\ file\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00599}00599\ \textcolor{stringliteral}{\ \ \ \ data:\ dict}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00600}00600\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ dictionary\ mapping\ explicit\ \`{}(start,\ stop)\`{}\ file-\/offset\ tuples}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00601}00601\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ with\ known\ bytes.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00602}00602\ \textcolor{stringliteral}{\ \ \ \ strict:\ bool,\ default\ True}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00603}00603\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ to\ fetch\ reads\ that\ go\ beyond\ a\ known\ byte-\/range\ boundary.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00604}00604\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ \`{}False\`{},\ any\ read\ that\ ends\ outside\ a\ known\ part\ will\ be\ zero}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00605}00605\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ padded.\ Note\ that\ zero\ padding\ will\ not\ be\ used\ for\ reads\ that}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00606}00606\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ begin\ outside\ a\ known\ byte-\/range.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00607}00607\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00608}00608\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00609}00609\ \ \ \ \ name:\ ClassVar[str]\ =\ \textcolor{stringliteral}{"{}parts"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00611}00611\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ blocksize:\ int,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ fetcher:\ Fetcher,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ size:\ int,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ data:\ dict[tuple[int,\ int],\ bytes]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ strict:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ **\_:\ Any,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00619}00619\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file_aa812a66f18c1b3d154e50ff7f0f63f01}{strict}}\ =\ strict}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00622}00622\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ simple\ consolidation\ of\ contiguous\ blocks}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ data:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ old\_offsets\ =\ sorted(data.keys())}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ offsets\ =\ [old\_offsets[0]]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ blocks\ =\ [data.pop(old\_offsets[0])]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ start,\ stop\ \textcolor{keywordflow}{in}\ old\_offsets[1:]:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ start0,\ stop0\ =\ offsets[-\/1]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ ==\ stop0:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ offsets[-\/1]\ =\ (start0,\ stop)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ blocks[-\/1]\ +=\ data.pop((start,\ stop))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ offsets.append((start,\ stop))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ blocks.append(data.pop((start,\ stop)))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00636}00636\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file_a81ae2978a6addf9de53fde7d2d63cda1}{data}}\ =\ dict(zip(offsets,\ blocks))}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file_a81ae2978a6addf9de53fde7d2d63cda1}{data}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00640}00640\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00641}00641\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00642}00642\ \ \ \ \ \textcolor{keyword}{def\ }size(self):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sum(\_[1]\ -\/\ \_[0]\ \textcolor{keywordflow}{for}\ \_\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file_a81ae2978a6addf9de53fde7d2d63cda1}{data}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00644}00644\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00645}00645\ \ \ \ \ \textcolor{preprocessor}{@size.setter}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00646}00646\ \ \ \ \ \textcolor{keyword}{def\ }size(self,\ value):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00648}00648\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00649}00649\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00650}00650\ \ \ \ \ \textcolor{keyword}{def\ }nblocks(self):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ len(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_known_parts_of_a_file_a81ae2978a6addf9de53fde7d2d63cda1}{data}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00652}00652\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00653}00653\ \ \ \ \ \textcolor{preprocessor}{@nblocks.setter}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00654}00654\ \ \ \ \ \textcolor{keyword}{def\ }nblocks(self,\ value):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00656}00656\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00657}00657\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ stop:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}Known\ parts\ request\ \%s\ \%s"{}},\ start,\ stop)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stop\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ stop\ =\ self.size}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ self.total\_requested\_bytes\ +=\ stop\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ out\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ started\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ loc\_old\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ loc0,\ loc1\ \textcolor{keywordflow}{in}\ sorted(self.data):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (loc0\ <=\ start\ <\ loc1)\ \textcolor{keywordflow}{and}\ (loc0\ <=\ stop\ <=\ loc1):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ entirely\ within\ the\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ off\ =\ start\ -\/\ loc0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.hit\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.data[(loc0,\ loc1)][off\ :\ off\ +\ stop\ -\/\ start]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stop\ <=\ loc0:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ started\ \textcolor{keywordflow}{and}\ loc0\ >\ loc\_old:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ gap\ where\ we\ need\ data}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.miss\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.strict:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ +=\ b\textcolor{stringliteral}{"{}\(\backslash\)x00"{}}\ *\ (loc0\ -\/\ loc\_old)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ loc0\ <=\ start\ <\ loc1:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ found\ the\ start}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.hit\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ off\ =\ start\ -\/\ loc0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ self.data[(loc0,\ loc1)][off\ :\ off\ +\ stop\ -\/\ start]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ started\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ start\ <\ loc0\ \textcolor{keywordflow}{and}\ stop\ >\ loc1:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ whole\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.hit\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ +=\ self.data[(loc0,\ loc1)]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ loc0\ <=\ stop\ <=\ loc1:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ end\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.hit\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ out\ +\ self.data[(loc0,\ loc1)][:\ stop\ -\/\ loc0]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ loc\_old\ =\ loc1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ self.miss\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ started\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.strict:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ out\ +\ b\textcolor{stringliteral}{"{}\(\backslash\)x00"{}}\ *\ (stop\ -\/\ loc\_old)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00702}00702\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00703}00703\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00704}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u}{00704}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u}{UpdatableLRU}}(Generic[P,\ T]):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00705}00705\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00706}00706\ \textcolor{stringliteral}{\ \ \ \ Custom\ implementation\ of\ LRU\ cache\ that\ allows\ updating\ keys}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00707}00707\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00708}00708\ \textcolor{stringliteral}{\ \ \ \ Used\ by\ BackgroundBlockCache}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00709}00709\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00710}00710\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00711}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u_1_1_cache_info}{00711}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u_1_1_cache_info}{CacheInfo}}(NamedTuple):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ hits:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ misses:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ maxsize:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ currsize:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00716}00716\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00717}00717\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ func:\ Callable[P,\ T],\ max\_size:\ int\ =\ 128)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ self.\_cache:\ OrderedDict[Any,\ T]\ =\ collections.OrderedDict()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ self.\_func\ =\ func}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ self.\_max\_size\ =\ max\_size}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ self.\_hits\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ self.\_misses\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ self.\_lock\ =\ threading.Lock()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00724}00724\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00725}00725\ \ \ \ \ \textcolor{keyword}{def\ }\_\_call\_\_(self,\ *args:\ P.args,\ **kwargs:\ P.kwargs)\ -\/>\ T:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00726}00726\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(f\textcolor{stringliteral}{"{}Got\ unexpected\ keyword\ argument\ \{kwargs.keys()\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args\ \textcolor{keywordflow}{in}\ self.\_cache:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_cache.move\_to\_end(args)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_hits\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\_cache[args]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00733}00733\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ result\ =\ self.\_func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00735}00735\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_cache[args]\ =\ result}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_misses\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\_cache)\ >\ self.\_max\_size:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_cache.popitem(last=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00741}00741\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00743}00743\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00744}00744\ \ \ \ \ \textcolor{keyword}{def\ }is\_key\_cached(self,\ *args:\ Any)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ args\ \textcolor{keywordflow}{in}\ self.\_cache}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00747}00747\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00748}00748\ \ \ \ \ \textcolor{keyword}{def\ }add\_key(self,\ result:\ T,\ *args:\ Any)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_cache[args]\ =\ result}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\_cache)\ >\ self.\_max\_size:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_cache.popitem(last=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00753}00753\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00754}00754\ \ \ \ \ \textcolor{keyword}{def\ }cache\_info(self)\ -\/>\ UpdatableLRU.CacheInfo:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.CacheInfo(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ maxsize=self.\_max\_size,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ currsize=len(self.\_cache),}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hits=self.\_hits,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ misses=self.\_misses,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00762}00762\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00763}00763\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00764}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache}{00764}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache}{BackgroundBlockCache}}(\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache}{BaseCache}}):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00765}00765\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00766}00766\ \textcolor{stringliteral}{\ \ \ \ Cache\ holding\ memory\ as\ a\ set\ of\ blocks\ with\ pre-\/loading\ of}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00767}00767\ \textcolor{stringliteral}{\ \ \ \ the\ next\ block\ in\ the\ background.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00768}00768\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00769}00769\ \textcolor{stringliteral}{\ \ \ \ Requests\ are\ only\ ever\ made\ \`{}\`{}blocksize\`{}\`{}\ at\ a\ time,\ and\ are}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00770}00770\ \textcolor{stringliteral}{\ \ \ \ stored\ in\ an\ LRU\ cache.\ The\ least\ recently\ accessed\ block\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00771}00771\ \textcolor{stringliteral}{\ \ \ \ discarded\ when\ more\ than\ \`{}\`{}maxblocks\`{}\`{}\ are\ stored.\ If\ the}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00772}00772\ \textcolor{stringliteral}{\ \ \ \ next\ block\ is\ not\ in\ cache,\ it\ is\ loaded\ in\ a\ separate\ thread}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00773}00773\ \textcolor{stringliteral}{\ \ \ \ in\ non-\/blocking\ way.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00774}00774\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00775}00775\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00776}00776\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00777}00777\ \textcolor{stringliteral}{\ \ \ \ blocksize\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00778}00778\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ number\ of\ bytes\ to\ store\ in\ each\ block.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00779}00779\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Requests\ are\ only\ ever\ made\ for\ \`{}\`{}blocksize\`{}\`{},\ so\ this}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00780}00780\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ should\ balance\ the\ overhead\ of\ making\ a\ request\ against}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00781}00781\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ granularity\ of\ the\ blocks.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00782}00782\ \textcolor{stringliteral}{\ \ \ \ fetcher\ :\ Callable}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00783}00783\ \textcolor{stringliteral}{\ \ \ \ size\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ total\ size\ of\ the\ file\ being\ cached.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00785}00785\ \textcolor{stringliteral}{\ \ \ \ maxblocks\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00786}00786\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ blocks\ to\ cache\ for.\ The\ maximum\ memory}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00787}00787\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ use\ for\ this\ cache\ is\ then\ \`{}\`{}blocksize\ *\ maxblocks\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00788}00788\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00789}00789\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00790}00790\ \ \ \ \ name:\ ClassVar[str]\ =\ \textcolor{stringliteral}{"{}background"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00791}00791\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00792}00792\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ self,\ blocksize:\ int,\ fetcher:\ Fetcher,\ size:\ int,\ maxblocks:\ int\ =\ 32}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00794}00794\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(blocksize,\ fetcher,\ size)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}\ =\ math.ceil(size\ /\ blocksize)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a5cefc4fc8f75641196a0d3cdc90d06e3}{maxblocks}}\ =\ maxblocks}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}\ =\ \doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u}{UpdatableLRU}}(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a0ad7e81a0c999d4c29d81e76ba34d2de}{\_fetch\_block}},\ maxblocks)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00799}00799\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a36f594ce06aa4ebcb08b0170cab40d8f}{\_thread\_executor}}\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}:\ Future[bytes]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_ab5e18cf98b6aab21471973d7a01629dc}{\_fetch\_future\_lock}}\ =\ threading.Lock()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2df6f7a8e3a6cf02cf2fb6428461f8c3}{\_closed}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00805}00805\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00806}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aceca190f7377027a69043c992e803961}{00806}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aceca190f7377027a69043c992e803961}{cache\_info}}(self)\ -\/>\ UpdatableLRU.CacheInfo:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00808}00808\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ statistics\ on\ the\ block\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00809}00809\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00810}00810\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00811}00811\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00812}00812\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ NamedTuple}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00813}00813\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Returned\ directly\ from\ the\ LRU\ Cache\ used\ internally.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00814}00814\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00815}00815\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aceca190f7377027a69043c992e803961}{cache\_info}}()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00816}00816\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00817}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a354b7987ac55e15f0d350631ddb4a540}{00817}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a354b7987ac55e15f0d350631ddb4a540}{close}}(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cancel\ pending\ work\ and\ shut\ down\ the\ background\ worker."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_ab5e18cf98b6aab21471973d7a01629dc}{\_fetch\_future\_lock}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00820}00820\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2df6f7a8e3a6cf02cf2fb6428461f8c3}{\_closed}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2df6f7a8e3a6cf02cf2fb6428461f8c3}{\_closed}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \ \ \ \ future\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00826}00826\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ future\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ \ \ \ \ future.cancel()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a36f594ce06aa4ebcb08b0170cab40d8f}{\_thread\_executor}}.shutdown(wait=\textcolor{keyword}{True},\ cancel\_futures=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00830}00830\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ UpdatableLRU\ stores\ a\ bound\ method\ and\ otherwise\ forms\ a\ reference\ cycle.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00833}00833\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00834}00834\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getstate\_\_(self)\ -\/>\ dict[str,\ Any]:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ state\ =\ self.\_\_dict\_\_}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_fetch\_block\_cached"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_thread\_executor"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_fetch\_future\_block\_number"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_fetch\_future"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ del\ state[\textcolor{stringliteral}{"{}\_fetch\_future\_lock"{}}]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ state}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00842}00842\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00843}00843\ \ \ \ \ \textcolor{keyword}{def\ }\_\_setstate\_\_(self,\ state)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00844}00844\ \ \ \ \ \ \ \ \ self.\_\_dict\_\_.update(state)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00845}00845\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}\ =\ \doxymbox{\hyperlink{classfsspec_1_1caching_1_1_updatable_l_r_u}{UpdatableLRU}}(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a0ad7e81a0c999d4c29d81e76ba34d2de}{\_fetch\_block}},\ state[\textcolor{stringliteral}{"{}maxblocks"{}}])}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00846}00846\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a36f594ce06aa4ebcb08b0170cab40d8f}{\_thread\_executor}}\ =\ ThreadPoolExecutor(max\_workers=1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00847}00847\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00848}00848\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00849}00849\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_ab5e18cf98b6aab21471973d7a01629dc}{\_fetch\_future\_lock}}\ =\ threading.Lock()}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00850}00850\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2df6f7a8e3a6cf02cf2fb6428461f8c3}{\_closed}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00851}00851\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00852}00852\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch(self,\ start:\ int\ |\ \textcolor{keywordtype}{None},\ end:\ int\ |\ \textcolor{keywordtype}{None})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ end\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a957bd8fa923f5b0b493bf1b6b769531d}{size}}\ \textcolor{keywordflow}{or}\ start\ >=\ end:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00858}00858\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00859}00859\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00860}00860\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ byte\ position\ -\/>\ block\ numbers}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00861}00861\ \ \ \ \ \ \ \ \ start\_block\_number\ =\ start\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00862}00862\ \ \ \ \ \ \ \ \ end\_block\_number\ =\ end\ //\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00863}00863\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00864}00864\ \ \ \ \ \ \ \ \ fetch\_future\_block\_number\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ fetch\_future\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00866}00866\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_ab5e18cf98b6aab21471973d7a01629dc}{\_fetch\_future\_lock}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Background\ thread\ is\ running.\ Check\ we\ we\ can\ or\ must\ join\ it.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00869}00869\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}.done():}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}BlockCache\ joined\ background\ fetch\ without\ waiting."{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}.add\_key(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00873}00873\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}.result(),\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanup\ the\ fetch\ variables.\ Done\ with\ fetching\ the\ block.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Must\ join\ if\ we\ need\ the\ block\ for\ the\ current\ fetch}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ must\_join\ =\ bool(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00881}00881\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ start\_block\_number}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ <=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00883}00883\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ <=\ end\_block\_number}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00884}00884\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00885}00885\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ must\_join:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00886}00886\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Copy\ to\ the\ local\ variables\ to\ release\ lock}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00887}00887\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ before\ waiting\ for\ result}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00888}00888\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fetch\_future\_block\_number\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00889}00889\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fetch\_future\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00890}00890\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00891}00891\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanup\ the\ fetch\ variables.\ Have\ a\ local\ copy.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00892}00892\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00894}00894\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00895}00895\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Need\ to\ wait\ for\ the\ future\ for\ the\ current\ read}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fetch\_future\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}BlockCache\ waiting\ for\ background\ fetch."{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Wait\ until\ result\ and\ put\ it\ in\ cache}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}.add\_key(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fetch\_future.result(),\ fetch\_future\_block\_number}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00902}00902\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00903}00903\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ these\ are\ cached,\ so\ safe\ to\ do\ multiple\ calls\ for\ the\ same\ start\ and\ end.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ block\_number\ \textcolor{keywordflow}{in}\ range(start\_block\_number,\ end\_block\_number\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00905}00905\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}(block\_number)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00906}00906\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fetch\ next\ block\ in\ the\ background\ if\ nothing\ is\ running\ in\ the\ background,}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00908}00908\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ block\ is\ within\ file\ and\ it\ is\ not\ already\ cached}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00909}00909\ \ \ \ \ \ \ \ \ end\_block\_plus\_1\ =\ end\_block\_number\ +\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00910}00910\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_ab5e18cf98b6aab21471973d7a01629dc}{\_fetch\_future\_lock}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00911}00911\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00912}00912\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00913}00913\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ end\_block\_plus\_1\ <=\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}.is\_key\_cached(end\_block\_plus\_1)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00916}00916\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aa286c34ba70e5e3d31f947d7ab143d6f}{\_fetch\_future\_block\_number}}\ =\ end\_block\_plus\_1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00917}00917\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aca9d9dcce7b57b3a03a2189cd50864a7}{\_fetch\_future}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a36f594ce06aa4ebcb08b0170cab40d8f}{\_thread\_executor}}.submit(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00918}00918\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a0ad7e81a0c999d4c29d81e76ba34d2de}{\_fetch\_block}},\ end\_block\_plus\_1,\ \textcolor{stringliteral}{"{}async"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00920}00920\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aff85688b8475ab3f9dcf92e9408bfe66}{\_read\_cache}}(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00922}00922\ \ \ \ \ \ \ \ \ \ \ \ \ start,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ \ \ \ \ end,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ start\_block\_number=start\_block\_number,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ \ \ \ \ end\_block\_number=end\_block\_number,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00927}00927\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00928}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a0ad7e81a0c999d4c29d81e76ba34d2de}{00928}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a0ad7e81a0c999d4c29d81e76ba34d2de}{\_fetch\_block}}(self,\ block\_number:\ int,\ log\_info:\ str\ =\ \textcolor{stringliteral}{"{}sync"{}})\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00930}00930\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Fetch\ the\ block\ of\ data\ for\ \`{}block\_number\`{}.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00931}00931\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ block\_number\ >\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_ab6b53782757394bfd5b0661479868657}{nblocks}}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}'block\_number=\{block\_number\}'\ is\ greater\ than\ "{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}the\ number\ of\ blocks\ (\{self.nblocks\})"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00937}00937\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ start\ =\ block\_number\ *\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ end\ =\ start\ +\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}BlockCache\ fetching\ block\ (\%s)\ \%d"{}},\ log\_info,\ block\_number)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a10c8c7eef746cd631568d1f8715feb57}{total\_requested\_bytes}}\ +=\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_aef08684a510465d9f8f24535950666e9}{miss\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ block\_contents\ =\ super().\_fetch(start,\ end)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00944}00944\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ block\_contents}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00945}00945\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00946}\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aff85688b8475ab3f9dcf92e9408bfe66}{00946}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_aff85688b8475ab3f9dcf92e9408bfe66}{\_read\_cache}}(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00947}00947\ \ \ \ \ \ \ \ \ self,\ start:\ int,\ end:\ int,\ start\_block\_number:\ int,\ end\_block\_number:\ int}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00948}00948\ \ \ \ \ )\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00949}00949\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00950}00950\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Read\ from\ our\ block\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00951}00951\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00952}00952\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00953}00953\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00954}00954\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ start,\ end\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00955}00955\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ start\ and\ end\ byte\ positions.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00956}00956\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ start\_block\_number,\ end\_block\_number\ :\ int}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00957}00957\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ start\ and\ end\ block\ numbers.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00958}00958\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00959}00959\ \ \ \ \ \ \ \ \ start\_pos\ =\ start\ \%\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00960}00960\ \ \ \ \ \ \ \ \ end\_pos\ =\ end\ \%\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a0e9d5e447b8639a0806578828ca855ef}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00961}00961\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00962}00962\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ kind\ of\ pointless\ to\ count\ this\ as\ a\ hit,\ but\ it\ is}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00963}00963\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a5f2617c618f3664f464ec923c0dcbb6a}{hit\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00964}00964\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00965}00965\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\_block\_number\ ==\ end\_block\_number:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00966}00966\ \ \ \ \ \ \ \ \ \ \ \ \ block\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}(start\_block\_number)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00967}00967\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ block[start\_pos:end\_pos]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00968}00968\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00969}00969\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00970}00970\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ read\ from\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00971}00971\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}(start\_block\_number)[start\_pos:]]}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00972}00972\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00973}00973\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ intermediate\ blocks}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00974}00974\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ it'd\ be\ nice\ to\ combine\ these\ into\ one\ big\ request.\ However}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00975}00975\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ doesn't\ play\ nicely\ with\ our\ LRU\ cache.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00976}00976\ \ \ \ \ \ \ \ \ \ \ \ \ out.extend(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00977}00977\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ map(}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00978}00978\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}},}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ range(start\_block\_number\ +\ 1,\ end\_block\_number),}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00981}00981\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00982}00982\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00983}00983\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ final\ block}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00984}00984\ \ \ \ \ \ \ \ \ \ \ \ \ out.append(self.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_background_block_cache_a2b020dbff6dc013ac021e039db07e20a}{\_fetch\_block\_cached}}(end\_block\_number)[:end\_pos])}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00985}00985\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00986}00986\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}.join(out)}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00987}00987\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00988}00988\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00989}00989\ caches:\ dict[str\ |\ \textcolor{keywordtype}{None},\ type[BaseCache]]\ =\ \{}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00990}00990\ \ \ \ \ \textcolor{comment}{\#\ one\ custom\ case}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00991}00991\ \ \ \ \ \textcolor{keywordtype}{None}:\ BaseCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00992}00992\ \}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00993}00993\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00994}00994\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00995}00995\ \textcolor{keyword}{def\ }register\_cache(cls:\ type[BaseCache],\ clobber:\ bool\ =\ \textcolor{keyword}{False})\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00996}00996\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}'Register'\ cache\ implementation.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00997}00997\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00998}00998\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l00999}00999\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01000}01000\ \textcolor{stringliteral}{\ \ \ \ clobber:\ bool,\ optional}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01001}01001\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ set\ to\ True\ (default\ is\ False)\ -\/\ allow\ to\ overwrite\ existing}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01002}01002\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ entry.}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01003}01003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01004}01004\ \textcolor{stringliteral}{\ \ \ \ Raises}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01005}01005\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01006}01006\ \textcolor{stringliteral}{\ \ \ \ ValueError}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01007}01007\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01008}01008\ \ \ \ \ name\ =\ cls.\doxymbox{\hyperlink{classfsspec_1_1caching_1_1_base_cache_a7723ece10625679acc52a5a49c1003ff}{name}}}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01009}01009\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ clobber\ \textcolor{keywordflow}{and}\ name\ \textcolor{keywordflow}{in}\ caches:}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01010}01010\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Cache\ with\ name\ \{name!r\}\ is\ already\ known:\ \{caches[name]\}"{}})}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01011}01011\ \ \ \ \ caches[name]\ =\ cls}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01012}01012\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01013}01013\ }
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01014}01014\ \textcolor{keywordflow}{for}\ c\ \textcolor{keywordflow}{in}\ (}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01015}01015\ \ \ \ \ BaseCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01016}01016\ \ \ \ \ MMapCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01017}01017\ \ \ \ \ BytesCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01018}01018\ \ \ \ \ ReadAheadCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01019}01019\ \ \ \ \ BlockCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01020}01020\ \ \ \ \ FirstChunkCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01021}01021\ \ \ \ \ AllBytes,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01022}01022\ \ \ \ \ KnownPartsOfAFile,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01023}01023\ \ \ \ \ BackgroundBlockCache,}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01024}01024\ ):}
+\DoxyCodeLine{\Hypertarget{caching_8py_source_l01025}01025\ \ \ \ \ register\_cache(c)}
+
+\end{DoxyCode}

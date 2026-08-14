@@ -1,0 +1,378 @@
+\doxysection{gthread.\+py}
+\hypertarget{gthread_8py_source}{}\label{gthread_8py_source}\index{venv/lib/python3.13/site-\/packages/gunicorn/workers/gthread.py@{venv/lib/python3.13/site-\/packages/gunicorn/workers/gthread.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00001}00001\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00002}00002\ \textcolor{comment}{\#\ This\ file\ is\ part\ of\ gunicorn\ released\ under\ the\ MIT\ license.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00003}00003\ \textcolor{comment}{\#\ See\ the\ NOTICE\ for\ more\ information.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00005}00005\ \textcolor{comment}{\#\ design:}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00006}00006\ \textcolor{comment}{\#\ A\ threaded\ worker\ accepts\ connections\ in\ the\ main\ loop,\ accepted}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00007}00007\ \textcolor{comment}{\#\ connections\ are\ added\ to\ the\ thread\ pool\ as\ a\ connection\ job.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00008}00008\ \textcolor{comment}{\#\ Keepalive\ connections\ are\ put\ back\ in\ the\ loop\ waiting\ for\ an\ event.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00009}00009\ \textcolor{comment}{\#\ If\ no\ event\ happen\ after\ the\ keep\ alive\ timeout,\ the\ connection\ is}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00010}00010\ \textcolor{comment}{\#\ closed.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00011}00011\ \textcolor{comment}{\#\ pylint:\ disable=no-\/else-\/break}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00013}00013\ \textcolor{keyword}{from}\ concurrent\ \textcolor{keyword}{import}\ futures}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00014}00014\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00015}00015\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00016}00016\ \textcolor{keyword}{import}\ selectors}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00017}00017\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00018}00018\ \textcolor{keyword}{import}\ ssl}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00019}00019\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00020}00020\ \textcolor{keyword}{import}\ time}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00021}00021\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ deque}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00022}00022\ \textcolor{keyword}{from}\ datetime\ \textcolor{keyword}{import}\ datetime}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00023}00023\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ partial}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00024}00024\ \textcolor{keyword}{from}\ threading\ \textcolor{keyword}{import}\ RLock}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00026}00026\ \textcolor{keyword}{from}\ .\ \textcolor{keyword}{import}\ base}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00027}00027\ \textcolor{keyword}{from}\ ..\ \textcolor{keyword}{import}\ http}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00028}00028\ \textcolor{keyword}{from}\ ..\ \textcolor{keyword}{import}\ util}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00029}00029\ \textcolor{keyword}{from}\ ..\ \textcolor{keyword}{import}\ sock}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00030}00030\ \textcolor{keyword}{from}\ ..http\ \textcolor{keyword}{import}\ wsgi}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00033}\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn}{00033}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn}{TConn}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ cfg,\ sock,\ client,\ server):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9184123fe95bdcc6485acea28a32cd1b}{cfg}}\ =\ cfg}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}}\ =\ sock}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a1e879a49b124505fcd7babb22351ecef}{client}}\ =\ client}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9de15a36f5d9db4790026c979cccb276}{server}}\ =\ server}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_ac8995f1a677488eb1ae11d2e0bf6c177}{timeout}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_aafb937285080e9df4c352161d14f06fc}{parser}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a25cd60d7f5af274ae29e59f9000a5041}{initialized}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\ the\ socket\ to\ non\ blocking}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}}.setblocking(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00048}00048\ \ \ \ \ \textcolor{keyword}{def\ }init(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a25cd60d7f5af274ae29e59f9000a5041}{initialized}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}}.setblocking(\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_aafb937285080e9df4c352161d14f06fc}{parser}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ wrap\ the\ socket\ if\ needed}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9184123fe95bdcc6485acea28a32cd1b}{cfg}}.is\_ssl:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}}\ =\ sock.ssl\_wrap\_socket(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9184123fe95bdcc6485acea28a32cd1b}{cfg}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ initialize\ the\ parser}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_aafb937285080e9df4c352161d14f06fc}{parser}}\ =\ \doxymbox{\hyperlink{classgunicorn_1_1http_1_1parser_1_1_request_parser}{http.RequestParser}}(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9184123fe95bdcc6485acea28a32cd1b}{cfg}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a1e879a49b124505fcd7babb22351ecef}{client}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00060}00060\ \ \ \ \ \textcolor{keyword}{def\ }set\_timeout(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\ the\ timeout}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_ac8995f1a677488eb1ae11d2e0bf6c177}{timeout}}\ =\ time.time()\ +\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a9184123fe95bdcc6485acea28a32cd1b}{cfg}}.keepalive}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00064}00064\ \ \ \ \ \textcolor{keyword}{def\ }close(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ util.close(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn_a2f324f0f86b7f78abb0dca4b47c04cc8}{sock}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00068}\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker}{00068}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker}{ThreadWorker}}(\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker}{base.Worker}}):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00070}00070\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a06a540f55f924d18ed0bd71cf34b6b96}{worker\_connections}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.worker\_connections}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8f82cd0216d5e6095bad6744a9735d7e}{max\_keepalived}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.worker\_connections\ -\/\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.threads}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ initialise\ the\ pool}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0ccccfd1d92fab11ed93e85b21e62848}{tpool}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}}\ =\ deque()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}}\ =\ deque()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00082}00082\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00083}00083\ \ \ \ \ \textcolor{keyword}{def\ }check\_config(cls,\ cfg,\ log):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ max\_keepalived\ =\ cfg.worker\_connections\ -\/\ cfg.threads}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ max\_keepalived\ <=\ 0\ \textcolor{keywordflow}{and}\ cfg.keepalive:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ log.warning(\textcolor{stringliteral}{"{}No\ keepalived\ connections\ can\ be\ handled.\ "{}}\ +}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Check\ the\ number\ of\ worker\ connections\ and\ threads."{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00090}\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ac5f4c5052b806e88d12ea17dad52d221}{00090}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ac5f4c5052b806e88d12ea17dad52d221}{init\_process}}(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0ccccfd1d92fab11ed93e85b21e62848}{tpool}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a61e653ca4aa74382a8b663f69c705bcc}{get\_thread\_pool}}()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}\ =\ selectors.DefaultSelector()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}\ =\ RLock()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ac5f4c5052b806e88d12ea17dad52d221}{init\_process}}()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00096}\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a61e653ca4aa74382a8b663f69c705bcc}{00096}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a61e653ca4aa74382a8b663f69c705bcc}{get\_thread\_pool}}(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Override\ this\ method\ to\ customize\ how\ the\ thread\ pool\ is\ created"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ futures.ThreadPoolExecutor(max\_workers=self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.threads)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00099}00099\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00100}00100\ \ \ \ \ \textcolor{keyword}{def\ }handle\_quit(self,\ sig,\ frame):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ worker\_int\ callback}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.worker\_int(self)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0ccccfd1d92fab11ed93e85b21e62848}{tpool}}.shutdown(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ time.sleep(0.1)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ sys.exit(0)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00108}00108\ \ \ \ \ \textcolor{keyword}{def\ }\_wrap\_future(self,\ fs,\ conn):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ fs.conn\ =\ conn}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}}.append(fs)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ fs.add\_done\_callback(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a3a82eb36b41b91242258fc9eeae99208}{finish\_request}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00113}00113\ \ \ \ \ \textcolor{keyword}{def\ }enqueue\_req(self,\ conn):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ conn.init()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ submit\ the\ connection\ to\ a\ worker}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ fs\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0ccccfd1d92fab11ed93e85b21e62848}{tpool}}.submit(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a4f8aea398a9cc47d2065177bb1b6ccf1}{handle}},\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a3b32826a0360ab08e3f698df50345b94}{\_wrap\_future}}(fs,\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00119}00119\ \ \ \ \ \textcolor{keyword}{def\ }accept(self,\ server,\ listener):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ sock,\ client\ =\ listener.accept()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ initialize\ the\ connection\ object}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ conn\ =\ \doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_t_conn}{TConn}}(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}},\ sock,\ client,\ server)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ wait\ until\ socket\ is\ readable}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.register(conn.sock,\ selectors.EVENT\_READ,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ partial(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_afd15a39f1732bfda3128ea97bc22814c}{on\_client\_socket\_readable}},\ conn))}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (errno.EAGAIN,\ errno.ECONNABORTED,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ errno.EWOULDBLOCK):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00135}00135\ \ \ \ \ \textcolor{keyword}{def\ }on\_client\_socket\_readable(self,\ conn,\ client):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unregister\ the\ client\ from\ the\ poller}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.unregister(client)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ conn.initialized:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ remove\ the\ connection\ from\ keepalive}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}}.remove(conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ race\ condition}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ submit\ the\ connection\ to\ a\ worker}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8d2981740d79747639e152d9e9632964}{enqueue\_req}}(conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00151}00151\ \ \ \ \ \textcolor{keyword}{def\ }murder\_keepalived(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ now\ =\ time.time()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ remove\ the\ connection\ from\ the\ queue}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}}.popleft()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ IndexError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ delta\ =\ conn.timeout\ -\/\ now}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ delta\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ add\ the\ connection\ back\ to\ the\ queue}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}}.appendleft(conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ remove\ the\ socket\ from\ the\ poller}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.unregister(conn.sock)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ !=\ errno.EBADF:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ already\ removed\ by\ the\ system,\ continue}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ already\ removed\ by\ the\ system\ continue}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ close\ the\ socket}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{def\ }is\_parent\_alive(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ our\ parent\ changed\ then\ we\ shut\ down.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a49faed575c1cf3b8e0bcb20dc2b68814}{ppid}}\ !=\ os.getppid():}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.info(\textcolor{stringliteral}{"{}Parent\ changed,\ shutting\ down:\ \%s"{}},\ self)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00193}\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad08ba70026fb835943e1e19e80661a64}{00193}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad08ba70026fb835943e1e19e80661a64}{run}}(self):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ init\ listeners,\ add\ them\ to\ the\ event\ loop}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ sock\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_afccc3f04eef55d53a8307518b076eb6e}{sockets}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ sock.setblocking(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ race\ condition\ during\ graceful\ shutdown\ may\ make\ the\ listener}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ name\ unavailable\ in\ the\ request\ handler\ so\ capture\ it\ once\ here}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ server\ =\ sock.getsockname()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ acceptor\ =\ partial(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0a1c581d1adeeff4682fdb67f7776653}{accept}},\ server)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.register(sock,\ selectors.EVENT\_READ,\ acceptor)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00202}00202\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ notify\ the\ arbiter\ we\ are\ alive}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a519c9e2abc6eddcbd71ce52859d68f7e}{notify}}()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ can\ we\ accept\ more\ connections?}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ <\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a06a540f55f924d18ed0bd71cf34b6b96}{worker\_connections}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ wait\ for\ an\ event}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ events\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.select(1.0)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ \_\ \textcolor{keywordflow}{in}\ events:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ callback\ =\ key.data}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ callback(key.fileobj)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\ (but\ do\ not\ wait)\ for\ finished\ requests}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ futures.wait(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}},\ timeout=0,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ return\_when=futures.FIRST\_COMPLETED)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ wait\ for\ a\ request\ to\ finish}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ futures.wait(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}},\ timeout=1.0,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ return\_when=futures.FIRST\_COMPLETED)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00222}00222\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ clean\ up\ finished\ requests}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fut\ \textcolor{keywordflow}{in}\ result.done:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}}.remove(fut)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9861fddac139dddd94467a82f058699c}{is\_parent\_alive}}():}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00229}00229\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ handle\ keepalive\ timeouts}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_acff5556023a0df6e7c36141647e9e9b0}{murder\_keepalived}}()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a0ccccfd1d92fab11ed93e85b21e62848}{tpool}}.shutdown(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00235}00235\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_afccc3f04eef55d53a8307518b076eb6e}{sockets}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ s.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ futures.wait(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad3a4d3df0f3feb03d868cada481c8e80}{futures}},\ timeout=self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.graceful\_timeout)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00241}00241\ \ \ \ \ \textcolor{keyword}{def\ }finish\_request(self,\ fs):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fs.cancelled():}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ fs.conn.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ (keepalive,\ conn)\ =\ fs.result()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ the\ connection\ should\ be\ kept\ alived\ add\ it}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ the\ eventloop\ and\ record\ it}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ keepalive\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ flag\ the\ socket\ as\ non\ blocked}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.sock.setblocking(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ register\ the\ connection}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.set\_timeout()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a9af7d22d9ffb5fedb8722f7b512ca307}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}}.append(conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00259}00259\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ add\ the\ socket\ to\ the\ event\ loop}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_ad24e8d13cfc7bd7575335a926bb720b7}{poller}}.register(conn.sock,\ selectors.EVENT\_READ,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ partial(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_afd15a39f1732bfda3128ea97bc22814c}{on\_client\_socket\_readable}},\ conn))}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ an\ exception\ happened,\ make\ sure\ to\ close\ the}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ socket.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a617ea66249f68f9fc1594cb3267fbf01}{nr\_conns}}\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ fs.conn.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00271}00271\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00272}00272\ \ \ \ \ \textcolor{keyword}{def\ }handle(self,\ conn):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ keepalive\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ req\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ req\ =\ next(conn.parser)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ req:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (\textcolor{keyword}{False},\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00279}00279\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ handle\ the\ request}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ keepalive\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a7e00511de3be722240ac8bf54a8e66cc}{handle\_request}}(req,\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ keepalive:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (keepalive,\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ \doxymbox{\hyperlink{classgunicorn_1_1http_1_1errors_1_1_no_more_data}{http.errors.NoMoreData}}\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Ignored\ premature\ client\ disconnection.\ \%s"{}},\ e)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ StopIteration\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Closing\ connection.\ \%s"{}},\ e)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ssl.SSLError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.args[0]\ ==\ ssl.SSL\_ERROR\_EOF:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}ssl\ connection\ closed"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.sock.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Error\ processing\ SSL\ request."{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a84b066558e4585071f2080a54491348b}{handle\_error}}(req,\ conn.sock,\ conn.client,\ e)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00296}00296\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (errno.EPIPE,\ errno.ECONNRESET,\ errno.ENOTCONN):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.exception(\textcolor{stringliteral}{"{}Socket\ error\ processing\ request."{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ ==\ errno.ECONNRESET:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Ignoring\ connection\ reset"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ e.errno\ ==\ errno.ENOTCONN:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Ignoring\ socket\ not\ connected"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Ignoring\ connection\ epipe"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a84b066558e4585071f2080a54491348b}{handle\_error}}(req,\ conn.sock,\ conn.client,\ e)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00309}00309\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (\textcolor{keyword}{False},\ conn)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00312}00312\ \ \ \ \ \textcolor{keyword}{def\ }handle\_request(self,\ req,\ conn):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ environ\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ resp\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.pre\_request(self,\ req)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ request\_start\ =\ datetime.now()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ resp,\ environ\ =\ wsgi.create(req,\ conn.sock,\ conn.client,}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.server,\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{"{}wsgi.multithread"{}}]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aa16333d9093f22cbe97f768898f6787e}{nr}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aa16333d9093f22cbe97f768898f6787e}{nr}}\ >=\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ab66a3fe40d3ea4a60883a40308cf2756}{max\_requests}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.info(\textcolor{stringliteral}{"{}Autorestarting\ worker\ after\ current\ request."{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.force\_close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_aeed62310cd4e4f391f1e82985328c14f}{alive}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.keepalive:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.force\_close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ len(self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8c6a5e45fcfe80b4b0012ea1b97efa02}{\_keep}})\ >=\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1gthread_1_1_thread_worker_a8f82cd0216d5e6095bad6744a9735d7e}{max\_keepalived}}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.force\_close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ respiter\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a17188848604e488342c6c3315ae93867}{wsgi}}(environ,\ resp.start\_response)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(respiter,\ environ[\textcolor{stringliteral}{'wsgi.file\_wrapper'}]):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.write\_file(respiter)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ item\ \textcolor{keywordflow}{in}\ respiter:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.write(item)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resp.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request\_time\ =\ datetime.now()\ -\/\ request\_start}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.access(resp,\ req,\ environ,\ request\_time)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(respiter,\ \textcolor{stringliteral}{"{}close"{}}):}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ respiter.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ resp.should\_close():}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.debug(\textcolor{stringliteral}{"{}Closing\ connection."{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ pass\ to\ next\ try-\/except\ level}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ util.reraise(*sys.exc\_info())}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ resp\ \textcolor{keywordflow}{and}\ resp.headers\_sent:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ requests\ have\ already\ been\ sent,\ we\ should\ close\ the}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ connection\ to\ indicate\ the\ error.}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.exception(\textcolor{stringliteral}{"{}Error\ handling\ request"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.sock.shutdown(socket.SHUT\_RDWR)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.sock.close()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ StopIteration()}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_a220f2c4ee567f401ed0974faeedeb539}{cfg}}.post\_request(self,\ req,\ environ,\ resp)}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1workers_1_1base_1_1_worker_ad16cb5ddd65ba9046a075f2bf49aa6c9}{log}}.exception(\textcolor{stringliteral}{"{}Exception\ in\ post\_request\ hook"{}})}
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{gthread_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+
+\end{DoxyCode}

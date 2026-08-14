@@ -1,0 +1,308 @@
+\doxysection{hash\+\_\+join\+\_\+dict.\+h}
+\hypertarget{hash__join__dict_8h_source}{}\label{hash__join__dict_8h_source}\index{venv/lib/python3.13/site-\/packages/pyarrow/include/arrow/acero/hash\_join\_dict.h@{venv/lib/python3.13/site-\/packages/pyarrow/include/arrow/acero/hash\_join\_dict.h}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00001}00001\ \textcolor{comment}{//\ Licensed\ to\ the\ Apache\ Software\ Foundation\ (ASF)\ under\ one}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00002}00002\ \textcolor{comment}{//\ or\ more\ contributor\ license\ agreements.\ \ See\ the\ NOTICE\ file}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00003}00003\ \textcolor{comment}{//\ distributed\ with\ this\ work\ for\ additional\ information}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00004}00004\ \textcolor{comment}{//\ regarding\ copyright\ ownership.\ \ The\ ASF\ licenses\ this\ file}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00005}00005\ \textcolor{comment}{//\ to\ you\ under\ the\ Apache\ License,\ Version\ 2.0\ (the}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00006}00006\ \textcolor{comment}{//\ "{}License"{});\ you\ may\ not\ use\ this\ file\ except\ in\ compliance}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00007}00007\ \textcolor{comment}{//\ with\ the\ License.\ \ You\ may\ obtain\ a\ copy\ of\ the\ License\ at}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00008}00008\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00009}00009\ \textcolor{comment}{//\ \ \ http://www.apache.org/licenses/LICENSE-\/2.0}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00010}00010\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00011}00011\ \textcolor{comment}{//\ Unless\ required\ by\ applicable\ law\ or\ agreed\ to\ in\ writing,}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00012}00012\ \textcolor{comment}{//\ software\ distributed\ under\ the\ License\ is\ distributed\ on\ an}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00013}00013\ \textcolor{comment}{//\ "{}AS\ IS"{}\ BASIS,\ WITHOUT\ WARRANTIES\ OR\ CONDITIONS\ OF\ ANY}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00014}00014\ \textcolor{comment}{//\ KIND,\ either\ express\ or\ implied.\ \ See\ the\ License\ for\ the}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00015}00015\ \textcolor{comment}{//\ specific\ language\ governing\ permissions\ and\ limitations}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00016}00016\ \textcolor{comment}{//\ under\ the\ License.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00018}00018\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00020}00020\ \textcolor{preprocessor}{\#include\ <memory>}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00021}00021\ \textcolor{preprocessor}{\#include\ <unordered\_map>}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00023}00023\ \textcolor{preprocessor}{\#include\ "{}arrow/acero/schema\_util.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00024}00024\ \textcolor{preprocessor}{\#include\ "{}arrow/compute/exec.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00025}00025\ \textcolor{preprocessor}{\#include\ "{}arrow/compute/row/row\_encoder\_internal.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00026}00026\ \textcolor{preprocessor}{\#include\ "{}arrow/result.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00027}00027\ \textcolor{preprocessor}{\#include\ "{}arrow/status.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00028}00028\ \textcolor{preprocessor}{\#include\ "{}arrow/type.h"{}}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00030}00030\ \textcolor{comment}{//\ This\ file\ contains\ hash\ join\ logic\ related\ to\ handling\ of\ dictionary\ encoded\ key}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00031}00031\ \textcolor{comment}{//\ columns.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00032}00032\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00033}00033\ \textcolor{comment}{//\ A\ key\ column\ from\ probe\ side\ of\ the\ join\ can\ be\ matched\ against\ a\ key\ column\ from\ build}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00034}00034\ \textcolor{comment}{//\ side\ of\ the\ join,\ as\ long\ as\ the\ underlying\ value\ types\ are\ equal.\ That\ means\ that:}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00035}00035\ \textcolor{comment}{//\ -\/\ both\ scalars\ and\ arrays\ can\ be\ used\ and\ even\ mixed\ in\ the\ same\ column}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00036}00036\ \textcolor{comment}{//\ -\/\ dictionary\ column\ can\ be\ matched\ against\ non-\/dictionary\ column\ if\ underlying\ value}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00037}00037\ \textcolor{comment}{//\ types\ are\ equal}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00038}00038\ \textcolor{comment}{//\ -\/\ dictionary\ column\ can\ be\ matched\ against\ dictionary\ column\ with\ a\ different\ index}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00039}00039\ \textcolor{comment}{//\ type,\ and\ potentially\ using\ a\ different\ dictionary,\ if\ underlying\ value\ types\ are\ equal}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00040}00040\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00041}00041\ \textcolor{comment}{//\ We\ currently\ require\ in\ hash\ join\ that\ for\ all\ dictionary\ encoded\ columns,\ the\ same}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00042}00042\ \textcolor{comment}{//\ dictionary\ is\ used\ in\ all\ input\ exec\ batches.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00043}00043\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00044}00044\ \textcolor{comment}{//\ In\ order\ to\ allow\ matching\ columns\ with\ different\ dictionaries,\ different\ dictionary}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00045}00045\ \textcolor{comment}{//\ index\ types,\ and\ dictionary\ key\ against\ non-\/dictionary\ key,\ internally\ comparisons\ will}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00046}00046\ \textcolor{comment}{//\ be\ evaluated\ after\ remapping\ values\ on\ both\ sides\ of\ the\ join\ to\ a\ common}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00047}00047\ \textcolor{comment}{//\ representation\ (which\ will\ be\ called\ "{}unified\ representation"{}).\ This\ common}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00048}00048\ \textcolor{comment}{//\ representation\ is\ a\ column\ of\ int32()\ type\ (not\ a\ dictionary\ column).\ It\ represents\ an}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00049}00049\ \textcolor{comment}{//\ index\ in\ the\ unified\ dictionary\ computed\ for\ the\ (only)\ dictionary\ present\ on\ build}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00050}00050\ \textcolor{comment}{//\ side\ (an\ empty\ dictionary\ is\ still\ created\ for\ an\ empty\ build\ side).\ Null\ value\ is}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00051}00051\ \textcolor{comment}{//\ always\ represented\ in\ this\ common\ representation\ as\ null\ int32\ value,\ unified}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00052}00052\ \textcolor{comment}{//\ dictionary\ will\ never\ contain\ a\ null\ value\ (so\ there\ is\ no\ ambiguity\ of\ representing}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00053}00053\ \textcolor{comment}{//\ nulls\ as\ either\ index\ to\ a\ null\ entry\ in\ the\ dictionary\ or\ null\ index).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00054}00054\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00055}00055\ \textcolor{comment}{//\ Unified\ dictionary\ represents\ values\ present\ on\ build\ side.\ There\ may\ be\ values\ on}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00056}00056\ \textcolor{comment}{//\ probe\ side\ that\ are\ not\ present\ in\ it.\ All\ such\ values,\ that\ are\ not\ null,\ are\ mapped}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00057}00057\ \textcolor{comment}{//\ in\ the\ common\ representation\ to\ a\ special\ constant\ kMissingValueId.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00058}00058\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00060}00060\ \textcolor{keyword}{namespace\ }\doxymbox{\hyperlink{namespacearrow}{arrow}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00062}00062\ \textcolor{keyword}{using\ }\doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{compute::ExecBatch}};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00063}00063\ \textcolor{keyword}{using\ }\doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{compute::ExecContext}};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00064}00064\ \textcolor{keyword}{using\ }compute::internal::RowEncoder;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00066}00066\ \textcolor{keyword}{namespace\ }acero\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00070}\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_util}{00070}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_util}{HashJoinDictUtil}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00071}00071\ \ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00072}00072\ \ \ \textcolor{comment}{//\ Null\ values\ in\ unified\ representation\ are\ always\ represented\ as\ null\ that\ has}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00073}00073\ \ \ \textcolor{comment}{//\ corresponding\ integer\ set\ to\ this\ constant}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00074}00074\ \ \ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ int32\_t\ kNullId\ =\ 0;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00075}00075\ \ \ \textcolor{comment}{//\ Constant\ representing\ a\ value,\ that\ is\ not\ null,\ missing\ on\ the\ build\ side,\ in}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00076}00076\ \ \ \textcolor{comment}{//\ unified\ representation.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00077}00077\ \ \ \textcolor{keyword}{static}\ \textcolor{keyword}{constexpr}\ int32\_t\ kMissingValueId\ =\ -\/1;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00078}00078\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00079}00079\ \ \ \textcolor{comment}{//\ Check\ if\ data\ types\ of\ corresponding\ pair\ of\ key\ column\ on\ build\ and\ probe\ side\ are}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00080}00080\ \ \ \textcolor{comment}{//\ compatible}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00081}00081\ \ \ \textcolor{keyword}{static}\ \textcolor{keywordtype}{bool}\ KeyDataTypesValid(\textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ probe\_data\_type,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ build\_data\_type);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00084}00084\ \ \ \textcolor{comment}{//\ Input\ must\ be\ dictionary\ array\ or\ dictionary\ scalar.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00085}00085\ \ \ \textcolor{comment}{//\ A\ precomputed\ and\ provided\ here\ lookup\ table\ in\ the\ form\ of\ int32()\ array\ will\ be}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00086}00086\ \ \ \textcolor{comment}{//\ used\ to\ remap\ input\ indices\ to\ unified\ representation.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00087}00087\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00088}00088\ \ \ \textcolor{keyword}{static}\ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ IndexRemapUsingLUT(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00089}00089\ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ indices,\ int64\_t\ batch\_length,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00090}00090\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<ArrayData>\&\ map\_array,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00091}00091\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ data\_type);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00093}00093\ \ \ \textcolor{comment}{//\ Return\ int32()\ array\ that\ contains\ indices\ of\ input\ dictionary\ array\ or\ scalar\ after}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00094}00094\ \ \ \textcolor{comment}{//\ type\ casting.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00095}00095\ \ \ \textcolor{keyword}{static}\ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ ConvertToInt32(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00096}00096\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ from\_type,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ input,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00097}00097\ \ \ \ \ \ \ int64\_t\ batch\_length,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00099}00099\ \ \ \textcolor{comment}{//\ Return\ an\ array\ that\ contains\ elements\ of\ input\ int32()\ array\ after\ casting\ to\ a}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00100}00100\ \ \ \textcolor{comment}{//\ given\ integer\ type.\ This\ is\ used\ for\ mapping\ unified\ representation\ stored\ in\ the}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00101}00101\ \ \ \textcolor{comment}{//\ hash\ table\ on\ build\ side\ back\ to\ original\ input\ data\ type\ of\ hash\ join,\ when}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00102}00102\ \ \ \textcolor{comment}{//\ outputting\ hash\ join\ results\ to\ parent\ exec\ node.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00103}00103\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00104}00104\ \ \ \textcolor{keyword}{static}\ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ ConvertFromInt32(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00105}00105\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ to\_type,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ input,\ int64\_t\ batch\_length,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00106}00106\ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00108}00108\ \ \ \textcolor{comment}{//\ Return\ dictionary\ referenced\ in\ either\ dictionary\ array\ or\ dictionary\ scalar}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00109}00109\ \ \ \textcolor{keyword}{static}\ std::shared\_ptr<Array>\ ExtractDictionary(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ data);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00110}00110\ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00119}\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build}{00119}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build}{HashJoinDictBuild}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00120}00120\ \ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00121}00121\ \ \ \textcolor{comment}{//\ Returns\ true\ if\ the\ key\ column\ (described\ in\ input\ by\ its\ data\ type)\ requires\ any}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00122}00122\ \ \ \textcolor{comment}{//\ pre-\/\ or\ post-\/processing\ related\ to\ handling\ dictionaries.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00123}00123\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00124}00124\ \ \ \textcolor{keyword}{static}\ \textcolor{keywordtype}{bool}\ KeyNeedsProcessing(\textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ build\_data\_type)\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00125}00125\ \ \ \ \ \textcolor{keywordflow}{return}\ (build\_data\_type-\/>id()\ ==\ \doxymbox{\hyperlink{structarrow_1_1_type_a00a041cb19a3be373da8eec7d4bf1f44a3c38b5820a3de12d71713473550c6280}{Type::DICTIONARY}});}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00126}00126\ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00128}00128\ \ \ \textcolor{comment}{//\ Data\ type\ of\ unified\ representation}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00129}00129\ \ \ \textcolor{keyword}{static}\ std::shared\_ptr<DataType>\ DataTypeAfterRemapping()\ \{\ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{group__type-factories_gacc70ba9e1a3843fb98db6eaa472d367c}{int32}}();\ \}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00130}00130\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00131}00131\ \ \ \textcolor{comment}{//\ Should\ be\ called\ only\ once\ in\ hash\ join,\ before\ processing\ any\ build\ or\ probe}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00132}00132\ \ \ \textcolor{comment}{//\ batches.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00133}00133\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00134}00134\ \ \ \textcolor{comment}{//\ Takes\ a\ pointer\ to\ the\ dictionary\ for\ a\ corresponding\ key\ column\ on\ the\ build\ side\ as}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00135}00135\ \ \ \textcolor{comment}{//\ an\ input.\ If\ the\ build\ side\ is\ empty,\ it\ still\ needs\ to\ be\ called,\ but\ with}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00136}00136\ \ \ \textcolor{comment}{//\ dictionary\ pointer\ set\ to\ null.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00137}00137\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00138}00138\ \ \ \textcolor{comment}{//\ Currently\ it\ is\ required\ that\ all\ input\ batches\ on\ build\ side\ share\ the\ same}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00139}00139\ \ \ \textcolor{comment}{//\ dictionary.\ For\ each\ input\ batch\ during\ its\ pre-\/processing,\ dictionary\ will\ be}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00140}00140\ \ \ \textcolor{comment}{//\ checked\ and\ error\ will\ be\ returned\ if\ it\ is\ different\ then\ the\ one\ provided\ in\ the}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00141}00141\ \ \ \textcolor{comment}{//\ call\ to\ this\ method.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00142}00142\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00143}00143\ \ \ \textcolor{comment}{//\ Unifies\ the\ dictionary.\ The\ order\ of\ the\ values\ is\ still\ preserved.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00144}00144\ \ \ \textcolor{comment}{//\ Null\ and\ duplicate\ entries\ are\ removed.\ If\ the\ dictionary\ is\ already\ unified,\ its}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00145}00145\ \ \ \textcolor{comment}{//\ copy\ will\ be\ produced\ and\ stored\ within\ this\ class.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00146}00146\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00147}00147\ \ \ \textcolor{comment}{//\ Prepares\ the\ mapping\ from\ ids\ within\ original\ dictionary\ to\ the\ ids\ in\ the\ resulting}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00148}00148\ \ \ \textcolor{comment}{//\ dictionary.\ This\ is\ used\ later\ on\ to\ pre-\/process\ (map\ to\ unified\ representation)\ key}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00149}00149\ \ \ \textcolor{comment}{//\ column\ on\ build\ side.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00150}00150\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00151}00151\ \ \ \textcolor{comment}{//\ Prepares\ the\ reverse\ mapping\ (in\ the\ form\ of\ hash\ table)\ from\ values\ to\ the\ ids\ in}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00152}00152\ \ \ \textcolor{comment}{//\ the\ resulting\ dictionary.\ This\ will\ be\ used\ later\ on\ to\ pre-\/process\ (map\ to\ unified}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00153}00153\ \ \ \textcolor{comment}{//\ representation)\ key\ column\ on\ probe\ side.\ Values\ on\ probe\ side\ that\ are\ not\ present}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00154}00154\ \ \ \textcolor{comment}{//\ in\ the\ original\ dictionary\ will\ be\ mapped\ to\ a\ special\ constant\ kMissingValueId.\ The}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00155}00155\ \ \ \textcolor{comment}{//\ exception\ is\ made\ for\ nulls,\ which\ get\ always\ mapped\ to\ nulls\ (both\ when\ null\ is}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00156}00156\ \ \ \textcolor{comment}{//\ represented\ as\ a\ dictionary\ id\ pointing\ to\ a\ null\ and\ a\ null\ dictionary\ id).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00157}00157\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00158}00158\ \ \ \doxymbox{\hyperlink{classarrow_1_1_status}{Status}}\ Init(\doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx,\ std::shared\_ptr<Array>\ \doxymbox{\hyperlink{group__type-factories_ga426811e69b92f01ef95cc795d625b783}{dictionary}},}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ std::shared\_ptr<DataType>\ index\_type,\ std::shared\_ptr<DataType>\ value\_type);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00161}00161\ \ \ \textcolor{comment}{//\ Remap\ array\ or\ scalar\ values\ into\ unified\ representation\ (array\ of\ int32()).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00162}00162\ \ \ \textcolor{comment}{//\ Outputs\ kMissingValueId\ if\ input\ value\ is\ not\ found\ in\ the\ unified\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00163}00163\ \ \ \textcolor{comment}{//\ Outputs\ null\ for\ null\ input\ value\ (with\ corresponding\ data\ set\ to\ kNullId).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00164}00164\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00165}00165\ \ \ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ RemapInputValues(\doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ values,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ int64\_t\ batch\_length)\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00169}00169\ \ \ \textcolor{comment}{//\ Remap\ dictionary\ array\ or\ dictionary\ scalar\ on\ build\ side\ to\ unified\ representation.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00170}00170\ \ \ \textcolor{comment}{//\ Dictionary\ referenced\ in\ the\ input\ must\ match\ the\ dictionary\ that\ was}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00171}00171\ \ \ \textcolor{comment}{//\ given\ during\ initialization.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00172}00172\ \ \ \textcolor{comment}{//\ The\ output\ is\ a\ dictionary\ array\ that\ references\ unified\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00173}00173\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00174}00174\ \ \ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ RemapInput(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00175}00175\ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ indices,\ int64\_t\ batch\_length,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00176}00176\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ data\_type)\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00177}00177\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00178}00178\ \ \ \textcolor{comment}{//\ Outputs\ dictionary\ array\ referencing\ unified\ dictionary,\ given\ an\ array\ with\ 32-\/bit}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00179}00179\ \ \ \textcolor{comment}{//\ ids.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00180}00180\ \ \ \textcolor{comment}{//\ Used\ to\ post-\/process\ values\ looked\ up\ in\ a\ hash\ table\ on\ build\ side\ of\ the\ hash\ join}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00181}00181\ \ \ \textcolor{comment}{//\ before\ outputting\ to\ the\ parent\ exec\ node.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00182}00182\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00183}00183\ \ \ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ RemapOutput(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_array_data}{ArrayData}}\&\ indices32Bit,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx)\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00186}00186\ \ \ \textcolor{comment}{//\ Release\ shared\ pointers\ and\ memory}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00187}00187\ \ \ \textcolor{keywordtype}{void}\ CleanUp();}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00188}00188\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00189}00189\ \ \textcolor{keyword}{private}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00190}00190\ \ \ \textcolor{comment}{//\ Data\ type\ of\ dictionary\ ids\ for\ the\ input\ dictionary\ on\ build\ side}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00191}00191\ \ \ std::shared\_ptr<DataType>\ index\_type\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00192}00192\ \ \ \textcolor{comment}{//\ Data\ type\ of\ values\ for\ the\ input\ dictionary\ on\ build\ side}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00193}00193\ \ \ std::shared\_ptr<DataType>\ value\_type\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00194}00194\ \ \ \textcolor{comment}{//\ Mapping\ from\ (encoded\ as\ string)\ values\ to\ the\ ids\ in\ unified\ dictionary}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00195}00195\ \ \ std::unordered\_map<std::string,\ int32\_t>\ hash\_table\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00196}00196\ \ \ \textcolor{comment}{//\ Mapping\ from\ input\ dictionary\ ids\ to\ unified\ dictionary\ ids}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00197}00197\ \ \ std::shared\_ptr<ArrayData>\ remapped\_ids\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00198}00198\ \ \ \textcolor{comment}{//\ Input\ dictionary}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00199}00199\ \ \ std::shared\_ptr<Array>\ dictionary\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00200}00200\ \ \ \textcolor{comment}{//\ Unified\ dictionary}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00201}00201\ \ \ std::shared\_ptr<ArrayData>\ unified\_dictionary\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00202}00202\ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00211}\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_probe}{00211}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_probe}{HashJoinDictProbe}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00212}00212\ \ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00213}00213\ \ \ \textcolor{keyword}{static}\ \textcolor{keywordtype}{bool}\ KeyNeedsProcessing(\textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ probe\_data\_type,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ build\_data\_type);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00215}00215\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00216}00216\ \ \ \textcolor{comment}{//\ Data\ type\ of\ the\ result\ of\ remapping\ input\ key\ column.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00217}00217\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00218}00218\ \ \ \textcolor{comment}{//\ The\ result\ of\ remapping\ is\ what\ is\ used\ in\ hash\ join\ for\ matching\ keys\ on\ build\ and}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00219}00219\ \ \ \textcolor{comment}{//\ probe\ side.\ The\ exact\ data\ types\ may\ be\ different,\ as\ described\ below,\ and\ therefore}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00220}00220\ \ \ \textcolor{comment}{//\ a\ common\ representation\ is\ needed\ for\ simplifying\ comparisons\ of\ pairs\ of\ keys\ on}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00221}00221\ \ \ \textcolor{comment}{//\ both\ sides.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00222}00222\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00223}00223\ \ \ \textcolor{comment}{//\ We\ support\ matching\ key\ that\ is\ of\ non-\/dictionary\ type\ with\ key\ that\ is\ of\ dictionary}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00224}00224\ \ \ \textcolor{comment}{//\ type,\ as\ long\ as\ the\ underlying\ value\ types\ are\ equal.\ We\ support\ matching\ when\ both}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00225}00225\ \ \ \textcolor{comment}{//\ keys\ are\ of\ dictionary\ type,\ regardless\ whether\ underlying\ dictionary\ index\ types\ are}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00226}00226\ \ \ \textcolor{comment}{//\ the\ same\ or\ not.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00227}00227\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00228}00228\ \ \ \textcolor{keyword}{static}\ std::shared\_ptr<DataType>\ DataTypeAfterRemapping(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00229}00229\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ build\_data\_type);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00230}00230\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00231}00231\ \ \ \textcolor{comment}{//\ Should\ only\ be\ called\ if\ KeyNeedsProcessing\ method\ returns\ true\ for\ a\ pair\ of}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00232}00232\ \ \ \textcolor{comment}{//\ corresponding\ key\ columns\ from\ build\ and\ probe\ side.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00233}00233\ \ \ \textcolor{comment}{//\ Converts\ values\ in\ order\ to\ match\ the\ common\ representation\ for}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00234}00234\ \ \ \textcolor{comment}{//\ both\ build\ and\ probe\ side\ used\ in\ hash\ table\ comparison.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00235}00235\ \ \ \textcolor{comment}{//\ Supports\ arrays\ and\ scalars\ as\ input.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00236}00236\ \ \ \textcolor{comment}{//\ Argument\ opt\_build\_side\ should\ be\ null\ if\ dictionary\ key\ on\ probe\ side\ is\ matched}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00237}00237\ \ \ \textcolor{comment}{//\ with\ non-\/dictionary\ key\ on\ build\ side.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00238}00238\ \ \ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00239}00239\ \ \ \doxymbox{\hyperlink{classarrow_1_1_result}{Result<std::shared\_ptr<ArrayData>}}>\ RemapInput(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00240}00240\ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build}{HashJoinDictBuild}}*\ opt\_build\_side,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1_datum}{Datum}}\&\ data,\ int64\_t\ batch\_length,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00241}00241\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ probe\_data\_type,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00242}00242\ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::shared\_ptr<DataType>\&\ build\_data\_type,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00244}00244\ \ \ \textcolor{keywordtype}{void}\ CleanUp();}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00245}00245\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00246}00246\ \ \textcolor{keyword}{private}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00247}00247\ \ \ \textcolor{comment}{//\ May\ be\ null\ if\ probe\ side\ key\ is\ non-\/dictionary.\ Otherwise\ it\ is\ used\ to\ verify\ that}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00248}00248\ \ \ \textcolor{comment}{//\ only\ a\ single\ dictionary\ is\ referenced\ in\ exec\ batch\ on\ probe\ side\ of\ hash\ join.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00249}00249\ \ \ std::shared\_ptr<Array>\ dictionary\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00250}00250\ \ \ \textcolor{comment}{//\ Mapping\ from\ dictionary\ on\ probe\ side\ of\ hash\ join\ (if\ it\ is\ used)\ to\ unified}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00251}00251\ \ \ \textcolor{comment}{//\ representation.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00252}00252\ \ \ std::shared\_ptr<ArrayData>\ remapped\_ids\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00253}00253\ \ \ \textcolor{comment}{//\ Encoder\ of\ key\ columns\ that\ uses\ unified\ representation\ instead\ of\ original\ data\ type}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00254}00254\ \ \ \textcolor{comment}{//\ for\ key\ columns\ that\ need\ to\ use\ it\ (have\ dictionaries\ on\ either\ side\ of\ the\ join).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00255}00255\ \ \ RowEncoder\ encoder\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00256}00256\ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00258}00258\ \textcolor{comment}{//\ Encapsulates\ dictionary\ handling\ logic\ for\ build\ side\ of\ hash\ join.}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00259}00259\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00260}\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build_multi}{00260}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build_multi}{HashJoinDictBuildMulti}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00261}00261\ \ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00262}00262\ \ \ \doxymbox{\hyperlink{classarrow_1_1_status}{Status}}\ Init(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{ExecBatch}}*\ opt\_non\_empty\_batch,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00264}00264\ \ \ \textcolor{keyword}{static}\ \textcolor{keywordtype}{void}\ InitEncoder(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RowEncoder*\ encoder,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00266}00266\ \ \ \doxymbox{\hyperlink{classarrow_1_1_status}{Status}}\ EncodeBatch(\textcolor{keywordtype}{size\_t}\ thread\_index,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{ExecBatch}}\&\ batch,\ RowEncoder*\ encoder,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx)\ \textcolor{keyword}{const};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00269}00269\ \ \ \doxymbox{\hyperlink{classarrow_1_1_status}{Status}}\ PostDecode(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{ExecBatch}}*\ decoded\_key\_batch,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00271}00271\ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build}{HashJoinDictBuild}}\&\ get\_dict\_build(\textcolor{keywordtype}{int}\ icol)\textcolor{keyword}{\ const\ }\{\ \textcolor{keywordflow}{return}\ remap\_imp\_[icol];\ \}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00273}00273\ \ \textcolor{keyword}{private}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00274}00274\ \ \ std::vector<bool>\ needs\_remap\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00275}00275\ \ \ std::vector<HashJoinDictBuild>\ remap\_imp\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00276}00276\ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00278}00278\ \textcolor{comment}{//\ Encapsulates\ dictionary\ handling\ logic\ for\ probe\ side\ of\ hash\ join}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00279}00279\ \textcolor{comment}{//}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00280}\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_probe_multi}{00280}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_probe_multi}{HashJoinDictProbeMulti}}\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00281}00281\ \ \textcolor{keyword}{public}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00282}00282\ \ \ \textcolor{keywordtype}{void}\ Init(\textcolor{keywordtype}{size\_t}\ num\_threads);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00283}00283\ \ \ \textcolor{keywordtype}{bool}\ BatchRemapNeeded(\textcolor{keywordtype}{size\_t}\ thread\_index,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_probe,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_build,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00287}00287\ \ \ \doxymbox{\hyperlink{classarrow_1_1_status}{Status}}\ EncodeBatch(\textcolor{keywordtype}{size\_t}\ thread\_index,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_probe,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_build,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_hash_join_dict_build_multi}{HashJoinDictBuildMulti}}\&\ dict\_build,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{ExecBatch}}\&\ batch,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RowEncoder**\ out\_encoder,\ \doxymbox{\hyperlink{structarrow_1_1compute_1_1_exec_batch}{ExecBatch}}*\ opt\_out\_key\_batch,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00294}00294\ \ \textcolor{keyword}{private}:}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00295}00295\ \ \ \textcolor{keywordtype}{void}\ InitLocalStateIfNeeded(}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00296}00296\ \ \ \ \ \ \ \textcolor{keywordtype}{size\_t}\ thread\_index,\ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_probe,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00297}00297\ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_build,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00298}00298\ \ \ \textcolor{keyword}{static}\ \textcolor{keywordtype}{void}\ InitEncoder(\textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_probe,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \doxymbox{\hyperlink{classarrow_1_1acero_1_1_schema_projection_maps}{SchemaProjectionMaps<HashJoinProjection>}}\&\ proj\_map\_build,}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RowEncoder*\ encoder,\ \doxymbox{\hyperlink{classarrow_1_1compute_1_1_exec_context}{ExecContext}}*\ ctx);}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00301}00301\ \ \ \textcolor{keyword}{struct\ }ThreadLocalState\ \{}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00302}00302\ \ \ \ \ \textcolor{keywordtype}{bool}\ is\_initialized;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00303}00303\ \ \ \ \ \textcolor{comment}{//\ Whether\ any\ key\ column\ needs\ remapping\ (because\ of\ dictionaries\ used)\ before\ doing}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00304}00304\ \ \ \ \ \textcolor{comment}{//\ join\ hash\ table\ lookups}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00305}00305\ \ \ \ \ \textcolor{keywordtype}{bool}\ any\_needs\_remap;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00306}00306\ \ \ \ \ \textcolor{comment}{//\ Whether\ each\ key\ column\ needs\ remapping\ before\ doing\ join\ hash\ table\ lookups}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00307}00307\ \ \ \ \ std::vector<bool>\ needs\_remap;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00308}00308\ \ \ \ \ std::vector<HashJoinDictProbe>\ remap\_imp;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00309}00309\ \ \ \ \ \textcolor{comment}{//\ Encoder\ of\ key\ columns\ that\ uses\ unified\ representation\ instead\ of\ original\ data}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00310}00310\ \ \ \ \ \textcolor{comment}{//\ type\ for\ key\ columns\ that\ need\ to\ use\ it\ (have\ dictionaries\ on\ either\ side\ of\ the}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00311}00311\ \ \ \ \ \textcolor{comment}{//\ join).}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00312}00312\ \ \ \ \ RowEncoder\ post\_remap\_encoder;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00313}00313\ \ \ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00314}00314\ \ \ std::vector<ThreadLocalState>\ local\_states\_;}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00315}00315\ \};}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00317}00317\ \}\ \ \textcolor{comment}{//\ namespace\ acero}}
+\DoxyCodeLine{\Hypertarget{hash__join__dict_8h_source_l00318}00318\ \}\ \ \textcolor{comment}{//\ namespace\ arrow}}
+
+\end{DoxyCode}

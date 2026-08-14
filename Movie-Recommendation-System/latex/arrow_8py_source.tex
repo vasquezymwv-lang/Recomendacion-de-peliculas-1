@@ -1,0 +1,328 @@
+\doxysection{arrow.\+py}
+\hypertarget{arrow_8py_source}{}\label{arrow_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/implementations/arrow.py@{venv/lib/python3.13/site-\/packages/fsspec/implementations/arrow.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00001}00001\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00002}00002\ \textcolor{keyword}{import}\ io}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00003}00003\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00004}00004\ \textcolor{keyword}{import}\ secrets}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00005}00005\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00006}00006\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ suppress}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00007}00007\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ cached\_property,\ wraps}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00008}00008\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ parse\_qs}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1spec}{fsspec.spec}}\ \textcolor{keyword}{import}\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1utils}{fsspec.utils}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00012}00012\ \ \ \ \ get\_package\_version\_without\_import,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00013}00013\ \ \ \ \ infer\_storage\_options,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00014}00014\ \ \ \ \ mirror\_from,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00015}00015\ \ \ \ \ tokenize,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00016}00016\ )}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00019}00019\ \textcolor{keyword}{def\ }wrap\_exceptions(func):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00020}00020\ \ \ \ \ \textcolor{preprocessor}{@wraps(func)}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00021}00021\ \ \ \ \ \textcolor{keyword}{def\ }wrapper(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00022}00022\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00023}00023\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00024}00024\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ exception:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ exception.args:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00026}00026\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00028}00028\ \ \ \ \ \ \ \ \ \ \ \ \ message,\ *args\ =\ exception.args}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00029}00029\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(message,\ str)\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}does\ not\ exist"{}}\ \textcolor{keywordflow}{in}\ message:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00030}00030\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileNotFoundError(errno.ENOENT,\ message)\ \textcolor{keyword}{from}\ exception}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00034}00034\ \ \ \ \ \textcolor{keywordflow}{return}\ wrapper}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00037}00037\ PYARROW\_VERSION\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00038}00038\ \_EMPTY\_ROOT\_MARKER\_FILESYSTEMS\ =\ \{\textcolor{stringliteral}{"{}gcs"{}},\ \textcolor{stringliteral}{"{}s3"{}}\}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00041}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper}{00041}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper}{ArrowFSWrapper}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system}{AbstractFileSystem}}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00042}00042\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}FSSpec-\/compatible\ wrapper\ of\ pyarrow.fs.FileSystem.}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00043}00043\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ fs\ :\ pyarrow.fs.FileSystem}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00047}00047\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00050}00050\ \ \ \ \ root\_marker\ =\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00052}00052\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ fs,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keyword}{global}\ PYARROW\_VERSION}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ PYARROW\_VERSION\ =\ get\_package\_version\_without\_import(\textcolor{stringliteral}{"{}pyarrow"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}\ =\ fs}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fs.type\_name\ \textcolor{keywordflow}{in}\ \_EMPTY\_ROOT\_MARKER\_FILESYSTEMS:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper}{root\_marker}}\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(**kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00060}00060\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00061}00061\ \ \ \ \ \textcolor{keyword}{def\ }protocol(self):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.type\_name}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00064}00064\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00065}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_ab58e87fe25ef88570d1b88ace0320bc5}{00065}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_ab58e87fe25ef88570d1b88ace0320bc5}{fsid}}(self):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}hdfs\_"{}}\ +\ tokenize(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.host,\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.port)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00068}00068\ \ \ \ \ \textcolor{keyword}{def\ }\_parent(self,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper}{root\_marker}}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\_parent(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path).lstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[0]\ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}/"{}}\ \textcolor{keywordflow}{in}\ path\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00075}00075\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00076}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{00076}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(cls,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ ops\ =\ infer\_storage\_options(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ path\ =\ ops[\textcolor{stringliteral}{"{}path"{}}]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.startswith(\textcolor{stringliteral}{"{}//"{}}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ special\ case\ for\ "{}hdfs://path"{}\ (without\ the\ triple\ slash)}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[1:]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00084}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a3a7dbfc13afcac622352f66d0e7bf479}{00084}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a3a7dbfc13afcac622352f66d0e7bf479}{ls}}(self,\ path,\ detail=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepyarrow_1_1fs}{pyarrow.fs}}\ \textcolor{keyword}{import}\ FileSelector}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ entries\ =\ [}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a438aeed4b850ac750538f20bfb78717d}{\_make\_entry}}(entry)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ entry\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.get\_file\_info(FileSelector(path))}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (FileNotFoundError,\ NotADirectoryError):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ entries\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a57e68fe1fa8cf83b042f56544b0840ad}{info}}(path,\ **kwargs)]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ detail:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ entries}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [entry[\textcolor{stringliteral}{"{}name"{}}]\ \textcolor{keywordflow}{for}\ entry\ \textcolor{keywordflow}{in}\ entries]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00099}00099\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00100}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a57e68fe1fa8cf83b042f56544b0840ad}{00100}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a57e68fe1fa8cf83b042f56544b0840ad}{info}}(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ [info]\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.get\_file\_info([path])}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a438aeed4b850ac750538f20bfb78717d}{\_make\_entry}}(info)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00105}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a5effff676cceac794faf49cb42c419c9}{00105}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a5effff676cceac794faf49cb42c419c9}{exists}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a57e68fe1fa8cf83b042f56544b0840ad}{info}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ FileNotFoundError:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00114}00114\ \ \ \ \ \textcolor{keyword}{def\ }\_make\_entry(self,\ info):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepyarrow_1_1fs}{pyarrow.fs}}\ \textcolor{keyword}{import}\ FileType}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ info.type\ \textcolor{keywordflow}{is}\ FileType.Directory:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ kind\ =\ \textcolor{stringliteral}{"{}directory"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ info.type\ \textcolor{keywordflow}{is}\ FileType.File:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ kind\ =\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ info.type\ \textcolor{keywordflow}{is}\ FileType.NotFound:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileNotFoundError(errno.ENOENT,\ os.strerror(errno.ENOENT),\ info.path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ kind\ =\ \textcolor{stringliteral}{"{}other"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ info.path,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}size"{}}:\ info.size,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}type"{}}:\ kind,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}mtime"{}}:\ info.mtime,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00133}00133\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00134}00134\ \ \ \ \ \textcolor{keyword}{def\ }cp\_file(self,\ path1,\ path2,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ path1\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path1).rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ path2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path2).rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa39923d9052d691d39d38b30a38b740b}{\_open}}(path1,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ lstream:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ tmp\_fname\ =\ f\textcolor{stringliteral}{"{}\{path2\}.tmp.\{secrets.token\_hex(6)\}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4085ff6332d386f87f2dec35963afab1}{open}}(tmp\_fname,\ \textcolor{stringliteral}{"{}wb"{}})\ \textcolor{keyword}{as}\ rstream:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.copyfileobj(lstream,\ rstream)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_aef929c39426ad12153310e7be4213d2f}{move}}(tmp\_fname,\ path2)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ suppress(FileNotFoundError):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.delete\_file(tmp\_fname)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00149}00149\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00150}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a37822ec00d5105b448c8ee60de660d83}{00150}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a37822ec00d5105b448c8ee60de660d83}{mv}}(self,\ path1,\ path2,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ path1\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path1).rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ path2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path2).rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_aef929c39426ad12153310e7be4213d2f}{move}}(path1,\ path2)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00155}00155\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00156}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a9c0e21bd50134479e3d6e17b6ed95d4d}{00156}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a9c0e21bd50134479e3d6e17b6ed95d4d}{rm\_file}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.delete\_file(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00160}00160\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00161}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a54f5341b8247953c43706dcfcbe9796a}{00161}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a54f5341b8247953c43706dcfcbe9796a}{rm}}(self,\ path,\ recursive=False,\ maxdepth=None):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path).rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a1bbaca88c5b5bc566feaa72d81d9cfe9}{isdir}}(path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ recursive:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.delete\_dir(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Can't\ delete\ directories\ without\ recursive=False"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.delete\_file(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00171}00171\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00172}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa39923d9052d691d39d38b30a38b740b}{00172}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa39923d9052d691d39d38b30a38b740b}{\_open}}(self,\ path,\ mode="{}rb"{},\ block\_size=None,\ seekable=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mode\ ==\ \textcolor{stringliteral}{"{}rb"{}}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ seekable:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ method\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.open\_input\_file}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ method\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.open\_input\_stream}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ mode\ ==\ \textcolor{stringliteral}{"{}wb"{}}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ method\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.open\_output\_stream}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ mode\ ==\ \textcolor{stringliteral}{"{}ab"{}}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ method\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.open\_append\_stream}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}unsupported\ mode\ for\ Arrow\ filesystem:\ \{mode!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \_kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mode\ !=\ \textcolor{stringliteral}{"{}rb"{}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ seekable:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ int(PYARROW\_VERSION.split(\textcolor{stringliteral}{"{}."{}})[0])\ >=\ 4:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ disable\ compression\ auto-\/detection}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_kwargs[\textcolor{stringliteral}{"{}compression"{}}]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ stream\ =\ method(path,\ **\_kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file}{ArrowFile}}(self,\ stream,\ path,\ mode,\ block\_size,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00193}00193\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00194}00194\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00195}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a2baedfccb7306743073c2edf74ad8b37}{00195}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a2baedfccb7306743073c2edf74ad8b37}{mkdir}}(self,\ path,\ create\_parents=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ create\_parents:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a8d947f59aa3d5f203e32ecde804a0922}{makedirs}}(path,\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.create\_dir(path,\ recursive=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00201}00201\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00202}00202\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00203}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a8d947f59aa3d5f203e32ecde804a0922}{00203}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a8d947f59aa3d5f203e32ecde804a0922}{makedirs}}(self,\ path,\ exist\_ok=False):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.create\_dir(path,\ recursive=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00207}00207\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00208}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a42e409633152fd24382564addb6fda4f}{00208}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a42e409633152fd24382564addb6fda4f}{rmdir}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.delete\_dir(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00211}00211\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00212}00212\ \ \ \ \ \textcolor{preprocessor}{@wrap\_exceptions}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00213}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a27814d1106ac1d0ec7d55184f3d2cc40}{00213}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a27814d1106ac1d0ec7d55184f3d2cc40}{modified}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_af57000034e03a7632a1d438aae56d6b0}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_aa38a08e9e768a9cf6d061953ed5b5155}{fs}}.get\_file\_info(path).mtime}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00217}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a2976509a636015105bd3a7e9e54433e6}{00217}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a2976509a636015105bd3a7e9e54433e6}{cat\_file}}(self,\ path,\ start=None,\ end=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ kwargs.setdefault(\textcolor{stringliteral}{"{}seekable"{}},\ start\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [\textcolor{keywordtype}{None},\ 0])}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a2976509a636015105bd3a7e9e54433e6}{cat\_file}}(path,\ start,\ end,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00220}00220\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00221}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a27c47ca83810ba713939cf2772d739d0}{00221}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a27c47ca83810ba713939cf2772d739d0}{get\_file}}(self,\ rpath,\ lpath,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ kwargs.setdefault(\textcolor{stringliteral}{"{}seekable"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper_a27c47ca83810ba713939cf2772d739d0}{get\_file}}(rpath,\ lpath,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00226}00226\ \textcolor{preprocessor}{@mirror\_from}(}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00227}00227\ \ \ \ \ \textcolor{stringliteral}{"{}stream"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00228}00228\ \ \ \ \ [}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}read"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}seek"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}tell"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}write"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}readable"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}writable"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}close"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}seekable"{}},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00237}00237\ \ \ \ \ ],}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00238}00238\ )}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00239}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file}{00239}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file}{ArrowFile}}(io.IOBase):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00240}00240\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ fs,\ stream,\ path,\ mode,\ block\_size=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a5dbd09f8bd5da65582efa1356bfa9bce}{path}}\ =\ path}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a9e90f962b73eae11c2738ecba72db81d}{mode}}\ =\ mode}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_acacd32827f8f813d2649e864eec43cd1}{fs}}\ =\ fs}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a482c2b2a479d566ca2235a688b68700c}{stream}}\ =\ stream}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a8754e672f5b04f8d9b8e55719992fd3d}{blocksize}}\ =\ self.block\_size\ =\ block\_size}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a2abbe6eb5b5e59e511daa21c1f7b3736}{kwargs}}\ =\ kwargs}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00250}00250\ \ \ \ \ \textcolor{keyword}{def\ }\_\_enter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00253}00253\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00254}00254\ \ \ \ \ \textcolor{keyword}{def\ }size(self):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a482c2b2a479d566ca2235a688b68700c}{stream}}.seekable():}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_file_a482c2b2a479d566ca2235a688b68700c}{stream}}.size()}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00259}00259\ \ \ \ \ \textcolor{keyword}{def\ }\_\_exit\_\_(self,\ *args):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.close()}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00263}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system}{00263}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system}{HadoopFileSystem}}(\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_arrow_f_s_wrapper}{ArrowFSWrapper}}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00264}00264\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ wrapper\ on\ top\ of\ the\ pyarrow.fs.HadoopFileSystem}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ to\ connect\ it's\ interface\ with\ fsspec"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00267}00267\ \ \ \ \ protocol\ =\ \textcolor{stringliteral}{"{}hdfs"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00268}00268\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00269}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system_a13782f65ff6fe6035b73c0280811b4e9}{00269}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system_a13782f65ff6fe6035b73c0280811b4e9}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ host="{}default"{},}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ port=0,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ user=None,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ kerb\_ticket=None,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ replication=3,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ extra\_conf=None,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00278}00278\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00280}00280\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00281}00281\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00283}00283\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ host:\ str}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00284}00284\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Hostname,\ IP\ or\ "{}default"{}\ to\ try\ to\ read\ from\ Hadoop\ config}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00285}00285\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ port:\ int}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Port\ to\ connect\ on,\ or\ default\ from\ Hadoop\ config\ if\ 0}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00287}00287\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ user:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ connect\ as\ this\ username}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kerb\_ticket:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ use\ this\ ticket\ for\ authentication}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ replication:\ int}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ set\ replication\ factor\ of\ file\ for\ write\ operations.\ default\ value\ is\ 3.}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ extra\_conf:\ None\ or\ dict}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Passed\ on\ to\ HadoopFileSystem}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00295}00295\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepyarrow_1_1fs}{pyarrow.fs}}\ \textcolor{keyword}{import}\ HadoopFileSystem}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ fs\ =\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system}{HadoopFileSystem}}(}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ host=host,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ port=port,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ user=user,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ kerb\_ticket=kerb\_ticket,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ replication=replication,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ extra\_conf=extra\_conf,}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system_a13782f65ff6fe6035b73c0280811b4e9}{\_\_init\_\_}}(fs=fs,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00307}00307\ }
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00308}00308\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00309}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system_a962a2b0ade2cc9d5be1adcf700f40a9d}{00309}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1arrow_1_1_hadoop_file_system_a962a2b0ade2cc9d5be1adcf700f40a9d}{\_get\_kwargs\_from\_urls}}(path):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ ops\ =\ infer\_storage\_options(path)}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ out\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ops.get(\textcolor{stringliteral}{"{}host"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ out[\textcolor{stringliteral}{"{}host"{}}]\ =\ ops[\textcolor{stringliteral}{"{}host"{}}]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ops.get(\textcolor{stringliteral}{"{}username"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ out[\textcolor{stringliteral}{"{}user"{}}]\ =\ ops[\textcolor{stringliteral}{"{}username"{}}]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ops.get(\textcolor{stringliteral}{"{}port"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ out[\textcolor{stringliteral}{"{}port"{}}]\ =\ ops[\textcolor{stringliteral}{"{}port"{}}]}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ops.get(\textcolor{stringliteral}{"{}url\_query"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ queries\ =\ parse\_qs(ops[\textcolor{stringliteral}{"{}url\_query"{}}])}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ queries.get(\textcolor{stringliteral}{"{}replication"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out[\textcolor{stringliteral}{"{}replication"{}}]\ =\ int(queries[\textcolor{stringliteral}{"{}replication"{}}][0])}
+\DoxyCodeLine{\Hypertarget{arrow_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+
+\end{DoxyCode}

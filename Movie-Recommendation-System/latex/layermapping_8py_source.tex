@@ -1,0 +1,743 @@
+\doxysection{layermapping.\+py}
+\hypertarget{layermapping_8py_source}{}\label{layermapping_8py_source}\index{venv/lib/python3.13/site-\/packages/django/contrib/gis/utils/layermapping.py@{venv/lib/python3.13/site-\/packages/django/contrib/gis/utils/layermapping.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00001}\doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1gis_1_1utils_1_1layermapping}{00001}}\ \textcolor{comment}{\#\ LayerMapping\ -\/-\/\ A\ Django\ Model/OGR\ Layer\ Mapping\ Utility}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00002}00002\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00003}00003\ \textcolor{stringliteral}{The\ LayerMapping\ class\ provides\ a\ way\ to\ map\ the\ contents\ of\ OGR}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00004}00004\ \textcolor{stringliteral}{vector\ files\ (e.g.\ SHP\ files)\ to\ Geographic-\/enabled\ Django\ models.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00005}00005\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00006}00006\ \textcolor{stringliteral}{For\ more\ information,\ please\ consult\ the\ GeoDjango\ documentation:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00007}00007\ \textcolor{stringliteral}{\ \ https://docs.djangoproject.com/en/dev/ref/contrib/gis/layermapping/}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00008}00008\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00010}00010\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00011}00011\ \textcolor{keyword}{from}\ decimal\ \textcolor{keyword}{import}\ Decimal}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00012}00012\ \textcolor{keyword}{from}\ decimal\ \textcolor{keyword}{import}\ InvalidOperation\ \textcolor{keyword}{as}\ DecimalInvalidOperation}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00013}00013\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1gis_1_1db_1_1models}{django.contrib.gis.db.models}}\ \textcolor{keyword}{import}\ GeometryField}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1gis_1_1gdal}{django.contrib.gis.gdal}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00017}00017\ \ \ \ \ CoordTransform,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00018}00018\ \ \ \ \ DataSource,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00019}00019\ \ \ \ \ GDALException,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00020}00020\ \ \ \ \ OGRGeometry,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00021}00021\ \ \ \ \ OGRGeomType,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00022}00022\ \ \ \ \ SpatialReference,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00023}00023\ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1gis_1_1gdal_1_1field}{django.contrib.gis.gdal.field}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00025}00025\ \ \ \ \ OFTDate,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00026}00026\ \ \ \ \ OFTDateTime,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00027}00027\ \ \ \ \ OFTInteger,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00028}00028\ \ \ \ \ OFTInteger64,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00029}00029\ \ \ \ \ OFTReal,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00030}00030\ \ \ \ \ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00031}00031\ \ \ \ \ OFTTime,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00032}00032\ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00033}00033\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ FieldDoesNotExist,\ ObjectDoesNotExist}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00034}00034\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connections,\ models,\ router,\ transaction}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00035}00035\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ force\_str}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00038}00038\ \textcolor{comment}{\#\ LayerMapping\ exceptions.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00039}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{00039}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(Exception):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00040}00040\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00043}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_string}{00043}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_string}{InvalidString}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00044}00044\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00047}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_decimal}{00047}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_decimal}{InvalidDecimal}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00048}00048\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00051}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_integer}{00051}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_integer}{InvalidInteger}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00052}00052\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00055}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_missing_foreign_key}{00055}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_missing_foreign_key}{MissingForeignKey}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00056}00056\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00059}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping}{00059}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping}{LayerMapping}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00060}00060\ \ \ \ \ \textcolor{stringliteral}{"{}A\ class\ that\ maps\ OGR\ Layers\ to\ GeoDjango\ Models."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00062}00062\ \ \ \ \ \textcolor{comment}{\#\ Acceptable\ 'base'\ types\ for\ a\ multi-\/geometry\ type.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00063}00063\ \ \ \ \ MULTI\_TYPES\ =\ \{}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ 1:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiPoint"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ 2:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiLineString"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ 3:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiPolygon"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}Point25D"{}}).num:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiPoint25D"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}LineString25D"{}}).num:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiLineString25D"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}Polygon25D"{}}).num:\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(\textcolor{stringliteral}{"{}MultiPolygon25D"{}}),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00070}00070\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00071}00071\ \ \ \ \ \textcolor{comment}{\#\ Acceptable\ Django\ field\ types\ and\ corresponding\ acceptable\ OGR}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00072}00072\ \ \ \ \ \textcolor{comment}{\#\ counterparts.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00073}00073\ \ \ \ \ FIELD\_TYPES\ =\ \{}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_auto_field}{models.AutoField}}:\ OFTInteger,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_big_auto_field}{models.BigAutoField}}:\ OFTInteger64,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_small_auto_field}{models.SmallAutoField}}:\ OFTInteger,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_boolean_field}{models.BooleanField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_integer_field}{models.IntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_float_field}{models.FloatField}}:\ (OFTInteger,\ OFTReal),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_date_field}{models.DateField}}:\ OFTDate,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_date_time_field}{models.DateTimeField}}:\ OFTDateTime,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_email_field}{models.EmailField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_time_field}{models.TimeField}}:\ OFTTime,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_decimal_field}{models.DecimalField}}:\ (OFTInteger,\ OFTReal),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_char_field}{models.CharField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_slug_field}{models.SlugField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_text_field}{models.TextField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_u_r_l_field}{models.URLField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_u_u_i_d_field}{models.UUIDField}}:\ OFTString,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_big_integer_field}{models.BigIntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_small_integer_field}{models.SmallIntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_positive_big_integer_field}{models.PositiveBigIntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_positive_integer_field}{models.PositiveIntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_positive_small_integer_field}{models.PositiveSmallIntegerField}}:\ (OFTInteger,\ OFTReal,\ OFTString),}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00095}00095\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00097}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a34fc2d5049c1b418cc47eb6cfabe7e5a}{00097}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a34fc2d5049c1b418cc47eb6cfabe7e5a}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ model,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ data,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ mapping,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ layer=0,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ source\_srs=None,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ encoding="{}utf-\/8"{},}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ transaction\_mode="{}commit\_on\_success"{},}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ transform=True,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ unique=None,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ using=None,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00109}00109\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ LayerMapping\ object\ is\ initialized\ using\ the\ given\ Model\ (not\ an}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ instance),\ a\ DataSource\ (or\ string\ path\ to\ an\ OGR-\/supported\ data\ file),}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ a\ mapping\ dictionary.\ See\ the\ module\ level\ docstring\ for\ more}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ details\ and\ keyword\ argument\ usage.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ DataSource\ and\ the\ associated\ Layer.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(data,\ (str,\ Path)):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af6b045787b4cce453c69620b0c99fbb1}{ds}}\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1datasource_1_1_data_source}{DataSource}}(data,\ encoding=encoding)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af6b045787b4cce453c69620b0c99fbb1}{ds}}\ =\ data}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af6b045787b4cce453c69620b0c99fbb1}{ds}}[layer]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}}\ =\ using\ \textcolor{keywordflow}{if}\ using\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ router.db\_for\_write(model)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ connection\ =\ connections[self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}}]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_acbbc11ace2a50d25d5fa3ef34632969d}{spatial\_backend}}\ =\ connection.ops}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ mapping\ \&\ model\ attributes.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a0946a1d5c44fc5647293bfb6dfed1b9e}{mapping}}\ =\ mapping}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}\ =\ model}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00130}00130\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Checking\ the\ layer\ -\/-\/\ initialization\ of\ the\ object\ will\ fail\ if}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ things\ don't\ check\ out\ before\ hand.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_aaa8c903d090c95a625a343bd48acb799}{check\_layer}}()}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ geometry\ column\ associated\ with\ the\ model\ (an}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exception\ will\ be\ raised\ if\ there\ is\ no\ geometry\ column).}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ connection.features.supports\_transform:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad5456971fd97e1d4d80563c8a247df26}{geo\_field}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ab5d515f3dc057ce74e12bf8a1ac166bc}{geometry\_field}}()}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ transform\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Checking\ the\ source\ spatial\ reference\ system,\ and\ getting}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ coordinate\ transformation\ object\ (unless\ the\ \`{}transform`}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ keyword\ is\ set\ to\ False)}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ transform:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_acd74086bfb07e4c1bec54a51898861ca}{source\_srs}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_afd247d399fc671f8973923023a0f0510}{check\_srs}}(source\_srs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a65ece0a1825a6de66c8701064c954937}{transform}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4e93a815c18affe87d545460ed9ba6cd}{coord\_transform}}()}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a65ece0a1825a6de66c8701064c954937}{transform}}\ =\ transform}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ encoding\ for\ OFTString\ fields,\ if\ specified.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ encoding:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Making\ sure\ the\ encoding\ exists,\ if\ not\ a\ LookupError}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exception\ will\ be\ thrown.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ codecs\ \textcolor{keyword}{import}\ lookup}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ lookup(encoding)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad1ebbbce26dcc1e06f07709ae1f7a5b0}{encoding}}\ =\ encoding}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad1ebbbce26dcc1e06f07709ae1f7a5b0}{encoding}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ unique:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a04a292e66c2fe9345cd8324e47d6c999}{check\_unique}}(unique)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ transaction\_mode\ =\ \textcolor{stringliteral}{"{}autocommit"{}}\ \ \textcolor{comment}{\#\ Has\ to\ be\ set\ to\ autocommit.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}\ =\ unique}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ transaction\ decorator\ with\ the\ function\ in\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ transaction\ modes\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a8285e2a218281438f0e0373f2399f099}{transaction\_mode}}\ =\ transaction\_mode}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ transaction\_mode\ ==\ \textcolor{stringliteral}{"{}autocommit"{}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a78151231ca0b131df43930c51eeab152}{transaction\_decorator}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ transaction\_mode\ ==\ \textcolor{stringliteral}{"{}commit\_on\_success"{}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a78151231ca0b131df43930c51eeab152}{transaction\_decorator}}\ =\ transaction.atomic}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(\textcolor{stringliteral}{"{}Unrecognized\ transaction\ mode:\ \%s"{}}\ \%\ transaction\_mode)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00179}00179\ \ \ \ \ \textcolor{comment}{\#\ Checking\ routines\ used\ during\ initialization.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00180}00180\ \ \ \ \ \textcolor{keyword}{def\ }check\_fid\_range(self,\ fid\_range):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Check\ the\ \`{}fid\_range`\ keyword."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fid\_range:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(fid\_range,\ (tuple,\ list)):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ slice(*fid\_range)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(fid\_range,\ slice):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fid\_range}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00192}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_aaa8c903d090c95a625a343bd48acb799}{00192}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_aaa8c903d090c95a625a343bd48acb799}{check\_layer}}(self):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ the\ Layer\ metadata\ and\ ensure\ that\ it's\ compatible\ with\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ mapping\ information\ and\ model.\ Unlike\ previous\ revisions,\ there\ is\ no}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ need\ to\ increment\ through\ each\ feature\ in\ the\ Layer.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ geometry\ field\ of\ the\ model\ is\ set\ here.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ Support\ more\ than\ one\ geometry\ field\ /\ model.\ However,\ this}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ depends\ on\ the\ GDAL\ Driver\ in\ use.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a89a2344a4cf6080167f6f2c05a8661c3}{fields}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ lists\ of\ the\ field\ names\ and\ the\ field\ types\ available\ in}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ OGR\ Layer.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ ogr\_fields\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}.fields}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ ogr\_field\_types\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}.field\_types}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Function\ for\ determining\ if\ the\ OGR\ mapping\ field\ is\ in\ the\ Layer.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }check\_ogr\_fld(ogr\_map\_fld):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ idx\ =\ ogr\_fields.index(ogr\_map\_fld)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Given\ mapping\ OGR\ field\ "{}\%s"{}\ not\ found\ in\ OGR\ Layer.'}\ \%\ ogr\_map\_fld}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ idx}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00218}00218\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ need\ to\ increment\ through\ each\ feature\ in\ the\ model,\ simply\ check}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ Layer\ metadata\ against\ what\ was\ given\ in\ the\ mapping\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\_name,\ ogr\_name\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a0946a1d5c44fc5647293bfb6dfed1b9e}{mapping}}.items():}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensuring\ that\ a\ corresponding\ field\ exists\ in\ the\ model}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ the\ given\ field\ name\ in\ the\ mapping.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_field\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}.\_meta.get\_field(field\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ FieldDoesNotExist:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Given\ mapping\ field\ "{}\%s"{}\ not\ in\ given\ Model\ fields.'}\ \%\ field\_name}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00230}00230\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ string\ name\ for\ the\ Django\ field\ class\ (e.g.,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'PointField').}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ fld\_name\ =\ model\_field.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(model\_field,\ GeometryField):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}LayerMapping\ does\ not\ support\ more\ than\ one\ GeometryField\ per\ "{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}model."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00241}00241\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ coordinate\ dimension\ of\ the\ geometry\ field.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ coord\_dim\ =\ model\_field.dim}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00244}00244\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ coord\_dim\ ==\ 3:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ gtype\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(ogr\_name\ +\ \textcolor{stringliteral}{"{}25D"{}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ gtype\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geomtype_1_1_o_g_r_geom_type}{OGRGeomType}}(ogr\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ GDALException:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Invalid\ mapping\ for\ GeometryField\ "{}\%s"{}.'}\ \%\ field\_name}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Making\ sure\ that\ the\ OGR\ Layer's\ Geometry\ is\ compatible.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ltype\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}.geom\_type}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ltype.name.startswith(gtype.name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a92dc19871e3d07f81bcf3b877e092cd5}{make\_multi}}(ltype,\ model\_field)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Invalid\ mapping\ geometry;\ model\ has\ \%s\%s,\ "{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}layer\ geometry\ type\ is\ \%s."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (fld\_name,\ \textcolor{stringliteral}{"{}(dim=3)"{}}\ \textcolor{keywordflow}{if}\ coord\_dim\ ==\ 3\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}},\ ltype)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ \`{}geom\_field`\ attribute\ w/the\ name\ of\ the\ model}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ field\ that\ is\ a\ Geometry.\ \ Also\ setting\ the\ coordinate}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dimension\ attribute.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}}\ =\ field\_name}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a9293e3f08fb150ced26c6cec59ba1ac0}{coord\_dim}}\ =\ coord\_dim}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields\_val\ =\ model\_field}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(model\_field,\ models.ForeignKey):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(ogr\_name,\ dict):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Is\ every\ given\ related\ model\ mapping\ field\ in\ the\ Layer?}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\_model\ =\ model\_field.remote\_field.model}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ rel\_name,\ ogr\_field\ \textcolor{keywordflow}{in}\ ogr\_name.items():}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ idx\ =\ check\_ogr\_fld(ogr\_field)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\_model.\_meta.get\_field(rel\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ FieldDoesNotExist:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'ForeignKey\ mapping\ field\ "{}\%s"{}\ not\ in\ \%s\ fields.'}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (rel\_name,\ rel\_model.\_\_class\_\_.\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields\_val\ =\ rel\_model}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{"{}ForeignKey\ mapping\ must\ be\ of\ dictionary\ type."{}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Is\ the\ model\ field\ type\ supported\ by\ LayerMapping?}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\_field.\_\_class\_\_\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_aa85ee56fed54849ff985c5a13d4052a7}{FIELD\_TYPES}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Django\ field\ type\ "{}\%s"{}\ has\ no\ OGR\ mapping\ (yet).'}\ \%\ fld\_name}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00295}00295\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Is\ the\ OGR\ field\ in\ the\ Layer?}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ idx\ =\ check\_ogr\_fld(ogr\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ogr\_field\ =\ ogr\_field\_types[idx]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Can\ the\ OGR\ field\ type\ be\ mapped\ to\ the\ Django\ field\ type?}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ issubclass(ogr\_field,\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_aa85ee56fed54849ff985c5a13d4052a7}{FIELD\_TYPES}}[model\_field.\_\_class\_\_]):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'OGR\ field\ "{}\%s"{}\ (of\ type\ \%s)\ cannot\ be\ mapped\ to\ Django\ \%s.'}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (ogr\_field,\ ogr\_field.\_\_name\_\_,\ fld\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields\_val\ =\ model\_field}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00307}00307\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a89a2344a4cf6080167f6f2c05a8661c3}{fields}}[field\_name]\ =\ fields\_val}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00309}00309\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00310}00310\ \ \ \ \ \textcolor{keyword}{def\ }check\_srs(self,\ source\_srs):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Check\ the\ compatibility\ of\ the\ given\ spatial\ reference\ object."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00312}00312\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(source\_srs,\ SpatialReference):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ sr\ =\ source\_srs}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(source\_srs,\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_acbbc11ace2a50d25d5fa3ef34632969d}{spatial\_backend}}.spatial\_ref\_sys()):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ sr\ =\ source\_srs.srs}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(source\_srs,\ (int,\ str)):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ sr\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1srs_1_1_spatial_reference}{SpatialReference}}(source\_srs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise\ just\ pulling\ the\ SpatialReference\ from\ the\ layer}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ sr\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}.srs}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00322}00322\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ sr:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(\textcolor{stringliteral}{"{}No\ source\ reference\ system\ defined."{}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sr}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00328}00328\ \ \ \ \ \textcolor{keyword}{def\ }check\_unique(self,\ unique):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Check\ the\ \`{}unique`\ keyword\ parameter\ -\/-\/\ may\ be\ a\ sequence\ or\ string."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(unique,\ (list,\ tuple)):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ List\ of\ fields\ to\ determine\ uniqueness\ with}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ attr\ \textcolor{keywordflow}{in}\ unique:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ attr\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a0946a1d5c44fc5647293bfb6dfed1b9e}{mapping}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(unique,\ str):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ a\ single\ field\ passed\ in.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ unique\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a0946a1d5c44fc5647293bfb6dfed1b9e}{mapping}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Unique\ keyword\ argument\ must\ be\ set\ with\ a\ tuple,\ list,\ or\ string."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00343}00343\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00344}00344\ \ \ \ \ \textcolor{comment}{\#\ Keyword\ argument\ retrieval\ routines.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00345}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a2e4aa507355c0e3b3da72dde9a9284b0}{00345}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a2e4aa507355c0e3b3da72dde9a9284b0}{feature\_kwargs}}(self,\ feat):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Given\ an\ OGR\ Feature,\ return\ a\ dictionary\ of\ keyword\ arguments\ for}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ constructing\ the\ mapped\ model.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00349}00349\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ keyword\ arguments\ for\ model\ construction.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Incrementing\ through\ each\ model\ field\ and\ OGR\ field\ in\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dictionary\ mapping.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\_name,\ ogr\_name\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a0946a1d5c44fc5647293bfb6dfed1b9e}{mapping}}.items():}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ model\_field\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a89a2344a4cf6080167f6f2c05a8661c3}{fields}}[field\_name]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00357}00357\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(model\_field,\ GeometryField):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Verify\ OGR\ geometry.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af91521785f7bfa0738fa8b3c0056f823}{verify\_geom}}(feat.geom,\ model\_field)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ GDALException:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(\textcolor{stringliteral}{"{}Could\ not\ retrieve\ geometry\ from\ feature."{}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(model\_field,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1base_1_1_model_base}{models.base.ModelBase}}):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ related\ \_model\_,\ not\ a\ field\ was\ passed\ in\ -\/-\/\ indicating}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ another\ mapping\ for\ the\ related\ Model.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a66fbc464e67b38ccf9caf47263f634f3}{verify\_fk}}(feat,\ model\_field,\ ogr\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise,\ verify\ OGR\ Field\ type.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a8d29bd6922c8bea1948639defac3fff5}{verify\_ogr\_field}}(feat[ogr\_name],\ model\_field)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ keyword\ arguments\ for\ the\ field\ name\ with\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ value\ obtained\ above.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[field\_name]\ =\ val}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00375}00375\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ kwargs}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00377}00377\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00378}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1719de7d9642b9b284a6396a7d862bf1}{00378}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1719de7d9642b9b284a6396a7d862bf1}{unique\_kwargs}}(self,\ kwargs):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00380}00380\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Given\ the\ feature\ keyword\ arguments\ (from\ \`{}feature\_kwargs\`{}),\ construct}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ return\ the\ uniqueness\ keyword\ arguments\ -\/-\/\ a\ subset\ of\ the\ feature}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00382}00382\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kwargs.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00383}00383\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}},\ str):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}:\ kwargs[self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}]\}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{fld:\ kwargs[fld]\ \textcolor{keywordflow}{for}\ fld\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}\}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00388}00388\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00389}00389\ \ \ \ \ \textcolor{comment}{\#\ Verification\ routines\ used\ in\ constructing\ model\ keyword\ arguments.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00390}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a8d29bd6922c8bea1948639defac3fff5}{00390}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a8d29bd6922c8bea1948639defac3fff5}{verify\_ogr\_field}}(self,\ ogr\_field,\ model\_field):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Verify\ if\ the\ OGR\ Field\ contents\ are\ acceptable\ to\ the\ model\ field.\ If}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ they\ are,\ return\ the\ verified\ value,\ otherwise\ raise\ an\ exception.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(ogr\_field,\ OFTString)\ \textcolor{keywordflow}{and}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ model\_field,\ (\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_char_field}{models.CharField}},\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_text_field}{models.TextField}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad1ebbbce26dcc1e06f07709ae1f7a5b0}{encoding}}\ \textcolor{keywordflow}{and}\ ogr\_field.value\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ encoding\ for\ OGR\ data\ sources\ may\ be\ specified\ here}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (e.g.,\ 'cp437'\ for\ Census\ Bureau\ boundary\ files).}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ force\_str(ogr\_field.value,\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad1ebbbce26dcc1e06f07709ae1f7a5b0}{encoding}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ ogr\_field.value}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_field.max\_length}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ val\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ len(val)\ >\ model\_field.max\_length}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_string}{InvalidString}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ model\ field\ maximum\ string\ length\ is\ \%s,\ given\ \%s\ characters."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (model\_field.name,\ model\_field.max\_length,\ len(val))}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(ogr\_field,\ OFTReal)\ \textcolor{keywordflow}{and}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ model\_field,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_decimal_field}{models.DecimalField}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Creating\ an\ instance\ of\ the\ Decimal\ value\ to\ use.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ d\ =\ Decimal(str(ogr\_field.value))}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ DecimalInvalidOperation:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_decimal}{InvalidDecimal}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Could\ not\ construct\ decimal\ from:\ \%s"{}}\ \%\ ogr\_field.value}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00423}00423\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ decimal\ value\ as\ a\ tuple.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ dtup\ =\ d.as\_tuple()}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ digits\ =\ dtup[1]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ d\_idx\ =\ dtup[2]\ \ \textcolor{comment}{\#\ index\ where\ the\ decimal\ is}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Maximum\ amount\ of\ precision,\ or\ digits\ to\ the\ left\ of\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ decimal.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ max\_prec\ =\ model\_field.max\_digits\ -\/\ model\_field.decimal\_places}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ digits\ to\ the\ left\ of\ the\ decimal\ place\ for\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ given\ decimal.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ d\_idx\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ n\_prec\ =\ len(digits[:d\_idx])}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ n\_prec\ =\ len(digits)\ +\ d\_idx}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00439}00439\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ more\ than\ the\ maximum\ digits\ allowed,\ then\ throw\ an}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ InvalidDecimal\ exception.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ n\_prec\ >\ max\_prec:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_decimal}{InvalidDecimal}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}A\ DecimalField\ with\ max\_digits\ \%d,\ decimal\_places\ \%d\ must\ "{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}round\ to\ an\ absolute\ value\ less\ than\ 10\string^\%d."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (model\_field.max\_digits,\ model\_field.decimal\_places,\ max\_prec)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ d}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(ogr\_field,\ (OFTReal,\ OFTString))\ \textcolor{keywordflow}{and}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ model\_field,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_integer_field}{models.IntegerField}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Attempt\ to\ convert\ any\ OFTReal\ and\ OFTString\ value\ to\ an}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ OFTInteger.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ int(ogr\_field.value)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_invalid_integer}{InvalidInteger}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Could\ not\ construct\ integer\ from:\ \%s"{}}\ \%\ ogr\_field.value}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ ogr\_field.value}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ val}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00463}00463\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00464}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a66fbc464e67b38ccf9caf47263f634f3}{00464}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a66fbc464e67b38ccf9caf47263f634f3}{verify\_fk}}(self,\ feat,\ rel\_model,\ rel\_mapping):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00466}00466\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Given\ an\ OGR\ Feature,\ the\ related\ model\ and\ its\ dictionary\ mapping,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00467}00467\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ retrieve\ the\ related\ model\ for\ the\ ForeignKey\ mapping.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ It\ is\ expensive\ to\ retrieve\ a\ model\ for\ every\ record\ -\/-\/}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ explore\ if\ an\ efficient\ mechanism\ exists\ for\ caching\ related}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ ForeignKey\ models.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00472}00472\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Constructing\ and\ verifying\ the\ related\ model\ keyword\ arguments.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ fk\_kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\_name,\ ogr\_name\ \textcolor{keywordflow}{in}\ rel\_mapping.items():}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ fk\_kwargs[field\_name]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a8d29bd6922c8bea1948639defac3fff5}{verify\_ogr\_field}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ feat[ogr\_name],\ rel\_model.\_meta.get\_field(field\_name)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00479}00479\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Attempting\ to\ retrieve\ and\ return\ the\ related\ model.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ rel\_model.objects.using(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}}).get(**fk\_kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ObjectDoesNotExist:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_missing_foreign_key}{MissingForeignKey}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}No\ ForeignKey\ \%s\ model\ found\ with\ keyword\ arguments:\ \%s"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (rel\_model.\_\_name\_\_,\ fk\_kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00489}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af91521785f7bfa0738fa8b3c0056f823}{00489}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_af91521785f7bfa0738fa8b3c0056f823}{verify\_geom}}(self,\ geom,\ model\_field):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Verify\ the\ geometry\ -\/-\/\ construct\ and\ return\ a\ GeometryCollection}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ necessary\ (for\ example\ if\ the\ model\ field\ is\ MultiPolygonField\ while}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ mapped\ shapefile\ only\ contains\ Polygons).}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00494}00494\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Measured\ geometries\ are\ not\ yet\ supported\ by\ GeoDjango\ models.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ geom.is\_measured:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ geom.set\_measured(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Downgrade\ a\ 3D\ geom\ to\ a\ 2D\ one,\ if\ necessary.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a9293e3f08fb150ced26c6cec59ba1ac0}{coord\_dim}}\ ==\ 2\ \textcolor{keywordflow}{and}\ geom.is\_3d:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ geom.set\_3d(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a92dc19871e3d07f81bcf3b877e092cd5}{make\_multi}}(geom.geom\_type,\ model\_field):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Constructing\ a\ multi-\/geometry\ type\ to\ contain\ the\ single\ geometry}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ multi\_type\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ac980d7755432f559b1b7329f40358cbb}{MULTI\_TYPES}}[geom.geom\_type.num]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ g\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geometries_1_1_o_g_r_geometry}{OGRGeometry}}(multi\_type)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ g.add(geom)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ g\ =\ geom}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Transforming\ the\ geometry\ with\ our\ Coordinate\ Transformation\ object,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ but\ only\ if\ the\ class\ variable\ \`{}transform`\ is\ set\ w/a\ CoordTransform}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ object.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a65ece0a1825a6de66c8701064c954937}{transform}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ g.transform(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a65ece0a1825a6de66c8701064c954937}{transform}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00516}00516\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Returning\ the\ WKT\ of\ the\ geometry.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ g.wkt}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00520}00520\ \ \ \ \ \textcolor{comment}{\#\ Other\ model\ methods.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00521}00521\ \ \ \ \ \textcolor{keyword}{def\ }coord\_transform(self):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Return\ the\ coordinate\ transformation\ object."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ SpatialRefSys\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_acbbc11ace2a50d25d5fa3ef34632969d}{spatial\_backend}}.spatial\_ref\_sys()}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ target\ spatial\ reference\ system}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ target\_srs\ =\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SpatialRefSys.objects.using(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .get(srid=self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ad5456971fd97e1d4d80563c8a247df26}{geo\_field}}.srid)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .srs}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Creating\ the\ CoordTransform\ object}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1srs_1_1_coord_transform}{CoordTransform}}(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_acd74086bfb07e4c1bec54a51898861ca}{source\_srs}},\ target\_srs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Could\ not\ translate\ between\ the\ data\ source\ and\ model\ geometry."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ exc}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00538}00538\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00539}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ab5d515f3dc057ce74e12bf8a1ac166bc}{00539}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ab5d515f3dc057ce74e12bf8a1ac166bc}{geometry\_field}}(self):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00541}00541\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ GeometryField\ instance\ associated\ with\ the\ geographic}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00542}00542\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ column.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00543}00543\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ \`{}get\_field()`\ on\ the\ model's\ options\ so\ that\ we}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ get\ the\ correct\ field\ instance\ if\ there's\ model\ inheritance.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ opts\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}.\_meta}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ opts.get\_field(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00548}00548\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00549}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a92dc19871e3d07f81bcf3b877e092cd5}{00549}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a92dc19871e3d07f81bcf3b877e092cd5}{make\_multi}}(self,\ geom\_type,\ model\_field):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00551}00551\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Given\ the\ OGRGeomType\ for\ a\ geometry\ and\ its\ associated\ GeometryField,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00552}00552\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ determine\ whether\ the\ geometry\ should\ be\ turned\ into\ a}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00553}00553\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ GeometryCollection.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00554}00554\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ geom\_type.num\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ac980d7755432f559b1b7329f40358cbb}{MULTI\_TYPES}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ model\_field.\_\_class\_\_.\_\_name\_\_\ ==\ \textcolor{stringliteral}{"{}Multi\%s"{}}\ \%\ geom\_type.django}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00559}00559\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00560}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1a9d38ca8cbbb0a16d032c0bd52b671d}{00560}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1a9d38ca8cbbb0a16d032c0bd52b671d}{save}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ verbose=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ fid\_range=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ step=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ progress=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ silent=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ stream=sys.stdout,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ strict=False,}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00569}00569\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00571}00571\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Save\ the\ contents\ from\ the\ OGR\ DataSource\ Layer\ into\ the\ database}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ according\ to\ the\ mapping\ dictionary\ given\ at\ initialization.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00573}00573\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00574}00574\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Keyword\ Parameters:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00575}00575\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ verbose:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00576}00576\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ If\ set,\ information\ will\ be\ printed\ subsequent\ to\ each\ model\ save}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00577}00577\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ executed\ on\ the\ database.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00578}00578\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00579}00579\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ fid\_range:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00580}00580\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ May\ be\ set\ with\ a\ slice\ or\ tuple\ of\ (begin,\ end)\ feature\ ID's\ to\ map}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00581}00581\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ from\ the\ data\ source.\ In\ other\ words,\ this\ keyword\ enables\ the\ user}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00582}00582\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ to\ selectively\ import\ a\ subset\ range\ of\ features\ in\ the\ geographic}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00583}00583\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ data\ source.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00584}00584\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00585}00585\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ step:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00586}00586\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ If\ set\ with\ an\ integer,\ transactions\ will\ occur\ at\ every\ step}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00587}00587\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ interval.\ For\ example,\ if\ step=1000,\ a\ commit\ would\ occur\ after}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00588}00588\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ the\ 1,000th\ feature,\ the\ 2,000th\ feature\ etc.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00589}00589\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ progress:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00591}00591\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ When\ this\ keyword\ is\ set,\ status\ information\ will\ be\ printed\ giving}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00592}00592\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ the\ number\ of\ features\ processed\ and\ successfully\ saved.\ By\ default,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00593}00593\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ progress\ information\ will\ pe\ printed\ every\ 1000\ features\ processed,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00594}00594\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ however,\ this\ default\ may\ be\ overridden\ by\ setting\ this\ keyword\ with}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00595}00595\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ an\ integer\ for\ the\ desired\ interval.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00596}00596\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00597}00597\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ stream:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00598}00598\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Status\ information\ will\ be\ written\ to\ this\ file\ handle.\ Defaults\ to}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00599}00599\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ using\ \`{}sys.stdout\`{},\ but\ any\ object\ with\ a\ \`{}write\`{}\ method\ is}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00600}00600\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ supported.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00601}00601\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00602}00602\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ silent:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00603}00603\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ By\ default,\ non-\/fatal\ error\ notifications\ are\ printed\ to\ stdout,\ but}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00604}00604\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ this\ keyword\ may\ be\ set\ to\ disable\ these\ notifications.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00605}00605\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00606}00606\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ strict:}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00607}00607\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Execution\ of\ the\ model\ mapping\ will\ cease\ upon\ the\ first\ error}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00608}00608\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ encountered.\ The\ default\ behavior\ is\ to\ attempt\ to\ continue.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00609}00609\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ default\ Feature\ ID\ range.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ default\_range\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1d78026385d4c523afc0ecc68495eece}{check\_fid\_range}}(fid\_range)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00612}00612\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ progress\ interval,\ if\ requested.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ progress:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ progress\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ isinstance(progress,\ int):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ progress\_interval\ =\ 1000}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ progress\_interval\ =\ progress}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00619}00619\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_save(feat\_range=default\_range,\ num\_feat=0,\ num\_saved=0):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ feat\_range:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ layer\_iter\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}[feat\_range]}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ layer\_iter\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00625}00625\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feat\ \textcolor{keywordflow}{in}\ layer\_iter:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ num\_feat\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ keyword\ arguments}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a2e4aa507355c0e3b3da72dde9a9284b0}{feature\_kwargs}}(feat)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LayerMapError\ \textcolor{keyword}{as}\ msg:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Something\ borked\ the\ validation}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ strict:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ silent:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Ignoring\ Feature\ ID\ \%s\ because:\ \%s\(\backslash\)n"{}}\ \%\ (feat.fid,\ msg)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Constructing\ the\ model\ using\ the\ keyword\ args}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ is\_update\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_ada2ecb7ba44a919119a597a2d263ec06}{unique}}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ want\ unique\ models\ on\ a\ particular\ field,}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ handle\ the\ geometry\ appropriately.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ keyword\ arguments\ and\ retrieving}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ unique\ model.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ u\_kwargs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a1719de7d9642b9b284a6396a7d862bf1}{unique\_kwargs}}(kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}.objects.using(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}}).get(**u\_kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ is\_update\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Getting\ the\ geometry\ (in\ OGR\ form),\ creating}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ one\ from\ the\ kwargs\ WKT,\ adding\ in\ additional}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ geometries,\ and\ update\ the\ attribute\ with\ the}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ just-\/updated\ geometry\ WKT.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ geom\_value\ =\ getattr(m,\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ geom\_value\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ geom\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geometries_1_1_o_g_r_geometry}{OGRGeometry}}(kwargs[self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}}])}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ geom\ =\ geom\_value.ogr}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1gdal_1_1geometries_1_1_o_g_r_geometry}{OGRGeometry}}(kwargs[self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}}])}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ g\ \textcolor{keywordflow}{in}\ new:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ geom.add(g)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(m,\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5420c2c5d56a73bf9a4e5163a92b3365}{geom\_field}},\ geom.wkt)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ObjectDoesNotExist:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ unique\ model\ exists\ yet,\ create.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}(**kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a4f3e8654c1359475ed5e2575bfff0fa6}{model}}(**kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00670}00670\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Attempting\ to\ save.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m.save(using=self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a5436c7045c0ea29c2fd57c058d8681e9}{using}})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ num\_saved\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s:\ \%s\(\backslash\)n"{}}\ \%\ (\textcolor{stringliteral}{"{}Updated"{}}\ \textcolor{keywordflow}{if}\ is\_update\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}Saved"{}},\ m)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ msg:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ strict:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Bailing\ out\ if\ the\ \`{}strict`\ keyword\ is\ set.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ silent:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Failed\ to\ save\ the\ feature\ (id:\ \%s)\ into\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}model\ with\ the\ keyword\ arguments:\(\backslash\)n"{}}\ \%\ feat.fid}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(\textcolor{stringliteral}{"{}\%s\(\backslash\)n"{}}\ \%\ kwargs)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ silent:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Failed\ to\ save\ \%s:\(\backslash\)n\ \%s\(\backslash\)nContinuing\(\backslash\)n"{}}\ \%\ (kwargs,\ msg)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00693}00693\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Printing\ progress\ information,\ if\ requested.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ progress\ \textcolor{keywordflow}{and}\ num\_feat\ \%\ progress\_interval\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Processed\ \%d\ features,\ saved\ \%d\ ...\(\backslash\)n"{}}\ \%\ (num\_feat,\ num\_saved)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00699}00699\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ used\ for\ status\ output\ purposes\ -\/-\/\ incremental\ saving\ uses}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ values\ returned\ here.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ num\_saved,\ num\_feat}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00703}00703\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a78151231ca0b131df43930c51eeab152}{transaction\_decorator}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \ \ \ \ \_save\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_a78151231ca0b131df43930c51eeab152}{transaction\_decorator}}(\_save)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00706}00706\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ nfeat\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_mapping_adb583b6aa18d41d8ce4987782f1dc288}{layer}}.num\_feat}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ step\ \textcolor{keywordflow}{and}\ isinstance(step,\ int)\ \textcolor{keywordflow}{and}\ step\ <\ nfeat:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Incremental\ saving\ is\ requested\ at\ the\ given\ interval\ (step)}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ default\_range:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1gis_1_1utils_1_1layermapping_1_1_layer_map_error}{LayerMapError}}(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ \`{}step`\ keyword\ may\ not\ be\ used\ in\ conjunction\ with\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\`{}fid\_range`\ keyword."{}}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ beg,\ num\_feat,\ num\_saved\ =\ (0,\ 0,\ 0)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ indices\ =\ range(step,\ nfeat,\ step)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \ \ \ \ n\_i\ =\ len(indices)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00718}00718\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ end\ \textcolor{keywordflow}{in}\ enumerate(indices):}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Constructing\ the\ slice\ to\ use\ for\ this\ step;\ the\ last\ slice}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ special\ (e.g,\ [100:]\ instead\ of\ [90:100]).}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ i\ +\ 1\ ==\ n\_i:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_slice\ =\ slice(beg,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00724}00724\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00725}00725\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_slice\ =\ slice(beg,\ end)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00726}00726\ }
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ num\_feat,\ num\_saved\ =\ \_save(step\_slice,\ num\_feat,\ num\_saved)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ beg\ =\ end}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:\ \ \textcolor{comment}{\#\ Deliberately\ catch\ everything}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream.write(}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\(\backslash\)nFailed\ to\ save\ slice:\ \%s\(\backslash\)n"{}}\ \%\ (\textcolor{stringliteral}{"{}=-\/"{}}\ *\ 20,\ step\_slice)}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise,\ just\ calling\ the\ previously\ defined\ \_save()\ function.}}
+\DoxyCodeLine{\Hypertarget{layermapping_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ \_save()}
+
+\end{DoxyCode}

@@ -1,0 +1,848 @@
+\doxysection{resolvers.\+py}
+\hypertarget{resolvers_8py_source}{}\label{resolvers_8py_source}\index{venv/lib/python3.13/site-\/packages/django/urls/resolvers.py@{venv/lib/python3.13/site-\/packages/django/urls/resolvers.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00001}\doxymbox{\hyperlink{namespacedjango_1_1urls_1_1resolvers}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00002}00002\ \textcolor{stringliteral}{This\ module\ converts\ requested\ URLs\ to\ callback\ view\ functions.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00003}00003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00004}00004\ \textcolor{stringliteral}{URLResolver\ is\ the\ main\ class\ here.\ Its\ resolve()\ method\ takes\ a\ URL\ (as}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00005}00005\ \textcolor{stringliteral}{a\ string)\ and\ returns\ a\ ResolverMatch\ object\ which\ provides\ access\ to\ all}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00006}00006\ \textcolor{stringliteral}{attributes\ of\ the\ resolved\ URL\ match.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00007}00007\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00009}00009\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00010}00010\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00011}00011\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00012}00012\ \textcolor{keyword}{import}\ string}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00013}00013\ \textcolor{keyword}{from}\ importlib\ \textcolor{keyword}{import}\ import\_module}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00014}00014\ \textcolor{keyword}{from}\ pickle\ \textcolor{keyword}{import}\ PicklingError}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00015}00015\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ quote}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceasgiref_1_1local}{asgiref.local}}\ \textcolor{keyword}{import}\ Local}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1checks}{django.core.checks}}\ \textcolor{keyword}{import}\ Error,\ Warning}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1checks_1_1urls}{django.core.checks.urls}}\ \textcolor{keyword}{import}\ check\_resolver}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ MultiValueDict}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1http}{django.utils.http}}\ \textcolor{keyword}{import}\ RFC3986\_SUBDELIMS,\ escape\_leading\_slashes}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile,\ normalize}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1translation}{django.utils.translation}}\ \textcolor{keyword}{import}\ get\_language}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00029}00029\ \textcolor{keyword}{from}\ .converters\ \textcolor{keyword}{import}\ get\_converters}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00030}00030\ \textcolor{keyword}{from}\ .exceptions\ \textcolor{keyword}{import}\ NoReverseMatch,\ Resolver404}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00031}00031\ \textcolor{keyword}{from}\ .utils\ \textcolor{keyword}{import}\ get\_callable}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00034}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match}{00034}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match}{ResolverMatch}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ args,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ kwargs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ url\_name=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ app\_names=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ namespaces=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ route=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ tried=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ captured\_kwargs=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ extra\_kwargs=None,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00047}00047\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a02471ad64746446c9744f2ce932ffb8d}{func}}\ =\ func}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a5d6155cf15ae097c39d8d58b6beb8d14}{args}}\ =\ args}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a46889ada085ba3776de1850f52608776}{kwargs}}\ =\ kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a862fd35029bb1d1d536f86da21d6ebdd}{url\_name}}\ =\ url\_name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_adfe8c04c50f2a6e3f83e26438a3fda4f}{route}}\ =\ route}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a133bb8355ae67e448f1f6ce6643a5d86}{tried}}\ =\ tried}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_ad1bfa7e83160f730444a659d7d308bec}{captured\_kwargs}}\ =\ captured\_kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a24499e7a49d14a19b1783b043b1bb14e}{extra\_kwargs}}\ =\ extra\_kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ a\ URLRegexResolver\ doesn't\ have\ a\ namespace\ or\ app\_name,\ it\ passes}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in\ an\ empty\ value.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a6aea57c811e86eac69503cae647ce338}{app\_names}}\ =\ [x\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ app\_names\ \textcolor{keywordflow}{if}\ x]\ \textcolor{keywordflow}{if}\ app\_names\ \textcolor{keywordflow}{else}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_add8c647b8eaea4f50619ebe65bd2beb8}{app\_name}}\ =\ \textcolor{stringliteral}{"{}:"{}}.join(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a6aea57c811e86eac69503cae647ce338}{app\_names}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_acf0f06a845ae8960e0bc94df460f1377}{namespaces}}\ =\ [x\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ namespaces\ \textcolor{keywordflow}{if}\ x]\ \textcolor{keywordflow}{if}\ namespaces\ \textcolor{keywordflow}{else}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a8e0b4d3436b8490975f6b608792c4c1b}{namespace}}\ =\ \textcolor{stringliteral}{"{}:"{}}.join(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_acf0f06a845ae8960e0bc94df460f1377}{namespaces}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(func,\ \textcolor{stringliteral}{"{}view\_class"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ func\ =\ func.view\_class}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(func,\ \textcolor{stringliteral}{"{}\_\_name\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ class-\/based\ view}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a8f57c8188f4f7ac07441a1b8f70a1e38}{\_func\_path}}\ =\ func.\_\_class\_\_.\_\_module\_\_\ +\ \textcolor{stringliteral}{"{}."{}}\ +\ func.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ function-\/based\ view}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a8f57c8188f4f7ac07441a1b8f70a1e38}{\_func\_path}}\ =\ func.\_\_module\_\_\ +\ \textcolor{stringliteral}{"{}."{}}\ +\ func.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ view\_path\ =\ url\_name\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a8f57c8188f4f7ac07441a1b8f70a1e38}{\_func\_path}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a69f822d1c8b147652f531e3cb6369992}{view\_name}}\ =\ \textcolor{stringliteral}{"{}:"{}}.join([*self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_acf0f06a845ae8960e0bc94df460f1377}{namespaces}},\ view\_path])}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00075}00075\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00076}00076\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getitem\_\_(self,\ index):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a02471ad64746446c9744f2ce932ffb8d}{func}},\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a5d6155cf15ae097c39d8d58b6beb8d14}{args}},\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a46889ada085ba3776de1850f52608776}{kwargs}})[index]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00078}00078\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00079}00079\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a02471ad64746446c9744f2ce932ffb8d}{func}},\ functools.partial):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ func\ =\ repr(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a02471ad64746446c9744f2ce932ffb8d}{func}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ func\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a8f57c8188f4f7ac07441a1b8f70a1e38}{\_func\_path}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ResolverMatch(func=\%s,\ args=\%r,\ kwargs=\%r,\ url\_name=\%r,\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}app\_names=\%r,\ namespaces=\%r,\ route=\%r\%s\%s)"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a5d6155cf15ae097c39d8d58b6beb8d14}{args}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a46889ada085ba3776de1850f52608776}{kwargs}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a862fd35029bb1d1d536f86da21d6ebdd}{url\_name}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a6aea57c811e86eac69503cae647ce338}{app\_names}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_acf0f06a845ae8960e0bc94df460f1377}{namespaces}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_adfe8c04c50f2a6e3f83e26438a3fda4f}{route}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{},\ captured\_kwargs=\{self.captured\_kwargs!r\}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_ad1bfa7e83160f730444a659d7d308bec}{captured\_kwargs}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{},\ extra\_kwargs=\{self.extra\_kwargs!r\}"{}}\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match_a24499e7a49d14a19b1783b043b1bb14e}{extra\_kwargs}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00104}00104\ \ \ \ \ \textcolor{keyword}{def\ }\_\_reduce\_ex\_\_(self,\ protocol):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ PicklingError(f\textcolor{stringliteral}{"{}Cannot\ pickle\ \{self.\_\_class\_\_.\_\_qualname\_\_\}."{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00108}00108\ \textcolor{keyword}{def\ }get\_resolver(urlconf=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00109}00109\ \ \ \ \ \textcolor{keywordflow}{if}\ urlconf\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ urlconf\ =\ settings.ROOT\_URLCONF}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00111}00111\ \ \ \ \ \textcolor{keywordflow}{return}\ \_get\_cached\_resolver(urlconf)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00114}00114\ \textcolor{preprocessor}{@functools.cache}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00115}00115\ \textcolor{keyword}{def\ }\_get\_cached\_resolver(urlconf=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00116}00116\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver}{URLResolver}}(\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern}{RegexPattern}}(\textcolor{stringliteral}{r"{}\string^/"{}}),\ urlconf)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00119}00119\ \textcolor{preprocessor}{@functools.cache}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00120}00120\ \textcolor{keyword}{def\ }get\_ns\_resolver(ns\_pattern,\ resolver,\ converters):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00121}00121\ \ \ \ \ \textcolor{comment}{\#\ Build\ a\ namespaced\ resolver\ for\ the\ given\ parent\ URLconf\ pattern.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00122}00122\ \ \ \ \ \textcolor{comment}{\#\ This\ makes\ it\ possible\ to\ have\ captured\ parameters\ in\ the\ parent}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00123}00123\ \ \ \ \ \textcolor{comment}{\#\ URLconf\ pattern.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00124}00124\ \ \ \ \ pattern\ =\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern}{RegexPattern}}(ns\_pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00125}00125\ \ \ \ \ pattern.converters\ =\ dict(converters)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00126}00126\ \ \ \ \ ns\_resolver\ =\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver}{URLResolver}}(pattern,\ resolver.url\_patterns)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00127}00127\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver}{URLResolver}}(\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern}{RegexPattern}}(\textcolor{stringliteral}{r"{}\string^/"{}}),\ [ns\_resolver])}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00130}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor}{00130}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor}{LocaleRegexDescriptor}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00131}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor_a8d41437a3151a334ef9e050b13ec5441}{00131}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor_a8d41437a3151a334ef9e050b13ec5441}{\_\_get\_\_}}(self,\ instance,\ cls=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00133}00133\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ compiled\ regular\ expression\ based\ on\ the\ active\ language.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00134}00134\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ instance\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ As\ a\ performance\ optimization,\ if\ the\ given\ regex\ string\ is\ a\ regular}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ string\ (not\ a\ lazily-\/translated\ string\ proxy),\ compile\ it\ once\ and}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ avoid\ per-\/language\ compilation.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ pattern\ =\ instance.\_regex}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(pattern,\ str):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ instance.\_\_dict\_\_[\textcolor{stringliteral}{"{}regex"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor_a3a154c7428e95de3ce49a98bef64f535}{\_compile}}(pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ instance.\_\_dict\_\_[\textcolor{stringliteral}{"{}regex"{}}]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ instance.\_regex\_dict:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ instance.\_regex\_dict[language\_code]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor_a3a154c7428e95de3ce49a98bef64f535}{\_compile}}(str(pattern))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ instance.\_regex\_dict[language\_code]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00149}00149\ \ \ \ \ \textcolor{keyword}{def\ }\_compile(self,\ regex):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ re.compile(regex)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ re.error\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{'"{}\{regex\}"{}\ is\ not\ a\ valid\ regular\ expression:\ \{e\}'}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00158}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin}{00158}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin}{CheckURLMixin}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00159}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{00159}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Format\ the\ URL\ pattern\ for\ display\ in\ warning\ messages.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ description\ =\ \textcolor{stringliteral}{"{}'\{\}'"{}}.format(self)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a5430ee34541b4f7502596246719257fe}{name}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ description\ +=\ \textcolor{stringliteral}{"{}\ [name='\{\}']"{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a5430ee34541b4f7502596246719257fe}{name}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ description}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00168}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a978f04f1ff4f29aa18eeef579abb7d11}{00168}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a978f04f1ff4f29aa18eeef579abb7d11}{\_check\_pattern\_startswith\_slash}}(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ that\ the\ pattern\ does\ not\ begin\ with\ a\ forward\ slash.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ settings.APPEND\_SLASH:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Skip\ check\ as\ it\ can\ be\ useful\ to\ start\ a\ URL\ pattern\ with\ a}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ slash\ when\ APPEND\_SLASH=False.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\_regex.startswith((\textcolor{stringliteral}{"{}/"{}},\ \textcolor{stringliteral}{"{}\string^/"{}},\ \textcolor{stringliteral}{"{}\string^\(\backslash\)\(\backslash\)/"{}}))\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\_regex.endswith(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ warning\ =\ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \{\}\ has\ a\ route\ beginning\ with\ a\ '/'.\ Remove\ this\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}slash\ as\ it\ is\ unnecessary.\ If\ this\ pattern\ is\ targeted\ in\ an\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}include(),\ ensure\ the\ include()\ pattern\ has\ a\ trailing\ '/'."{}}.format(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ id=\textcolor{stringliteral}{"{}urls.W002"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [warning]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00192}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern}{00192}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern}{RegexPattern}}(\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin}{CheckURLMixin}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00193}00193\ \ \ \ \ regex\ =\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_descriptor}{LocaleRegexDescriptor}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00195}00195\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ regex,\ name=None,\ is\_endpoint=False):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_adbc79b617126fc66ef59b127bab96024}{\_regex}}\ =\ regex}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_ad42c36ce77ae86387bb3c341b2475c20}{\_regex\_dict}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a6c23cba1a452a2fcc95c68c1d3552e71}{\_is\_endpoint}}\ =\ is\_endpoint}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a5430ee34541b4f7502596246719257fe}{name}}\ =\ name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a57c4c2cd89b3b4c7033a0485b10bb168}{converters}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00201}00201\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00202}00202\ \ \ \ \ \textcolor{keyword}{def\ }match(self,\ path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ match\ =\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a7c7c0515c18bcdef79e26d0b8109e0b7}{regex}}.fullmatch(path)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a6c23cba1a452a2fcc95c68c1d3552e71}{\_is\_endpoint}}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a7c7c0515c18bcdef79e26d0b8109e0b7}{regex}}.pattern.endswith(\textcolor{stringliteral}{"{}\$"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a7c7c0515c18bcdef79e26d0b8109e0b7}{regex}}.search(path)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ are\ any\ named\ groups,\ use\ those\ as\ kwargs,\ ignoring}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ non-\/named\ groups.\ Otherwise,\ pass\ all\ non-\/named\ arguments\ as}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ positional\ arguments.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ match.groupdict()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ ()\ \textcolor{keywordflow}{if}\ kwargs\ \textcolor{keywordflow}{else}\ match.groups()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{k:\ v\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ kwargs.items()\ \textcolor{keywordflow}{if}\ v\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path[match.end()\ :],\ args,\ kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00217}00217\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00218}00218\ \ \ \ \ \textcolor{keyword}{def\ }check(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ warnings\ =\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ warnings.extend(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a978f04f1ff4f29aa18eeef579abb7d11}{\_check\_pattern\_startswith\_slash}}())}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_a6c23cba1a452a2fcc95c68c1d3552e71}{\_is\_endpoint}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.extend(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_afc8e391fb4ddd3b6f3277763af662ba6}{\_check\_include\_trailing\_dollar}}())}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ warnings}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00225}00225\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_include\_trailing\_dollar(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_adbc79b617126fc66ef59b127bab96024}{\_regex}}.endswith(\textcolor{stringliteral}{"{}\$"{}})\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_adbc79b617126fc66ef59b127bab96024}{\_regex}}.endswith(\textcolor{stringliteral}{r"{}\(\backslash\)\$"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \{\}\ uses\ include\ with\ a\ route\ ending\ with\ a\ '\$'.\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Remove\ the\ dollar\ from\ the\ route\ to\ avoid\ problems\ including\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}URLs."{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}()),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ id=\textcolor{stringliteral}{"{}urls.W001"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00238}00238\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_regex_pattern_adbc79b617126fc66ef59b127bab96024}{\_regex}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00241}00241\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00242}00242\ \_PATH\_PARAMETER\_COMPONENT\_RE\ =\ \_lazy\_re\_compile(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00243}00243\ \ \ \ \ \textcolor{stringliteral}{r"{}<(?:(?P<converter>[\string^>:]+):)?(?P<parameter>[\string^>]+)>"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00244}00244\ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00245}00245\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00246}00246\ whitespace\_set\ =\ frozenset(string.whitespace)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00247}00247\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00249}00249\ \textcolor{preprocessor}{@functools.lru\_cache}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00250}\doxymbox{\hyperlink{namespacedjango_1_1urls_1_1resolvers_a32f0f256e2f995b880025a45466d233f}{00250}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1urls_1_1resolvers_a32f0f256e2f995b880025a45466d233f}{\_route\_to\_regex}}(route,\ is\_endpoint):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00251}00251\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ Convert\ a\ path\ pattern\ into\ a\ regular\ expression.\ Return\ the\ regular}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ expression\ and\ a\ dictionary\ mapping\ the\ capture\ names\ to\ the\ converters.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00254}00254\ \textcolor{stringliteral}{\ \ \ \ For\ example,\ 'foo/<int:pk>'\ returns\ '\string^foo\(\backslash\)\(\backslash\)/(?P<pk>[0-\/9]+)'}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ and\ \{'pk':\ <django.urls.converters.IntConverter>\}.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00257}00257\ \ \ \ \ parts\ =\ [\textcolor{stringliteral}{"{}\string^"{}}]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00258}00258\ \ \ \ \ all\_converters\ =\ get\_converters()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00259}00259\ \ \ \ \ converters\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00260}00260\ \ \ \ \ previous\_end\ =\ 0}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00261}00261\ \ \ \ \ \textcolor{keywordflow}{for}\ match\_\ \textcolor{keywordflow}{in}\ \_PATH\_PARAMETER\_COMPONENT\_RE.finditer(route):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ whitespace\_set.isdisjoint(match\_[0]):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}URL\ route\ \{route!r\}\ cannot\ contain\ whitespace\ in\ angle\ brackets\ <…>."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Default\ to\ make\ converter\ "{}str"{}\ if\ unspecified\ (parameter\ always}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ matches\ something).}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ raw\_converter,\ parameter\ =\ match\_.groups(default=\textcolor{stringliteral}{"{}str"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ parameter.isidentifier():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}URL\ route\ \{route!r\}\ uses\ parameter\ name\ \{parameter!r\}\ which\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}isn't\ a\ valid\ Python\ identifier."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ converter\ =\ all\_converters[raw\_converter]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}URL\ route\ \{route!r\}\ uses\ invalid\ converter\ \{raw\_converter!r\}."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ converters[parameter]\ =\ converter}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00281}00281\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ start,\ end\ =\ match\_.span()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ parts.append(re.escape(route[previous\_end:start]))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ previous\_end\ =\ end}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ parts.append(f\textcolor{stringliteral}{"{}(?P<\{parameter\}>\{converter.regex\})"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00287}00287\ \ \ \ \ parts.append(re.escape(route[previous\_end:]))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00288}00288\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_endpoint:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ parts.append(\textcolor{stringliteral}{r"{}\(\backslash\)Z"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00290}00290\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}.join(parts),\ converters}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00292}00292\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00293}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_route_descriptor}{00293}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_route_descriptor}{LocaleRegexRouteDescriptor}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00294}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_route_descriptor_a56c8e28ca69abe397ab64f8c72b89263}{00294}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_route_descriptor_a56c8e28ca69abe397ab64f8c72b89263}{\_\_get\_\_}}(self,\ instance,\ cls=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ compiled\ regular\ expression\ based\ on\ the\ active\ language.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ instance\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ As\ a\ performance\ optimization,\ if\ the\ given\ route\ is\ a\ regular\ string}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (not\ a\ lazily-\/translated\ string\ proxy),\ compile\ it\ once\ and\ avoid}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ per-\/language\ compilation.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(instance.\_route,\ str):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ instance.\_\_dict\_\_[\textcolor{stringliteral}{"{}regex"{}}]\ =\ re.compile(instance.\_regex)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ instance.\_\_dict\_\_[\textcolor{stringliteral}{"{}regex"{}}]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ instance.\_regex\_dict:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ instance.\_regex\_dict[language\_code]\ =\ re.compile(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1urls_1_1resolvers_a32f0f256e2f995b880025a45466d233f}{\_route\_to\_regex}}(str(instance.\_route),\ instance.\_is\_endpoint)[0]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ instance.\_regex\_dict[language\_code]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00312}00312\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00313}00313\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00314}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern}{00314}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern}{RoutePattern}}(\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin}{CheckURLMixin}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00315}00315\ \ \ \ \ regex\ =\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_regex_route_descriptor}{LocaleRegexRouteDescriptor}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00317}00317\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ route,\ name=None,\ is\_endpoint=False):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}}\ =\ route}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a1ec5cbaa5a60037eaf711f9eb3634487}{\_regex}},\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a3159ab4e3c473dc537bf796a1f75a186}{converters}}\ =\ \doxymbox{\hyperlink{namespacedjango_1_1urls_1_1resolvers_a32f0f256e2f995b880025a45466d233f}{\_route\_to\_regex}}(str(route),\ is\_endpoint)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a985454441381dfa5e9e56fa9cd896683}{\_regex\_dict}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a1f9312ecb1068585a0cdcd2dbeb85f6b}{\_is\_endpoint}}\ =\ is\_endpoint}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a5430ee34541b4f7502596246719257fe}{name}}\ =\ name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00323}00323\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00324}00324\ \ \ \ \ \textcolor{keyword}{def\ }match(self,\ path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ use\ regex\ overhead\ if\ there\ are\ converters.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a3159ab4e3c473dc537bf796a1f75a186}{converters}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match\ :=\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a13e4515cd06bce9e71edee5f7feecc65}{regex}}.search(path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ RoutePattern\ doesn't\ allow\ non-\/named\ groups\ so\ args\ are}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ignored.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ match.groupdict()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ kwargs.items():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ converter\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a3159ab4e3c473dc537bf796a1f75a186}{converters}}[key]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[key]\ =\ converter.to\_python(value)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path[match.end()\ :],\ (),\ kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ this\ is\ an\ endpoint,\ the\ path\ should\ be\ exactly\ the\ same\ as\ the}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ route.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_a1f9312ecb1068585a0cdcd2dbeb85f6b}{\_is\_endpoint}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}}\ ==\ path:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}},\ (),\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ this\ isn't\ an\ endpoint,\ the\ path\ should\ start\ with\ the\ route.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.startswith(route\ :=\ str(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}})):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path.removeprefix(route),\ (),\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00348}00348\ \ \ \ \ \textcolor{keyword}{def\ }check(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ warnings\ =\ [}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ *self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a978f04f1ff4f29aa18eeef579abb7d11}{\_check\_pattern\_startswith\_slash}}(),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ *self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_ab37f2d84f9a7e0a64373d04ea81adab5}{\_check\_pattern\_unmatched\_angle\_brackets}}(),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ route\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}(?P<"{}}\ \textcolor{keywordflow}{in}\ route\ \textcolor{keywordflow}{or}\ route.startswith(\textcolor{stringliteral}{"{}\string^"{}})\ \textcolor{keywordflow}{or}\ route.endswith(\textcolor{stringliteral}{"{}\$"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.append(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \{\}\ has\ a\ route\ that\ contains\ '(?P<',\ begins\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}with\ a\ '\string^',\ or\ ends\ with\ a\ '\$'.\ This\ was\ likely\ an\ oversight\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}when\ migrating\ to\ django.urls.path()."{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}()),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ id=\textcolor{stringliteral}{"{}2\_0.W001"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ warnings}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00364}00364\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00365}00365\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_pattern\_unmatched\_angle\_brackets(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ warnings\ =\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \%s\ has\ an\ unmatched\ '\%s'\ bracket."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ brackets\ =\ re.findall(\textcolor{stringliteral}{r"{}[<>]"{}},\ str(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}}))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ open\_bracket\_counter\ =\ 0}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ bracket\ \textcolor{keywordflow}{in}\ brackets:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ bracket\ ==\ \textcolor{stringliteral}{"{}<"{}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ open\_bracket\_counter\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ bracket\ ==\ \textcolor{stringliteral}{"{}>"{}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ open\_bracket\_counter\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ open\_bracket\_counter\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.append(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(msg\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}(),\ \textcolor{stringliteral}{"{}>"{}}),\ id=\textcolor{stringliteral}{"{}urls.W010"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ open\_bracket\_counter\ =\ 0}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ open\_bracket\_counter\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.append(\doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(msg\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_check_u_r_l_mixin_a093b6ea187ea5febbad3f0e8e7279394}{describe}}(),\ \textcolor{stringliteral}{"{}<"{}}),\ id=\textcolor{stringliteral}{"{}urls.W010"{}}))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ warnings}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00384}00384\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_route_pattern_afbe96d21a4cb89fdad7564d67b72c7c7}{\_route}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00386}00386\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00388}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern}{00388}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern}{LocalePrefixPattern}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00389}00389\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ prefix\_default\_language=True):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a210f8ca85c6408d26314626247a5c6e6}{prefix\_default\_language}}\ =\ prefix\_default\_language}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a5c62d8da03adac98432cbc120df35e34}{converters}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00392}00392\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00393}00393\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00394}00394\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespaceregex}{regex}}(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ is\ only\ used\ by\ reverse()\ and\ cached\ in\ \_reverse\_dict.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ re.compile(re.escape(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a80eb0fc8dbc6d494504ebf1f3da622a8}{language\_prefix}}))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00398}00398\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00399}00399\ \ \ \ \ \textcolor{keyword}{def\ }language\_prefix(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()\ \textcolor{keywordflow}{or}\ settings.LANGUAGE\_CODE}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ ==\ settings.LANGUAGE\_CODE\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a210f8ca85c6408d26314626247a5c6e6}{prefix\_default\_language}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s/"{}}\ \%\ language\_code}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00406}00406\ \ \ \ \ \textcolor{keyword}{def\ }match(self,\ path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ language\_prefix\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a80eb0fc8dbc6d494504ebf1f3da622a8}{language\_prefix}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.startswith(language\_prefix):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path.removeprefix(language\_prefix),\ (),\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00411}00411\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00412}00412\ \ \ \ \ \textcolor{keyword}{def\ }check(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00415}00415\ \ \ \ \ \textcolor{keyword}{def\ }describe(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}'\{\}'"{}}.format(self)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00418}00418\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_locale_prefix_pattern_a80eb0fc8dbc6d494504ebf1f3da622a8}{language\_prefix}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00422}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern}{00422}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern}{URLPattern}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00423}00423\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ pattern,\ callback,\ default\_args=None,\ name=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}\ =\ pattern}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a41b81a89f61e01f5db369394d4e47e22}{callback}}\ =\ callback\ \ \textcolor{comment}{\#\ the\ view}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a82eca4fc3140b858e9136ae8fb28422f}{default\_args}}\ =\ default\_args\ \textcolor{keywordflow}{or}\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_ad48c2a8724c2b10852c936dc9cd565e7}{name}}\ =\ name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00429}00429\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s\ \%s>"{}}\ \%\ (self.\_\_class\_\_.\_\_name\_\_,\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.describe())}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00431}00431\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00432}00432\ \ \ \ \ \textcolor{keyword}{def\ }check(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ warnings\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a7b19f6a51e7e721f5954220d4c272da0}{\_check\_pattern\_name}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ warnings.extend(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.check())}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ warnings.extend(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_ab75c922496d5446b10c1a48e1947dcef}{\_check\_callback}}())}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ warnings}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00437}00437\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00438}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a7b19f6a51e7e721f5954220d4c272da0}{00438}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a7b19f6a51e7e721f5954220d4c272da0}{\_check\_pattern\_name}}(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00440}00440\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ that\ the\ pattern\ name\ does\ not\ contain\ a\ colon.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00441}00441\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.name\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}:"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.name:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ warning\ =\ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_warning}{Warning}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \{\}\ has\ a\ name\ including\ a\ ':'.\ Remove\ the\ colon,\ to\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}avoid\ ambiguous\ namespace\ references."{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.describe()),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ id=\textcolor{stringliteral}{"{}urls.W003"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [warning]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00451}00451\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00452}00452\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_callback(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1views}{django.views}}\ \textcolor{keyword}{import}\ View}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ view\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a41b81a89f61e01f5db369394d4e47e22}{callback}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ inspect.isclass(view)\ \textcolor{keywordflow}{and}\ issubclass(view,\ View):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1core_1_1checks_1_1messages_1_1_error}{Error}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Your\ URL\ pattern\ \%s\ has\ an\ invalid\ view,\ pass\ \%s.as\_view()\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}instead\ of\ \%s."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.describe(),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ view.\_\_name\_\_,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ view.\_\_name\_\_,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ id=\textcolor{stringliteral}{"{}urls.E009"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00471}00471\ \ \ \ \ \textcolor{keyword}{def\ }resolve(self,\ path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ match\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.match(path)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ new\_path,\ args,\ captured\_kwargs\ =\ match}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Pass\ any\ default\ args\ as\ **kwargs.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{**captured\_kwargs,\ **self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a82eca4fc3140b858e9136ae8fb28422f}{default\_args}}\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match}{ResolverMatch}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a41b81a89f61e01f5db369394d4e47e22}{callback}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}.name,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ route=str(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a38304ec7030eeb1089e85eb2c637211c}{pattern}}),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ captured\_kwargs=captured\_kwargs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ extra\_kwargs=self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a82eca4fc3140b858e9136ae8fb28422f}{default\_args}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00487}00487\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00488}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a53f871ad4faac7c0c915154ee3cf806e}{00488}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a53f871ad4faac7c0c915154ee3cf806e}{lookup\_str}}(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00490}00490\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ string\ that\ identifies\ the\ view\ (e.g.\ 'path.to.view\_function'\ or}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ 'path.to.ClassBasedView').}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ callback\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_pattern_a41b81a89f61e01f5db369394d4e47e22}{callback}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(callback,\ functools.partial):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ callback\ =\ callback.func}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(callback,\ \textcolor{stringliteral}{"{}view\_class"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ callback\ =\ callback.view\_class}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ hasattr(callback,\ \textcolor{stringliteral}{"{}\_\_name\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ callback.\_\_module\_\_\ +\ \textcolor{stringliteral}{"{}."{}}\ +\ callback.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ callback.\_\_module\_\_\ +\ \textcolor{stringliteral}{"{}."{}}\ +\ callback.\_\_qualname\_\_}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00503}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver}{00503}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver}{URLResolver}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00504}00504\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ self,\ pattern,\ urlconf\_name,\ default\_kwargs=None,\ app\_name=None,\ namespace=None}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00506}00506\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a9d8e6d4e3e99dd2afc11b9f716f36ea9}{pattern}}\ =\ pattern}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urlconf\_name\ is\ the\ dotted\ Python\ path\ to\ the\ module\ defining}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urlpatterns.\ It\ may\ also\ be\ an\ object\ with\ an\ urlpatterns\ attribute}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ or\ urlpatterns\ itself.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}}\ =\ urlconf\_name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4c63ef0bb495fe26723475e03637f391}{callback}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a41779733b79d2bc1577606e9fc2c0e52}{default\_kwargs}}\ =\ default\_kwargs\ \textcolor{keywordflow}{or}\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a35d35fbdb0ad8f98a45ce80144b5330a}{namespace}}\ =\ namespace}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a2294025268de651b8d600e3f61c0e13a}{app\_name}}\ =\ app\_name}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a58635d73e262c4da18696266cfa045a2}{\_reverse\_dict}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a014cdd80fd982952bb6b527fe51a2eb0}{\_namespace\_dict}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_adf28520a9794a4f556dfbd4f5856fa96}{\_app\_dict}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\ of\ dotted\ paths\ to\ all\ functions\ and\ classes\ that\ are\ used\ in}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urlpatterns}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_acbad3e4685339ece4ba31cbcf67e7518}{\_callback\_strs}}\ =\ set()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ac201409205c177a9c9d72447a7295cdd}{\_populated}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a7179aaaa9c5af0c992a0bcc97f698dd6}{\_local}}\ =\ \doxymbox{\hyperlink{classasgiref_1_1local_1_1_local}{Local}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00524}00524\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00525}00525\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}},\ list)\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ bother\ to\ output\ the\ whole\ list,\ it\ can\ be\ huge}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ urlconf\_repr\ =\ \textcolor{stringliteral}{"{}<\%s\ list>"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}}[0].\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ urlconf\_repr\ =\ repr(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s\ \%s\ (\%s:\%s)\ \%s>"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_\_class\_\_.\_\_name\_\_,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ urlconf\_repr,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a2294025268de651b8d600e3f61c0e13a}{app\_name}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a35d35fbdb0ad8f98a45ce80144b5330a}{namespace}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a9d8e6d4e3e99dd2afc11b9f716f36ea9}{pattern}}.describe(),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00538}00538\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00539}00539\ \ \ \ \ \textcolor{keyword}{def\ }check(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ messages\ =\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ pattern\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a671a3980a7b89e0ca4705c2168a0cc3d}{url\_patterns}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ messages.extend(check\_resolver(pattern))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ messages\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a9d8e6d4e3e99dd2afc11b9f716f36ea9}{pattern}}.check()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00544}00544\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00545}00545\ \ \ \ \ \textcolor{keyword}{def\ }\_populate(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Short-\/circuit\ if\ called\ recursively\ in\ this\ thread\ to\ prevent}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ infinite\ recursion.\ Concurrent\ threads\ may\ call\ this\ at\ the\ same}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ time\ and\ will\ need\ to\ continue,\ so\ set\ 'populating'\ on\ a}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ thread-\/local\ variable.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a7179aaaa9c5af0c992a0bcc97f698dd6}{\_local}},\ \textcolor{stringliteral}{"{}populating"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a7179aaaa9c5af0c992a0bcc97f698dd6}{\_local}}.populating\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ lookups\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ namespaces\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ apps\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ url\_pattern\ \textcolor{keywordflow}{in}\ reversed(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a671a3980a7b89e0ca4705c2168a0cc3d}{url\_patterns}}):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\_pattern\ =\ url\_pattern.pattern.regex.pattern}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\_pattern\ =\ p\_pattern.removeprefix(\textcolor{stringliteral}{"{}\string^"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(url\_pattern,\ URLPattern):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_acbad3e4685339ece4ba31cbcf67e7518}{\_callback\_strs}}.add(url\_pattern.lookup\_str)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ bits\ =\ normalize(url\_pattern.pattern.regex.pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookups.appendlist(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.callback,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ bits,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\_pattern,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.default\_args,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.pattern.converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ url\_pattern.name\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookups.appendlist(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.name,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ bits,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\_pattern,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.default\_args,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.pattern.converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ url\_pattern\ is\ a\ URLResolver.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.\_populate()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ url\_pattern.app\_name:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ apps.setdefault(url\_pattern.app\_name,\ []).append(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\_pattern.namespace}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ namespaces[url\_pattern.namespace]\ =\ (p\_pattern,\ url\_pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ url\_pattern.reverse\_dict:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ matches,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pat,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ defaults,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keywordflow}{in}\ url\_pattern.reverse\_dict.getlist(name):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_matches\ =\ normalize(p\_pattern\ +\ pat)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookups.appendlist(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_matches,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\_pattern\ +\ pat,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{**defaults,\ **url\_pattern.default\_kwargs\},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a9d8e6d4e3e99dd2afc11b9f716f36ea9}{pattern}}.converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **url\_pattern.pattern.converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **converters,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ namespace,\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prefix,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_pattern,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keywordflow}{in}\ url\_pattern.namespace\_dict.items():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_converters\ =\ url\_pattern.pattern.converters}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_pattern.pattern.converters.update(current\_converters)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ namespaces[namespace]\ =\ (p\_pattern\ +\ prefix,\ sub\_pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_name,\ namespace\_list\ \textcolor{keywordflow}{in}\ url\_pattern.app\_dict.items():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ apps.setdefault(app\_name,\ []).extend(namespace\_list)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_acbad3e4685339ece4ba31cbcf67e7518}{\_callback\_strs}}.update(url\_pattern.\_callback\_strs)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a014cdd80fd982952bb6b527fe51a2eb0}{\_namespace\_dict}}[language\_code]\ =\ namespaces}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_adf28520a9794a4f556dfbd4f5856fa96}{\_app\_dict}}[language\_code]\ =\ apps}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a58635d73e262c4da18696266cfa045a2}{\_reverse\_dict}}[language\_code]\ =\ lookups}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ac201409205c177a9c9d72447a7295cdd}{\_populated}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a7179aaaa9c5af0c992a0bcc97f698dd6}{\_local}}.populating\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00628}00628\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00629}00629\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00630}00630\ \ \ \ \ \textcolor{keyword}{def\ }reverse\_dict(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a58635d73e262c4da18696266cfa045a2}{\_reverse\_dict}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4ae554e64ce40303d4c48ae09a231ee3}{\_populate}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a58635d73e262c4da18696266cfa045a2}{\_reverse\_dict}}[language\_code]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00635}00635\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00636}00636\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00637}00637\ \ \ \ \ \textcolor{keyword}{def\ }namespace\_dict(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a014cdd80fd982952bb6b527fe51a2eb0}{\_namespace\_dict}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4ae554e64ce40303d4c48ae09a231ee3}{\_populate}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a014cdd80fd982952bb6b527fe51a2eb0}{\_namespace\_dict}}[language\_code]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00642}00642\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00643}00643\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00644}00644\ \ \ \ \ \textcolor{keyword}{def\ }app\_dict(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ language\_code\ =\ get\_language()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ language\_code\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_adf28520a9794a4f556dfbd4f5856fa96}{\_app\_dict}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4ae554e64ce40303d4c48ae09a231ee3}{\_populate}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_adf28520a9794a4f556dfbd4f5856fa96}{\_app\_dict}}[language\_code]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00649}00649\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00650}00650\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00651}00651\ \ \ \ \ \textcolor{keyword}{def\ }\_extend\_tried(tried,\ pattern,\ sub\_tried=None):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sub\_tried\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ tried.append([pattern])}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ tried.extend([pattern,\ *t]\ \textcolor{keywordflow}{for}\ t\ \textcolor{keywordflow}{in}\ sub\_tried)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00656}00656\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00657}00657\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00658}\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad7ae5b2b389481cab217c04fc8f1f4c9}{00658}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad7ae5b2b389481cab217c04fc8f1f4c9}{\_join\_route}}(route1,\ route2):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Join\ two\ routes,\ without\ the\ starting\ \string^\ in\ the\ second\ route."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ route1:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ route2}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ route2\ =\ route2.removeprefix(\textcolor{stringliteral}{"{}\string^"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ route1\ +\ route2}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00664}00664\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00665}00665\ \ \ \ \ \textcolor{keyword}{def\ }\_is\_callback(self,\ name):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ac201409205c177a9c9d72447a7295cdd}{\_populated}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4ae554e64ce40303d4c48ae09a231ee3}{\_populate}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ name\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_acbad3e4685339ece4ba31cbcf67e7518}{\_callback\_strs}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00669}00669\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00670}00670\ \ \ \ \ \textcolor{keyword}{def\ }resolve(self,\ path):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ path\ =\ str(path)\ \ \textcolor{comment}{\#\ path\ may\ be\ a\ reverse\_lazy\ object}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ tried\ =\ []}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ match\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a9d8e6d4e3e99dd2afc11b9f716f36ea9}{pattern}}.match(path)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ new\_path,\ args,\ kwargs\ =\ match}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ pattern\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a671a3980a7b89e0ca4705c2168a0cc3d}{url\_patterns}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\ =\ pattern.resolve(new\_path)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Resolver404\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_aa3af3f2032e50c6c572e870f4ef0fce1}{\_extend\_tried}}(tried,\ pattern,\ e.args[0].get(\textcolor{stringliteral}{"{}tried"{}}))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sub\_match:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Merge\ captured\ arguments\ in\ match\ with\ submatch}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_dict\ =\ \{**kwargs,\ **self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a41779733b79d2bc1577606e9fc2c0e52}{default\_kwargs}}\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Update\ the\ sub\_match\_dict\ with\ the\ kwargs\ from\ the}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sub\_match.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_dict.update(sub\_match.kwargs)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ are\ *any*\ named\ groups,\ ignore\ all\ non-\/named}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ groups.\ Otherwise,\ pass\ all\ non-\/named\ arguments\ as}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ positional\ arguments.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_args\ =\ sub\_match.args}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ sub\_match\_dict:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_args\ =\ args\ +\ sub\_match.args}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_route\ =\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(pattern,\ URLPattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ str(pattern.pattern)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_aa3af3f2032e50c6c572e870f4ef0fce1}{\_extend\_tried}}(tried,\ pattern,\ sub\_match.tried)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_resolver_match}{ResolverMatch}}(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match.func,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_args,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match\_dict,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_match.url\_name,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a2294025268de651b8d600e3f61c0e13a}{app\_name}},\ *sub\_match.app\_names],}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a35d35fbdb0ad8f98a45ce80144b5330a}{namespace}},\ *sub\_match.namespaces],}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad7ae5b2b389481cab217c04fc8f1f4c9}{\_join\_route}}(current\_route,\ sub\_match.route),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tried,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ captured\_kwargs=sub\_match.captured\_kwargs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ extra\_kwargs=\{}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a41779733b79d2bc1577606e9fc2c0e52}{default\_kwargs}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **sub\_match.extra\_kwargs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tried.append([pattern])}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1exceptions_1_1_resolver404}{Resolver404}}(\{\textcolor{stringliteral}{"{}tried"{}}:\ tried,\ \textcolor{stringliteral}{"{}path"{}}:\ new\_path\})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1exceptions_1_1_resolver404}{Resolver404}}(\{\textcolor{stringliteral}{"{}path"{}}:\ path\})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00718}00718\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00719}00719\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00720}00720\ \ \ \ \ \textcolor{keyword}{def\ }urlconf\_module(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}},\ str):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ import\_module(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00724}00724\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00725}00725\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00726}00726\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00727}00727\ \ \ \ \ \textcolor{keyword}{def\ }url\_patterns(self):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urlconf\_module\ might\ be\ a\ valid\ set\ of\ patterns,\ so\ we\ default\ to\ it}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ patterns\ =\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_af68d90d7e16fd87c27d231d3e9a17459}{urlconf\_module}},\ \textcolor{stringliteral}{"{}urlpatterns"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_af68d90d7e16fd87c27d231d3e9a17459}{urlconf\_module}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ iter(patterns)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ TypeError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ included\ URLconf\ '\{name\}'\ does\ not\ appear\ to\ have\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}any\ patterns\ in\ it.\ If\ you\ see\ the\ 'urlpatterns'\ variable\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}with\ valid\ patterns\ in\ the\ file\ then\ the\ issue\ is\ probably\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}caused\ by\ a\ circular\ import."{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(msg.format(name=self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ad30ef17bb5c2d7b3617a5338d6fc9b73}{urlconf\_name}}))\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ patterns}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00741}00741\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00742}00742\ \ \ \ \ \textcolor{keyword}{def\ }resolve\_error\_handler(self,\ view\_type):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ callback\ =\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_af68d90d7e16fd87c27d231d3e9a17459}{urlconf\_module}},\ \textcolor{stringliteral}{"{}handler\%s"{}}\ \%\ view\_type,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callback:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ handler\ specified\ in\ file;\ use\ lazy\ import,\ since}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ django.conf.urls\ imports\ this\ file.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ urls}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00748}00748\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \ \ \ \ callback\ =\ getattr(urls,\ \textcolor{stringliteral}{"{}handler\%s"{}}\ \%\ view\_type)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ get\_callable(callback)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00751}00751\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00752}00752\ \ \ \ \ \textcolor{keyword}{def\ }reverse(self,\ lookup\_view,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_abef7a0243cd16bbf0b57e7ccaa9de471}{\_reverse\_with\_prefix}}(lookup\_view,\ \textcolor{stringliteral}{"{}"{}},\ *args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00754}00754\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00755}00755\ \ \ \ \ \textcolor{keyword}{def\ }\_reverse\_with\_prefix(self,\ lookup\_view,\ \_prefix,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args\ \textcolor{keywordflow}{and}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Don't\ mix\ *args\ and\ **kwargs\ in\ call\ to\ reverse()!"{}})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00758}00758\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_ac201409205c177a9c9d72447a7295cdd}{\_populated}}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a4ae554e64ce40303d4c48ae09a231ee3}{\_populate}}()}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00761}00761\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ possibilities\ =\ self.\doxymbox{\hyperlink{classdjango_1_1urls_1_1resolvers_1_1_u_r_l_resolver_a89eaad192d0287cfdeb30b0c13e9669e}{reverse\_dict}}.getlist(lookup\_view)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00763}00763\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ possibility,\ pattern,\ defaults,\ converters\ \textcolor{keywordflow}{in}\ possibilities:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ result,\ params\ \textcolor{keywordflow}{in}\ possibility:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(args)\ !=\ len(params):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidate\_subs\ =\ dict(zip(params,\ args))}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ set(kwargs).symmetric\_difference(params).difference(defaults):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ matches\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ defaults.items():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ k\ \textcolor{keywordflow}{in}\ params:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs.get(k,\ v)\ !=\ v:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ matches\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ matches:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00782}00782\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidate\_subs\ =\ kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Convert\ the\ candidate\ subs\ to\ text\ using\ Converter.to\_url().}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ text\_candidate\_subs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ match\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ candidate\_subs.items():}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ k\ \textcolor{keywordflow}{in}\ converters:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ text\_candidate\_subs[k]\ =\ converters[k].to\_url(v)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ match\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ text\_candidate\_subs[k]\ =\ str(v)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ match:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ WSGI\ provides\ decoded\ URLs,\ without\ \%xx\ escapes,\ and\ the\ URL}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ resolver\ operates\ on\ such\ URLs.\ First\ substitute\ arguments}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ without\ quoting\ to\ build\ a\ decoded\ URL\ and\ look\ for\ a\ match.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Then,\ if\ we\ have\ a\ match,\ redo\ the\ substitution\ with\ quoted}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ arguments\ in\ order\ to\ return\ a\ properly\ encoded\ URL.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidate\_pat\ =\ \_prefix.replace(\textcolor{stringliteral}{"{}\%"{}},\ \textcolor{stringliteral}{"{}\%\%"{}})\ +\ result}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ re.search(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\string^\%s\%s"{}}\ \%\ (re.escape(\_prefix),\ pattern),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00805}00805\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidate\_pat\ \%\ text\_candidate\_subs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ safe\ characters\ from\ \`{}pchar`\ definition\ of\ RFC\ 3986}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url\ =\ quote(}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidate\_pat\ \%\ text\_candidate\_subs,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ safe=RFC3986\_SUBDELIMS\ +\ \textcolor{stringliteral}{"{}/\string~:@"{}},}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00812}00812\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ allow\ construction\ of\ scheme\ relative\ urls.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ escape\_leading\_slashes(url)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00814}00814\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ lookup\_view\ can\ be\ URL\ name\ or\ callable,\ but\ callables\ are\ not}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00815}00815\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ friendly\ in\ error\ messages.}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ m\ =\ getattr(lookup\_view,\ \textcolor{stringliteral}{"{}\_\_module\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ n\ =\ getattr(lookup\_view,\ \textcolor{stringliteral}{"{}\_\_name\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ m\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ n\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \ \ \ \ lookup\_view\_s\ =\ \textcolor{stringliteral}{"{}\%s.\%s"{}}\ \%\ (m,\ n)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00820}00820\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \ \ \ \ lookup\_view\_s\ =\ lookup\_view}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00822}00822\ }
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ patterns\ =\ [pattern\ \textcolor{keywordflow}{for}\ (\_,\ pattern,\ \_,\ \_)\ \textcolor{keywordflow}{in}\ possibilities]}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ patterns:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00826}00826\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arg\_msg\ =\ \textcolor{stringliteral}{"{}arguments\ '\%s'"{}}\ \%\ (args,)}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arg\_msg\ =\ \textcolor{stringliteral}{"{}keyword\ arguments\ '\%s'"{}}\ \%\ kwargs}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00830}00830\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arg\_msg\ =\ \textcolor{stringliteral}{"{}no\ arguments"{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Reverse\ for\ '\%s'\ with\ \%s\ not\ found.\ \%d\ pattern(s)\ tried:\ \%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookup\_view\_s,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arg\_msg,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ len(patterns),}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ patterns,}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Reverse\ for\ '\%(view)s'\ not\ found.\ '\%(view)s'\ is\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}a\ valid\ view\ function\ or\ pattern\ name."{}}\ \%\ \{\textcolor{stringliteral}{"{}view"{}}:\ lookup\_view\_s\}}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resolvers_8py_source_l00842}00842\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1urls_1_1exceptions_1_1_no_reverse_match}{NoReverseMatch}}(msg)}
+
+\end{DoxyCode}

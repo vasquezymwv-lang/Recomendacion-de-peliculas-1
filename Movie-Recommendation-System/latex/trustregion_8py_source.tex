@@ -1,0 +1,498 @@
+\doxysection{trustregion.\+py}
+\hypertarget{trustregion_8py_source}{}\label{trustregion_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/\_lib/pyprima/cobyla/trustregion.py@{venv/lib/python3.13/site-\/packages/scipy/\_lib/pyprima/cobyla/trustregion.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00001}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion}{00001}}\ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00002}00002\ \textcolor{stringliteral}{This\ module\ provides\ subroutines\ concerning\ the\ trust-\/region\ calculations\ of\ COBYLA.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00003}00003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00004}00004\ \textcolor{stringliteral}{Translated\ from\ Zaikun\ Zhang's\ modern-\/Fortran\ reference\ implementation\ in\ PRIMA.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00005}00005\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00006}00006\ \textcolor{stringliteral}{Dedicated\ to\ late\ Professor\ M.\ J.\ D.\ Powell\ FRS\ (1936-\/-\/2015).}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00007}00007\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00008}00008\ \textcolor{stringliteral}{Python\ translation\ by\ Nickolai\ Belakovski.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00009}00009\ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00011}00011\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00012}00012\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacenumpy_1_1typing}{numpy.typing}}\ \textcolor{keyword}{as}\ npt}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00013}00013\ \textcolor{keyword}{from}\ ..common.consts\ \textcolor{keyword}{import}\ DEBUGGING,\ REALMIN,\ REALMAX,\ EPS}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00014}00014\ \textcolor{keyword}{from}\ ..common.powalg\ \textcolor{keyword}{import}\ qradd\_Rdiag,\ qrexc\_Rdiag}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00015}00015\ \textcolor{keyword}{from}\ ..common.linalg\ \textcolor{keyword}{import}\ isminor,\ matprod,\ inprod,\ lsqr,\ primasum}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00018}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_a8201e93cbfb45432e63d565771309ec7}{00018}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_a8201e93cbfb45432e63d565771309ec7}{trstlp}}(A,\ b,\ delta,\ g):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00019}00019\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00020}00020\ \textcolor{stringliteral}{\ \ \ \ This\ function\ calculated\ an\ n-\/component\ vector\ d\ by\ the\ following\ two\ stages.\ In\ the\ first}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00021}00021\ \textcolor{stringliteral}{\ \ \ \ stage,\ d\ is\ set\ to\ the\ shortest\ vector\ that\ minimizes\ the\ greatest\ violation\ of\ the\ constraints}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00022}00022\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A.T\ @\ D\ <=\ B,\ \ K\ =\ 1,\ 2,\ 3,\ ...,\ M,}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ subject\ to\ the\ Euclidean\ length\ of\ d\ being\ at\ most\ delta.\ If\ its\ length\ is\ strictly\ less\ than}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ delta,\ then\ the\ second\ stage\ uses\ the\ resultant\ freedom\ in\ d\ to\ minimize\ the\ objective\ function}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ G.T\ @\ D}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ subject\ to\ no\ increase\ in\ any\ greatest\ constraint\ violation.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00027}00027\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ It\ is\ possible\ but\ rare\ that\ a\ degeneracy\ may\ prevent\ d\ from\ attaining\ the\ target\ length\ delta.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00029}00029\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ cviol\ is\ the\ largest\ constraint\ violation\ of\ the\ current\ d:\ max(max(A.T@D\ -\/\ b),\ 0)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ icon\ is\ the\ index\ of\ a\ most\ violated\ constraint\ if\ cviol\ is\ positive.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00032}00032\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ nact\ is\ the\ number\ of\ constraints\ in\ the\ active\ set\ and\ iact[0],\ ...,\ iact[nact-\/1]\ are\ their\ indices,}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ while\ the\ remainder\ of\ the\ iact\ contains\ a\ permutation\ of\ the\ remaining\ constraint\ indicies.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ N.B.:\ nact\ <=\ min(num\_constraints,\ num\_vars).\ Obviously\ nact\ <=\ num\_constraints.\ In\ addition,\ the\ constraints}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ in\ iact[0,\ ...,\ nact-\/1]\ have\ linearly\ independent\ gradients\ (see\ the\ comments\ above\ the\ instruction}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ that\ delete\ a\ constraint\ from\ the\ active\ set\ to\ make\ room\ for\ the\ new\ active\ constraint\ with\ index\ iact[icon]);}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ it\ can\ also\ be\ seen\ from\ the\ update\ of\ nact:\ starting\ from\ 0,\ nact\ is\ incremented\ only\ if\ nact\ <\ n.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00039}00039\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ Further,\ Z\ is\ an\ orthogonal\ matrix\ whose\ first\ nact\ columns\ can\ be\ regarded\ as\ the\ result\ of}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ Gram-\/Schmidt\ applied\ to\ the\ active\ constraint\ gradients.\ For\ j\ =\ 0,\ 1,\ ...,\ nact-\/1,\ the\ number}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ zdota[j]\ is\ the\ scalar\ product\ of\ the\ jth\ column\ of\ Z\ with\ the\ gradient\ of\ the\ jth\ active}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ constraint.\ d\ is\ the\ current\ vector\ of\ variables\ and\ here\ the\ residuals\ of\ the\ active\ constraints}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ should\ be\ zero.\ Further,\ the\ active\ constraints\ have\ nonnegative\ Lagrange\ multipliers\ that\ are}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ held\ at\ the\ beginning\ of\ vmultc.\ The\ remainder\ of\ this\ vector\ holds\ the\ residuals\ of\ the\ inactive}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ constraints\ at\ d,\ the\ ordering\ of\ the\ components\ of\ vmultc\ being\ in\ agreement\ with\ the\ permutation}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ of\ the\ indices\ of\ the\ constraints\ that\ is\ in\ iact.\ All\ these\ residuals\ are\ nonnegative,\ which\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ achieved\ by\ the\ shift\ cviol\ that\ makes\ the\ least\ residual\ zero.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00049}00049\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ N.B.:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ 0.\ In\ Powell's\ implementation,\ the\ constraints\ are\ A.T\ @\ D\ >=\ B.\ In\ other\ words,\ the\ A\ and\ B\ in}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ our\ implementation\ are\ the\ negative\ of\ those\ in\ Powell's\ implementation.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ 1.\ The\ algorithm\ was\ NOT\ documented\ in\ the\ COBYLA\ paper.\ A\ note\ should\ be\ written\ to\ introduce\ it!}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ 2.\ As\ a\ major\ part\ of\ the\ algorithm\ (see\ trstlp\_sub),\ the\ code\ maintains\ and\ updates\ the\ QR}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ factorization\ of\ A[iact[:nact]],\ i.e.\ the\ gradients\ of\ all\ the\ active\ (linear)\ constraints.\ The}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ matrix\ Z\ is\ indeed\ Q,\ and\ the\ vector\ zdota\ is\ the\ diagonal\ of\ R.\ The\ factorization\ is\ updated\ by}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ Givens\ rotations\ when\ an\ index\ is\ added\ in\ or\ removed\ from\ iact.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ 3.\ There\ are\ probably\ better\ algorithms\ available\ for\ the\ trust-\/region\ linear\ programming\ problem.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00061}00061\ \ \ \ \ \textcolor{comment}{\#\ Sizes}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00062}00062\ \ \ \ \ num\_constraints\ =\ A.shape[1]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00063}00063\ \ \ \ \ num\_vars\ =\ A.shape[0]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00065}00065\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00066}00066\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ num\_vars\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ num\_constraints\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(g)\ ==\ num\_vars}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(b)\ ==\ num\_constraints}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ delta\ >\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00073}00073\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00074}00074\ \ \ \ \ vmultc\ =\ np.zeros(num\_constraints\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00075}00075\ \ \ \ \ iact\ =\ np.zeros(num\_constraints\ +\ 1,\ dtype=int)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00076}00076\ \ \ \ \ nact\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00077}00077\ \ \ \ \ d\ =\ np.zeros(num\_vars)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00078}00078\ \ \ \ \ z\ =\ np.zeros((num\_vars,\ num\_vars))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00079}00079\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00080}00080\ \ \ \ \ \textcolor{comment}{\#\ ==================}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00081}00081\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ starts}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00082}00082\ \ \ \ \ \textcolor{comment}{\#\ ==================}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00084}00084\ \ \ \ \ \textcolor{comment}{\#\ Form\ A\_aug\ and\ B\_aug.\ This\ allows\ the\ gradient\ of\ the\ objective\ function\ to\ be\ regarded\ as\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00085}00085\ \ \ \ \ \textcolor{comment}{\#\ gradient\ of\ a\ constraint\ in\ the\ second\ stage.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00086}00086\ \ \ \ \ A\_aug\ =\ np.hstack([A,\ g.reshape((num\_vars,\ 1))])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00087}00087\ \ \ \ \ b\_aug\ =\ np.hstack([b,\ 0])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00090}00090\ \ \ \ \ \textcolor{comment}{\#\ Scale\ the\ problem\ if\ A\ contains\ large\ values.\ Otherwise\ floating\ point\ exceptions\ may\ occur.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00091}00091\ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ the\ trust-\/region\ step\ is\ scale\ invariant.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00092}00092\ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(num\_constraints+1):\ \ \textcolor{comment}{\#\ Note\ that\ A\_aug.shape[1]\ ==\ num\_constraints+1}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (maxval:=max(abs(A\_aug[:,\ i])))\ >\ 1e12:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ modscal\ =\ max(2*REALMIN,\ 1/maxval)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ A\_aug[:,\ i]\ *=\ modscal}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ b\_aug[i]\ *=\ modscal}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00098}00098\ \ \ \ \ \textcolor{comment}{\#\ Stage\ 1:\ minimize\ the\ 1+infinity\ constraint\ violation\ of\ the\ linearized\ constraints.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00099}00099\ \ \ \ \ iact[:num\_constraints],\ nact,\ d,\ vmultc[:num\_constraints],\ z\ =\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ae6ece5d9f37190e20087b48f646fa0b9}{trstlp\_sub}}(iact[:num\_constraints],\ nact,\ 1,\ A\_aug[:,\ :num\_constraints],\ b\_aug[:num\_constraints],\ delta,\ d,\ vmultc[:num\_constraints],\ z)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00101}00101\ \ \ \ \ \textcolor{comment}{\#\ Stage\ 2:\ minimize\ the\ linearized\ objective\ without\ increasing\ the\ 1\_infinity\ constraint\ violation.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00102}00102\ \ \ \ \ iact,\ nact,\ d,\ vmultc,\ z\ =\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ae6ece5d9f37190e20087b48f646fa0b9}{trstlp\_sub}}(iact,\ nact,\ 2,\ A\_aug,\ b\_aug,\ delta,\ d,\ vmultc,\ z)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00104}00104\ \ \ \ \ \textcolor{comment}{\#\ ================}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00105}00105\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00106}00106\ \ \ \ \ \textcolor{comment}{\#\ ================}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00108}00108\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00109}00109\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(np.isfinite(d))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Due\ to\ rounding,\ it\ may\ happen\ that\ ||D||\ >\ DELTA,\ but\ ||D||\ >\ 2*DELTA\ is\ highly\ improbable.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.linalg.norm(d)\ <=\ 2\ *\ delta}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00114}00114\ \ \ \ \ \textcolor{keywordflow}{return}\ d}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00116}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ae6ece5d9f37190e20087b48f646fa0b9}{00116}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ae6ece5d9f37190e20087b48f646fa0b9}{trstlp\_sub}}(iact:\ npt.NDArray,\ nact:\ int,\ stage,\ A,\ b,\ delta,\ d,\ vmultc,\ z):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00117}00117\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ This\ subroutine\ does\ the\ real\ calculations\ for\ trstlp,\ both\ stage\ 1\ and\ stage\ 2.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ Major\ differences\ between\ stage\ 1\ and\ stage\ 2:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ 1.\ Initialization.\ Stage\ 2\ inherits\ the\ values\ of\ some\ variables\ from\ stage\ 1,\ so\ they\ are}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ initialized\ in\ stage\ 1\ but\ not\ in\ stage\ 2.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ 2.\ cviol.\ cviol\ is\ updated\ after\ at\ iteration\ in\ stage\ 1,\ while\ it\ remains\ a\ constant\ in\ stage2.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ 3.\ sdirn.\ See\ the\ definition\ of\ sdirn\ in\ the\ code\ for\ details.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ 4.\ optnew.\ The\ two\ stages\ have\ different\ objectives,\ so\ optnew\ is\ updated\ differently.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ 5.\ step.\ step\ <=\ cviol\ in\ stage\ 1.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00127}00127\ \ \ \ \ zdasav\ =\ np.zeros(z.shape[1])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00128}00128\ \ \ \ \ vmultd\ =\ np.zeros(np.size(vmultc))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00129}00129\ \ \ \ \ zdota\ =\ np.zeros(np.size(z,\ 1))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00130}00130\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00131}00131\ \ \ \ \ \textcolor{comment}{\#\ Sizes}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00132}00132\ \ \ \ \ mcon\ =\ np.size(A,\ 1)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00133}00133\ \ \ \ \ num\_vars\ =\ np.size(A,\ 0)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00135}00135\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00136}00136\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ num\_vars\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ stage\ ==\ 1\ \textcolor{keywordflow}{or}\ stage\ ==\ 2}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ (mcon\ >=\ 0\ \textcolor{keywordflow}{and}\ stage\ ==\ 1)\ \textcolor{keywordflow}{or}\ (mcon\ >=\ 1\ \textcolor{keywordflow}{and}\ stage\ ==\ 2)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(b)\ ==\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(iact)\ ==\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(vmultc)\ ==\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(d)\ ==\ num\_vars}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(z,\ 0)\ ==\ num\_vars\ \textcolor{keywordflow}{and}\ np.size(z,\ 1)\ ==\ num\_vars}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ delta\ >\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(np.isfinite(d))\ \textcolor{keywordflow}{and}\ np.linalg.norm(d)\ <=\ 2\ *\ delta}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nact\ >=\ 0\ \textcolor{keywordflow}{and}\ nact\ <=\ np.minimum(mcon,\ num\_vars)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(vmultc[:mcon])\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ Stage\ 1\ defines\ only\ VMULTC(1:M);\ VMULTC(M+1)\ is\ undefined!}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00153}00153\ \ \ \ \ \textcolor{comment}{\#\ Initialize\ according\ to\ stage}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00154}00154\ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ iact\ =\ np.linspace(0,\ mcon-\/1,\ mcon,\ dtype=int)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ nact\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ d\ =\ np.zeros(num\_vars)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ cviol\ =\ np.max(np.append(0,\ -\/b))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ vmultc\ =\ cviol\ +\ b}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ z\ =\ np.eye(num\_vars)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mcon\ ==\ 0\ \textcolor{keywordflow}{or}\ cviol\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ whether\ a\ quick\ return\ is\ possible.\ Make\ sure\ the\ in-\/outputs\ have\ been\ initialized.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iact,\ nact,\ d,\ vmultc,\ z}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00164}00164\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ all(np.isnan(b)):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iact,\ nact,\ d,\ vmultc,\ z}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ icon\ =\ np.nanargmax(-\/b)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ num\_constraints\ =\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ sdirn\ =\ np.zeros(len(d))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00171}00171\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ inprod(d,\ d)\ >=\ delta*delta:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ whether\ a\ quick\ return\ is\ possible.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iact,\ nact,\ d,\ vmultc,\ z}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00175}00175\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ iact[mcon-\/1]\ =\ mcon-\/1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ vmultc[mcon-\/1]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ num\_constraints\ =\ mcon\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ icon\ =\ mcon\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ Powell's\ code,\ stage\ 2\ uses\ the\ zdota\ and\ cviol\ calculated\ by\ stage1.\ Here\ we\ recalculate}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ them\ so\ that\ they\ need\ not\ be\ passed\ from\ stage\ 1\ to\ 2,\ and\ hence\ the\ coupling\ is\ reduced.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ cviol\ =\ np.max(np.append(0,\ matprod(d,\ A[:,\ :num\_constraints])\ -\/\ b[:num\_constraints]))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00184}00184\ \ \ \ \ zdota[:nact]\ =\ [inprod(z[:,\ k],\ A[:,\ iact[k]])\ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(nact)]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00186}00186\ \ \ \ \ \textcolor{comment}{\#\ More\ initialization}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00187}00187\ \ \ \ \ optold\ =\ REALMAX}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00188}00188\ \ \ \ \ nactold\ =\ nact}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00189}00189\ \ \ \ \ nfail\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00191}00191\ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211011:\ vmultd\ is\ computed\ from\ scratch\ at\ each\ iteration,\ but\ vmultc\ is\ inherited}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00193}00193\ \ \ \ \ \textcolor{comment}{\#\ Powell's\ code\ can\ encounter\ infinite\ cycling,\ which\ did\ happen\ when\ testing\ the\ following\ CUTEst}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00194}00194\ \ \ \ \ \textcolor{comment}{\#\ problems:\ DANWOODLS,\ GAUSS1LS,\ GAUSS2LS,\ GAUSS3LS,\ KOEBHELB,\ TAX13322,\ TAXR13322.\ Indeed,\ in\ all}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00195}00195\ \ \ \ \ \textcolor{comment}{\#\ these\ cases,\ Inf/NaN\ appear\ in\ d\ due\ to\ extremely\ large\ values\ in\ A\ (up\ to\ 10\string^219).\ To\ resolve}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00196}00196\ \ \ \ \ \textcolor{comment}{\#\ this,\ we\ set\ the\ maximal\ number\ of\ iterations\ to\ maxiter,\ and\ terminate\ if\ Inf/NaN\ occurs\ in\ d.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00197}00197\ \ \ \ \ maxiter\ =\ np.minimum(10000,\ 100*max(num\_constraints,\ num\_vars))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00198}00198\ \ \ \ \ \textcolor{keywordflow}{for}\ iter\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(vmultc\ >=\ 0)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ optnew\ =\ cviol}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ optnew\ =\ inprod(d,\ A[:,\ mcon-\/1])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ End\ the\ current\ stage\ of\ the\ calculation\ if\ 3\ consecutive\ iterations\ have\ either\ failed\ to}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reduce\ the\ best\ calculated\ value\ of\ the\ objective\ function\ or\ to\ increase\ the\ number\ of\ active}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ constraints\ since\ the\ best\ value\ was\ calculated.\ This\ strategy\ prevents\ cycling,\ but\ there\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ remote\ possibility\ that\ it\ will\ cause\ premature\ termination.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ optnew\ <\ optold\ \textcolor{keywordflow}{or}\ nact\ >\ nactold:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ nactold\ =\ nact}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ nfail\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ nfail\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ optold\ =\ np.minimum(optold,\ optnew)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nfail\ ==\ 3:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00218}00218\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ icon\ exceeds\ nact,\ then\ we\ add\ the\ constraint\ with\ index\ iact[icon]\ to\ the\ active\ set.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ icon\ >=\ nact:\ \ \textcolor{comment}{\#\ In\ Python\ this\ needs\ to\ be\ >=\ since\ Python\ is\ 0-\/indexed\ (in\ Fortran\ we\ have\ 1\ >\ 0,\ in\ Python\ we\ need\ 0\ >=\ 0)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ zdasav[:nact]\ =\ zdota[:nact]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ nactsav\ =\ nact}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ z,\ zdota,\ nact\ =\ qradd\_Rdiag(A[:,\ iact[icon]],\ z,\ zdota,\ nact)\ \ \textcolor{comment}{\#\ May\ update\ nact\ to\ nact+1}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Indeed\ it\ suffices\ to\ pass\ zdota[:min(num\_vars,\ nact+1)]\ to\ qradd\ as\ follows:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ qradd(A[:,\ iact[icon]],\ z,\ zdota[:min(num\_vars,\ nact+1)],\ nact)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nact\ ==\ nactsav\ +\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ It\ is\ possible\ to\ index\ arrays\ using\ [nact,\ icon]\ when\ nact\ ==\ icon.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211012:\ Why\ should\ vmultc[nact]\ =\ 0?}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nact\ !=\ (icon\ +\ 1):\ \ \textcolor{comment}{\#\ Need\ to\ add\ 1\ to\ Python\ for\ 0\ indexing}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[[icon,\ nact-\/1]]\ =\ vmultc[nact-\/1],\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ iact[[icon,\ nact-\/1]]\ =\ iact[[nact-\/1,\ icon]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[nact-\/1]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211011:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 1.\ VMULTD\ is\ calculated\ from\ scratch\ for\ the\ first\ time\ (out\ of\ 2)\ in\ one\ iteration.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 2.\ Note\ that\ IACT\ has\ not\ been\ updated\ to\ replace\ IACT[NACT]\ with\ IACT[ICON].\ Thus}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A[:,\ IACT[:NACT]]\ is\ the\ UNUPDATED\ version\ before\ QRADD\ (note\ Z[:,\ :NACT]\ remains\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ same\ before\ and\ after\ QRADD).\ Therefore\ if\ we\ supply\ ZDOTA\ to\ LSQR\ (as\ Rdiag)\ as}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Powell\ did,\ we\ should\ use\ the\ UNUPDATED\ version,\ namely\ ZDASAV.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ vmultd[:nact]\ =\ lsqr(A[:,\ iact[:nact]],\ A[:,\ iact[icon]],\ z[:,\ :nact],\ zdasav[:nact])}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultd[:nact]\ =\ lsqr(A[:,\ iact[:nact]],\ A[:,\ iact[icon]],\ z[:,\ :nact],\ zdasav[:nact])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ any(np.logical\_and(vmultd[:nact]\ >\ 0,\ iact[:nact]\ <=\ num\_constraints)):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ This\ can\ be\ triggered\ by\ NACT\ ==\ 0\ (among\ other\ possibilities)!\ This\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ important,\ because\ NACT\ will\ be\ used\ as\ an\ index\ in\ the\ sequel.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ vmultd[NACT+1:mcon]\ is\ not\ used,\ but\ we\ have\ to\ initialize\ it\ in\ Fortran,\ or\ compilers}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ complain\ about\ the\ where\ construct\ below\ (another\ solution:\ restrict\ where\ to\ 1:NACT).}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultd[nact:mcon]\ =\ -\/1\ \ \textcolor{comment}{\#\ len(vmultd)\ ==\ mcon}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Revise\ the\ Lagrange\ multipliers.\ The\ revision\ is\ not\ applicable\ to\ vmultc[nact:num\_constraints].}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fracmult\ =\ [vmultc[i]/vmultd[i]\ \textcolor{keywordflow}{if}\ vmultd[i]\ >\ 0\ \textcolor{keywordflow}{and}\ iact[i]\ <=\ num\_constraints\ \textcolor{keywordflow}{else}\ REALMAX\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(nact)]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ the\ places\ with\ vmultd\ >\ 0\ and\ iact\ <=\ m\ is\ relevant\ below,\ if\ any.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ frac\ =\ min(fracmult[:nact])\ \ \textcolor{comment}{\#\ fracmult[nact:mcon]\ may\ contain\ garbage}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[:nact]\ =\ np.maximum(np.zeros(len(vmultc[:nact])),\ vmultc[:nact]\ -\/\ frac*vmultd[:nact])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Reorder\ the\ active\ constraints\ so\ that\ the\ one\ to\ be\ replaced\ is\ at\ the\ end\ of\ the\ list.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Exit\ if\ the\ new\ value\ of\ zdota[nact]\ is\ not\ acceptable.\ Powell's\ condition\ for\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ following\ If:\ not\ abs(zdota[nact])\ >\ 0.\ Note\ that\ it\ is\ different\ from}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'abs(zdota[nact])\ <=0)'\ as\ zdota[nact]\ can\ be\ NaN.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ We\ cannot\ arrive\ here\ with\ nact\ ==\ 0,\ which\ should\ have\ triggered\ a\ break\ above}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.isnan(zdota[nact\ -\/\ 1])\ \textcolor{keywordflow}{or}\ abs(zdota[nact\ -\/\ 1])\ <=\ EPS**2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[[icon,\ nact\ -\/\ 1]]\ =\ 0,\ frac\ \ \textcolor{comment}{\#\ vmultc[[icon,\ nact]]\ is\ valid\ as\ icon\ >\ nact}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ iact[[icon,\ nact\ -\/\ 1]]\ =\ iact[[nact\ -\/\ 1,\ icon]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ end\ if\ nact\ ==\ nactsav\ +\ 1}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00268}00268\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ stage\ 2,\ ensure\ that\ the\ objective\ continues\ to\ be\ treated\ as\ the\ last\ active\ constraint.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211011,\ 20211111:\ Is\ it\ guaranteed\ for\ stage\ 2\ that\ iact[nact-\/1]\ =\ mcon\ when}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ iact[nact]\ !=\ mcon???\ If\ not,\ then\ how\ does\ the\ following\ procedure\ ensure\ that\ mcon\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ last\ of\ iact[:nact]?}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 2\ \textcolor{keywordflow}{and}\ iact[nact\ -\/\ 1]\ !=\ (mcon\ -\/\ 1):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nact\ <=\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ must\ exit,\ as\ nact-\/2\ is\ used\ as\ an\ index\ below.\ Powell's\ code\ does\ not\ have\ this.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ z,\ zdota[:nact]\ =\ qrexc\_Rdiag(A[:,\ iact[:nact]],\ z,\ zdota[:nact],\ nact\ -\/\ 2)\ \ \textcolor{comment}{\#\ We\ pass\ nact-\/2\ in\ Python\ instead\ of\ nact-\/1}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Indeed,\ it\ suffices\ to\ pass\ Z[:,\ :nact]\ to\ qrexc\ as\ follows:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ z[:,\ :nact],\ zdota[:nact]\ =\ qrexc(A[:,\ iact[:nact]],\ z[:,\ :nact],\ zdota[:nact],\ nact\ -\/\ 1)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ iact[[nact-\/2,\ nact-\/1]]\ =\ iact[[nact-\/1,\ nact-\/2]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[[nact-\/2,\ nact-\/1]]\ =\ vmultc[[nact-\/1,\ nact-\/2]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211117:\ It\ turns\ out\ that\ the\ last\ few\ lines\ do\ not\ guarantee\ iact[nact]\ ==\ num\_vars\ in}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ stage\ 2;\ the\ following\ test\ cannot\ be\ passed.\ IS\ THIS\ A\ BUG?!}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ assert\ iact[nact]\ ==\ mcon\ or\ stage\ ==\ 1,\ 'iact[nact]\ must\ ==\ mcon\ in\ stage\ 2'}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00285}00285\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Powell's\ code\ does\ not\ have\ the\ following.\ It\ avoids\ subsequent\ floating\ points\ exceptions.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.isnan(zdota[nact-\/1])\ \textcolor{keywordflow}{or}\ abs(zdota[nact-\/1])\ <=\ EPS**2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00289}00289\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ sdirn\ to\ the\ direction\ of\ the\ next\ change\ to\ the\ current\ vector\ of\ variables}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Usually\ during\ stage\ 1\ the\ vector\ sdirn\ gives\ a\ search\ direction\ that\ reduces\ all\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ active\ constraint\ violations\ by\ one\ simultaneously.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sdirn\ -\/=\ ((inprod(sdirn,\ A[:,\ iact[nact-\/1]])\ +\ 1)/zdota[nact-\/1])*z[:,\ nact-\/1]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sdirn\ =\ -\/1/zdota[nact-\/1]*z[:,\ nact-\/1]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ icon\ <\ nact}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Delete\ the\ constraint\ with\ the\ index\ iact[icon]\ from\ the\ active\ set,\ which\ is\ done\ by}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reordering\ iact[icon:nact]\ into\ [iact[icon+1:nact],\ iact[icon]]\ and\ then\ reduce\ nact\ to}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nact\ -\/\ 1.\ In\ theory,\ icon\ >\ 0.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ assert\ icon\ >\ 0,\ "{}icon\ >\ 0\ is\ required"{}\ \ \#\ \ For\ Python\ I\ think\ this\ is\ irrelevant}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ z,\ zdota[:nact]\ =\ qrexc\_Rdiag(A[:,\ iact[:nact]],\ z,\ zdota[:nact],\ icon)\ \ \textcolor{comment}{\#\ qrexc\ does\ nothing\ if\ icon\ ==\ nact}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Indeed,\ it\ suffices\ to\ pass\ Z[:,\ :nact]\ to\ qrexc\ as\ follows:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ z[:,\ :nact],\ zdota[:nact]\ =\ qrexc(A[:,\ iact[:nact]],\ z[:,\ :nact],\ zdota[:nact],\ icon)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ iact[icon:nact]\ =\ [*iact[icon+1:nact],\ iact[icon]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ vmultc[icon:nact]\ =\ [*vmultc[icon+1:nact],\ vmultc[icon]]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ nact\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00308}00308\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Powell's\ code\ does\ not\ have\ the\ following.\ It\ avoids\ subsequent\ exceptions.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20221212:\ In\ theory,\ nact\ >\ 0\ in\ stage\ 2,\ as\ the\ objective\ function\ should\ always}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ be\ considered\ as\ an\ "{}active\ constraint"{}\ -\/-\/-\/\ more\ precisely,\ iact[nact]\ =\ mcon.\ However,}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ looking\ at\ the\ code,\ I\ cannot\ see\ why\ in\ stage\ 2\ nact\ must\ be\ positive\ after\ the\ reduction}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ above.\ It\ did\ happen\ in\ stage\ 1\ that\ nact\ became\ 0\ after\ the\ reduction\ -\/-\/-\/\ this\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ extremely\ rare,\ and\ it\ was\ never\ observed\ until\ 20221212,\ after\ almost\ one\ year\ of}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ random\ tests.\ Maybe\ nact\ is\ theoretically\ positive\ even\ in\ stage\ 1?}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 2\ \textcolor{keywordflow}{and}\ nact\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}\ \ \textcolor{comment}{\#\ If\ this\ case\ ever\ occurs,\ we\ have\ to\ break,\ as\ nact\ is\ used\ as\ an\ index\ below.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nact\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.isnan(zdota[nact-\/1])\ \textcolor{keywordflow}{or}\ abs(zdota[nact-\/1])\ <=\ EPS**2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00321}00321\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ sdirn\ to\ the\ direction\ of\ the\ next\ change\ to\ the\ current\ vector\ of\ variables.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sdirn\ -\/=\ inprod(sdirn,\ z[:,\ nact])\ *\ z[:,\ nact]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sdirn\ is\ orthogonal\ to\ z[:,\ nact+1]}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sdirn\ =\ -\/1/zdota[nact-\/1]\ *\ z[:,\ nact-\/1]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ end\ if\ icon\ >\ nact}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00329}00329\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Calculate\ the\ step\ to\ the\ trust\ region\ boundary\ or\ take\ the\ step\ that\ reduces\ cviol\ to\ 0.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ following\ calculation\ of\ step\ is\ adopted\ from\ NEWUOA/BOBYQA/LINCOA.\ It\ seems\ to\ improve}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ performance\ of\ COBYLA.\ We\ also\ found\ that\ removing\ the\ precaution\ about\ underflows\ is}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ beneficial\ to\ the\ overall\ performance\ of\ COBYLA\ -\/-\/-\/\ the\ underflows\ are\ harmless\ anyway.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ dd\ =\ delta*delta\ -\/\ inprod(d,\ d)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ ss\ =\ inprod(sdirn,\ sdirn)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ sd\ =\ inprod(sdirn,\ d)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ dd\ <=\ 0\ \textcolor{keywordflow}{or}\ ss\ <=\ EPS\ *\ delta*delta\ \textcolor{keywordflow}{or}\ np.isnan(sd):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sqrtd:\ square\ root\ of\ a\ discriminant.\ The\ max\ avoids\ sqrtd\ <\ abs(sd)\ due\ to\ underflow}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ sqrtd\ =\ max(np.sqrt(ss*dd\ +\ sd*sd),\ abs(sd),\ np.sqrt(ss\ *\ dd))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sd\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ step\ =\ dd\ /\ (sqrtd\ +\ sd)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ step\ =\ (sqrtd\ -\/\ sd)\ /\ ss}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ step\ <\ 0\ should\ not\ happen.\ Step\ can\ be\ 0\ or\ NaN\ when,\ e.g.,\ sd\ or\ ss\ becomes\ inf}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ step\ <=\ 0\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ np.isfinite(step):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00349}00349\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Powell's\ approach\ and\ comments\ are\ as\ follows.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ two\ statements\ below\ that\ include\ the\ factor\ eps\ prevent}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ some\ harmless\ underflows\ that\ occurred\ in\ a\ test\ calculation}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (Zaikun:\ here,\ eps\ is\ the\ machine\ epsilon;\ Powell's\ original}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ code\ used\ 1.0e-\/6,\ and\ Powell's\ code\ was\ written\ in\ single}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ precision).\ Further,\ we\ skip\ the\ step\ if\ it\ could\ be\ 0\ within}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ reasonable\ tolerance\ for\ computer\ rounding\ errors.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !dd\ =\ delta*delta\ -\/\ sum(d**2,\ mask=(abs(d)\ >=\ EPS\ *\ delta))}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !ss\ =\ inprod(sdirn,\ sdirn)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !if\ (dd\ \ <=\ 0)\ then}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !\ \ \ \ exit}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !end\ if}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !sd\ =\ inprod(sdirn,\ d)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !if\ (abs(sd)\ >=\ EPS\ *\ sqrt(ss\ *\ dd))\ then}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !\ \ \ \ step\ =\ dd\ /\ (sqrt(ss\ *\ dd\ +\ sd*sd)\ +\ sd)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !else}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !\ \ \ \ step\ =\ dd\ /\ (sqrt(ss\ *\ dd)\ +\ sd)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ !end\ if}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/-\/\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isminor(cviol,\ step):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ step\ =\ min(step,\ cviol)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ dnew\ to\ the\ new\ variables\ if\ step\ is\ the\ steplength,\ and\ reduce\ cviol\ to\ the\ corresponding}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ maximum\ residual\ if\ stage\ 1\ is\ being\ done}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ dnew\ =\ d\ +\ step\ *\ sdirn}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ cviol\ =\ np.max(np.append(0,\ matprod(dnew,\ A[:,\ iact[:nact]])\ -\/\ b[iact[:nact]]))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ cviol\ will\ be\ used\ when\ calculating\ vmultd[nact+1:mcon].}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Zaikun\ 20211011:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 1.\ vmultd\ is\ computed\ from\ scratch\ for\ the\ second\ (out\ of\ 2)\ time\ in\ one\ iteration.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 2.\ vmultd[:nact]\ and\ vmultd[nact:mcon]\ are\ calculated\ separately\ with\ no\ coupling.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 3.\ vmultd\ will\ be\ calculated\ from\ scratch\ again\ in\ the\ next\ iteration.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ vmultd\ to\ the\ vmultc\ vector\ that\ would\ occur\ if\ d\ became\ dnew.\ A\ device\ is\ included\ to}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ force\ vmultd[k]\ =\ 0\ if\ deviations\ from\ this\ value\ can\ be\ attributed\ to\ computer\ rounding}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ errors.\ First\ calculate\ the\ new\ Lagrange\ multipliers.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ vmultd[:nact]\ =\ -\/lsqr(A[:,\ iact[:nact]],\ dnew,\ z[:,\ :nact],\ zdota[:nact])}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ vmultd[nact-\/1]\ =\ max(0,\ vmultd[nact-\/1])\ \ \textcolor{comment}{\#\ This\ seems\ never\ activated.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Complete\ vmultd\ by\ finding\ the\ new\ constraint\ residuals.\ (Powell\ wrote\ "{}Complete\ vmultc\ ..."{})}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ cvshift\ =\ cviol\ -\/\ (matprod(dnew,\ A[:,\ iact])\ -\/\ b[iact])\ \ \textcolor{comment}{\#\ Only\ cvshift[nact+1:mcon]\ is\ needed}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ cvsabs\ =\ matprod(abs(dnew),\ abs(A[:,\ iact]))\ +\ abs(b[iact])\ +\ cviol}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ cvshift[isminor(cvshift,\ cvsabs)]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ vmultd[nact:mcon]\ =\ cvshift[nact:mcon]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00399}00399\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Calculate\ the\ fraction\ of\ the\ step\ from\ d\ to\ dnew\ that\ will\ be\ taken}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ fracmult\ =\ [vmultc[i]/(vmultc[i]\ -\/\ vmultd[i])\ \textcolor{keywordflow}{if}\ vmultd[i]\ <\ 0\ \textcolor{keywordflow}{else}\ REALMAX\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(len(vmultd))]}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ the\ places\ with\ vmultd\ <\ 0\ are\ relevant\ below,\ if\ any.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ icon\ =\ np.argmin(np.append(1,\ fracmult))\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ frac\ =\ min(np.append(1,\ fracmult))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Update\ d,\ vmultc,\ and\ cviol}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ dold\ =\ d}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ d\ =\ (1\ -\/\ frac)*d\ +\ frac\ *\ dnew}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ vmultc\ =\ np.maximum(0,\ (1\ -\/\ frac)*vmultc\ +\ frac*vmultd)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Break\ in\ the\ case\ of\ inf/nan\ in\ d\ or\ vmultc.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (np.isfinite(primasum(abs(d)))\ \textcolor{keywordflow}{and}\ np.isfinite(primasum(abs(vmultc)))):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ d\ =\ dold\ \ \textcolor{comment}{\#\ Should\ we\ restore\ also\ iact,\ nact,\ vmultc,\ and\ z?}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stage\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cviol\ =\ (1\ -\/\ frac)\ *\ cvold\ +\ frac\ *\ cviol\ \ \#\ Powell's\ version}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ theory,\ cviol\ =\ np.max(np.append(d@A\ -\/\ b,\ 0)),\ yet\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cviol\ updated\ as\ above\ can\ be\ quite\ different\ from\ this\ value\ if\ A\ has\ huge\ entries\ (e.g.,\ >\ 1e20)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ cviol\ =\ np.max(np.append(0,\ matprod(d,\ A)\ -\/\ b))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ icon\ <\ 0\ \textcolor{keywordflow}{or}\ icon\ >=\ mcon:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ Powell's\ code,\ the\ condition\ is\ icon\ ==\ 0.\ Indeed,\ icon\ <\ 0\ cannot\ hold\ unless}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fracmult\ contains\ only\ nan,\ which\ should\ not\ happen;\ icon\ >=\ mcon\ should\ never\ occur.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00425}00425\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00426}00426\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00427}00427\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00428}00428\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00430}00430\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00431}00431\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(iact)\ ==\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(vmultc)\ ==\ mcon}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(vmultc\ >=\ 0)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(d)\ ==\ num\_vars}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(np.isfinite(d))}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.linalg.norm(d)\ <=\ 2\ *\ delta}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(z,\ 0)\ ==\ num\_vars\ \textcolor{keywordflow}{and}\ np.size(z,\ 1)\ ==\ num\_vars}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nact\ >=\ 0\ \textcolor{keywordflow}{and}\ nact\ <=\ np.minimum(mcon,\ num\_vars)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00440}00440\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00441}00441\ \ \ \ \ \textcolor{keywordflow}{return}\ iact,\ nact,\ d,\ vmultc,\ z}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00443}00443\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00444}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ac706c2b6ce5b521a1bced5c44450197f}{00444}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1cobyla_1_1trustregion_ac706c2b6ce5b521a1bced5c44450197f}{trrad}}(delta\_in,\ dnorm,\ eta1,\ eta2,\ gamma1,\ gamma2,\ ratio):}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00445}00445\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00446}00446\ \textcolor{stringliteral}{\ \ \ \ This\ function\ updates\ the\ trust\ region\ radius\ according\ to\ RATIO\ and\ DNORM.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00447}00447\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00448}00448\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00449}00449\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00450}00450\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ delta\_in\ >=\ dnorm\ >\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ 0\ <=\ eta1\ <=\ eta2\ <\ 1}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ 0\ <\ gamma1\ <\ 1\ <\ gamma2}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ By\ the\ definition\ of\ RATIO\ in\ ratio.f90,\ RATIO\ cannot\ be\ NaN\ unless\ the}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ actual\ reduction\ is\ NaN,\ which\ should\ NOT\ happen\ due\ to\ the\ moderated\ extreme}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ barrier.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ np.isnan(ratio)}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00458}00458\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00459}00459\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00460}00460\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ starts\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00461}00461\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00462}00462\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00463}00463\ \ \ \ \ \textcolor{keywordflow}{if}\ ratio\ <=\ eta1:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ delta\ =\ gamma1\ *\ dnorm\ \ \textcolor{comment}{\#\ Powell's\ UOBYQA/NEWUOA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delta\ =\ gamma1\ *\ delta\_in\ \ \#\ Powell's\ COBYLA/LINCOA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delta\ =\ min(gamma1\ *\ delta\_in,\ dnorm)\ \ \#\ Powell's\ BOBYQA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00467}00467\ \ \ \ \ \textcolor{keywordflow}{elif}\ ratio\ <=\ eta2:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ delta\ =\ max(gamma1\ *\ delta\_in,\ dnorm)\ \ \textcolor{comment}{\#\ Powell's\ UOBYQA/NEWUOA/BOBYQA/LINCOA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00469}00469\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ delta\ =\ max(gamma1\ *\ delta\_in,\ gamma2\ *\ dnorm)\ \ \textcolor{comment}{\#\ Powell's\ NEWUOA/BOBYQA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delta\ =\ max(delta\_in,\ gamma2\ *\ dnorm)\ \ \#\ Modified\ version.\ Works\ well\ for\ UOBYQA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ noise-\/free\ CUTEst\ problems\ of\ <=\ 100\ variables,\ Powell's\ version\ works\ slightly\ better}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ than\ the\ modified\ one.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delta\ =\ max(delta\_in,\ 1.25*dnorm,\ dnorm\ +\ rho)\ \ \#\ Powell's\ UOBYQA}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delta\ =\ min(max(gamma1\ *\ delta\_in,\ gamma2\ *\ dnorm),\ gamma3\ *\ delta\_in)\ \ \#\ Powell's\ LINCOA,\ gamma3\ =\ np.sqrt(2)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00477}00477\ \ \ \ \ \textcolor{comment}{\#\ For\ noisy\ problems,\ the\ following\ may\ work\ better.}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00478}00478\ \ \ \ \ \textcolor{comment}{\#\ if\ ratio\ <=\ eta1:}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00479}00479\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ delta\ =\ gamma1\ *\ dnorm}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00480}00480\ \ \ \ \ \textcolor{comment}{\#\ elseif\ ratio\ <=\ eta2:\ \ \#\ Ensure\ DELTA\ >=\ DELTA\_IN}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00481}00481\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ delta\ =\ delta\_in}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00482}00482\ \ \ \ \ \textcolor{comment}{\#\ else:\ \ \#\ Ensure\ DELTA\ >\ DELTA\_IN\ with\ a\ constant\ factor}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00483}00483\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ delta\ =\ max(delta\_in\ *\ (1\ +\ gamma2)\ /\ 2,\ gamma2\ *\ dnorm)}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00485}00485\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00486}00486\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends\ \#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00487}00487\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00489}00489\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00490}00490\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ delta\ >\ 0}
+\DoxyCodeLine{\Hypertarget{trustregion_8py_source_l00492}00492\ \ \ \ \ \textcolor{keywordflow}{return}\ delta}
+
+\end{DoxyCode}

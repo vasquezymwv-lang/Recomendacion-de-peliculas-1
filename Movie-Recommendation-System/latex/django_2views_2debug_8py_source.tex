@@ -1,0 +1,677 @@
+\doxysection{debug.\+py}
+\hypertarget{django_2views_2debug_8py_source}{}\label{django_2views_2debug_8py_source}\index{venv/lib/python3.13/site-\/packages/django/views/debug.py@{venv/lib/python3.13/site-\/packages/django/views/debug.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00001}00001\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00002}00002\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00003}00003\ \textcolor{keyword}{import}\ itertools}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00004}00004\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00005}00005\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00006}00006\ \textcolor{keyword}{import}\ types}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00007}00007\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00008}00008\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http}{django.http}}\ \textcolor{keyword}{import}\ Http404,\ HttpResponse,\ HttpResponseNotFound}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1template}{django.template}}\ \textcolor{keyword}{import}\ Context,\ Engine,\ TemplateDoesNotExist}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1template_1_1defaultfilters}{django.template.defaultfilters}}\ \textcolor{keyword}{import}\ pprint}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1urls}{django.urls}}\ \textcolor{keyword}{import}\ resolve}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils}{django.utils}}\ \textcolor{keyword}{import}\ timezone}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ MultiValueDict}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ force\_str}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1module__loading}{django.utils.module\_loading}}\ \textcolor{keyword}{import}\ import\_string}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1version}{django.utils.version}}\ \textcolor{keyword}{import}\ get\_docs\_version}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1views_1_1decorators_1_1csp}{django.views.decorators.csp}}\ \textcolor{keyword}{import}\ csp\_override,\ csp\_report\_only\_override}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1views_1_1decorators_1_1debug}{django.views.decorators.debug}}\ \textcolor{keyword}{import}\ coroutine\_functions\_to\_sensitive\_variables}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00024}00024\ \textcolor{comment}{\#\ Minimal\ Django\ templates\ engine\ to\ render\ the\ error\ templates}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00025}00025\ \textcolor{comment}{\#\ regardless\ of\ the\ project's\ TEMPLATES\ setting.\ Templates\ are}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00026}00026\ \textcolor{comment}{\#\ read\ directly\ from\ the\ filesystem\ so\ that\ the\ error\ handler}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00027}00027\ \textcolor{comment}{\#\ works\ even\ if\ the\ template\ loader\ is\ broken.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00028}00028\ DEBUG\_ENGINE\ =\ Engine(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00029}00029\ \ \ \ \ debug=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00030}00030\ \ \ \ \ libraries=\{\textcolor{stringliteral}{"{}i18n"{}}:\ \textcolor{stringliteral}{"{}django.templatetags.i18n"{}}\},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00031}00031\ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00034}00034\ \textcolor{keyword}{def\ }builtin\_template\_path(name):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ Return\ a\ path\ to\ a\ builtin\ template.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00037}00037\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ Avoid\ calling\ this\ function\ at\ the\ module\ level\ or\ in\ a\ class-\/definition}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ because\ \_\_file\_\_\ may\ not\ exist,\ e.g.\ in\ frozen\ environments.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00041}00041\ \ \ \ \ \textcolor{keywordflow}{return}\ Path(\_\_file\_\_).parent\ /\ \textcolor{stringliteral}{"{}templates"{}}\ /\ name}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00044}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_cycle_warning}{00044}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_cycle_warning}{ExceptionCycleWarning}}(UserWarning):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00045}00045\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00048}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_callable_setting_wrapper}{00048}}\ \textcolor{keyword}{class\ }CallableSettingWrapper:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00049}00049\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ Object\ to\ wrap\ callable\ appearing\ in\ settings.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ *\ Not\ to\ call\ in\ the\ debug\ page\ (\#21345).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ *\ Not\ to\ break\ the\ debug\ page\ if\ the\ callable\ forbidding\ to\ set\ attributes}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ \ \ (\#23070).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00056}00056\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ callable\_setting):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ self.\_wrapped\ =\ callable\_setting}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00059}00059\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ repr(self.\_wrapped)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00063}00063\ \textcolor{preprocessor}{@csp\_override(\{\})}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00064}00064\ \textcolor{preprocessor}{@csp\_report\_only\_override(\{\})}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00065}00065\ \textcolor{keyword}{def\ }technical\_500\_response(request,\ exc\_type,\ exc\_value,\ tb,\ status\_code=500):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00066}00066\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ Create\ a\ technical\ server\ error\ response.\ The\ last\ three\ arguments\ are}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ the\ values\ returned\ from\ sys.exc\_info()\ and\ friends.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00070}00070\ \ \ \ \ reporter\ =\ get\_exception\_reporter\_class(request)(request,\ exc\_type,\ exc\_value,\ tb)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00071}00071\ \ \ \ \ preferred\_type\ =\ request.get\_preferred\_type([\textcolor{stringliteral}{"{}text/html"{}},\ \textcolor{stringliteral}{"{}text/plain"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{if}\ preferred\_type\ ==\ \textcolor{stringliteral}{"{}text/html"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ html\ =\ reporter.get\_traceback\_html()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ HttpResponse(html,\ status=status\_code,\ content\_type=\textcolor{stringliteral}{"{}text/html"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00075}00075\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ text\ =\ reporter.get\_traceback\_text()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ HttpResponse(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ text,\ status=status\_code,\ content\_type=\textcolor{stringliteral}{"{}text/plain;\ charset=utf-\/8"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00082}00082\ \textcolor{preprocessor}{@functools.lru\_cache}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00083}00083\ \textcolor{keyword}{def\ }get\_default\_exception\_reporter\_filter():}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00084}00084\ \ \ \ \ \textcolor{comment}{\#\ Instantiate\ the\ default\ filter\ for\ the\ first\ time\ and\ cache\ it.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00085}00085\ \ \ \ \ \textcolor{keywordflow}{return}\ import\_string(settings.DEFAULT\_EXCEPTION\_REPORTER\_FILTER)()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00088}00088\ \textcolor{keyword}{def\ }get\_exception\_reporter\_filter(request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00089}00089\ \ \ \ \ default\_filter\ =\ get\_default\_exception\_reporter\_filter()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00090}00090\ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(request,\ \textcolor{stringliteral}{"{}exception\_reporter\_filter"{}},\ default\_filter)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00093}00093\ \textcolor{keyword}{def\ }get\_exception\_reporter\_class(request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00094}00094\ \ \ \ \ default\_exception\_reporter\_class\ =\ import\_string(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ settings.DEFAULT\_EXCEPTION\_REPORTER}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00096}00096\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00097}00097\ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ request,\ \textcolor{stringliteral}{"{}exception\_reporter\_class"{}},\ default\_exception\_reporter\_class}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00099}00099\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00102}00102\ \textcolor{keyword}{def\ }get\_caller(request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00103}00103\ \ \ \ \ resolver\_match\ =\ request.resolver\_match}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00104}00104\ \ \ \ \ \textcolor{keywordflow}{if}\ resolver\_match\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ resolver\_match\ =\ resolve(request.path)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Http404:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00109}00109\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}\ \textcolor{keywordflow}{if}\ resolver\_match\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ resolver\_match.\_func\_path}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00112}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter}{00112}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter}{SafeExceptionReporterFilter}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00113}00113\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ Use\ annotations\ made\ by\ the\ sensitive\_post\_parameters\ and}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ sensitive\_variables\ decorators\ to\ filter\ out\ sensitive\ information.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00118}00118\ \ \ \ \ cleansed\_substitute\ =\ \textcolor{stringliteral}{"{}********************"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00119}00119\ \ \ \ \ hidden\_settings\ =\ \_lazy\_re\_compile(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}API|AUTH|TOKEN|KEY|SECRET|PASS|SIGNATURE|HTTP\_COOKIE"{}},\ flags=re.I}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00121}00121\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00123}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{00123}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(self,\ key,\ value):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Cleanse\ an\ individual\ setting\ key/value\ of\ sensitive\ content.\ If\ the}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ value\ is\ a\ dictionary,\ recursively\ cleanse\ the\ keys\ in\ that\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ key\ ==\ settings.SESSION\_COOKIE\_NAME:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ is\_sensitive\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ is\_sensitive\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aa627526d9225c7b84c345cde2b1d3bb7}{hidden\_settings}}.search(key)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ TypeError:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ is\_sensitive\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_sensitive:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(value,\ dict):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ \{k:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(k,\ v)\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ value.items()\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(value,\ list):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ [self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(\textcolor{stringliteral}{"{}"{}},\ v)\ \textcolor{keywordflow}{for}\ v\ \textcolor{keywordflow}{in}\ value]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(value,\ tuple):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ tuple([self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(\textcolor{stringliteral}{"{}"{}},\ v)\ \textcolor{keywordflow}{for}\ v\ \textcolor{keywordflow}{in}\ value])}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ value}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00146}00146\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callable(cleansed):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ \doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_callable_setting_wrapper}{CallableSettingWrapper}}(cleansed)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cleansed}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00152}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aad2d5a53f4c92ddde1506e77f3db0435}{00152}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aad2d5a53f4c92ddde1506e77f3db0435}{get\_safe\_settings}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ dictionary\ of\ the\ settings\ module\ with\ values\ of\ sensitive}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ settings\ replaced\ with\ stars\ (*********).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ settings\_dict\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ dir(settings):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ k.isupper():}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings\_dict[k]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(k,\ getattr(settings,\ k))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ settings\_dict}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00163}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_ad7fc119c9d67a3e1d0b47a40a1a9bcfa}{00163}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_ad7fc119c9d67a3e1d0b47a40a1a9bcfa}{get\_safe\_request\_meta}}(self,\ request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ dictionary\ of\ request.META\ with\ sensitive\ values\ redacted.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(request,\ \textcolor{stringliteral}{"{}META"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{k:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(k,\ v)\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ request.META.items()\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00171}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aae0a6ffc8a619a6f43b810c6d893b95e}{00171}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aae0a6ffc8a619a6f43b810c6d893b95e}{get\_safe\_cookies}}(self,\ request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ dictionary\ of\ request.COOKIES\ with\ sensitive\ values\ redacted.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00174}00174\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(request,\ \textcolor{stringliteral}{"{}COOKIES"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{k:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e88aaa660456143a3fb2e7e1c372644}{cleanse\_setting}}(k,\ v)\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ request.COOKIES.items()\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00179}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aab8528c7619c84a33b62e94264a3a339}{00179}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aab8528c7619c84a33b62e94264a3a339}{is\_active}}(self,\ request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ filter\ is\ to\ add\ safety\ in\ production\ environments\ (i.e.\ DEBUG}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ False).\ If\ DEBUG\ is\ True\ then\ your\ site\ is\ not\ safe\ anyway.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ hook\ is\ provided\ as\ a\ convenience\ to\ easily\ activate\ or}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ deactivate\ the\ filter\ on\ a\ per\ request\ basis.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ settings.DEBUG\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00188}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_af07f3d2e9a39b09a7923f91679121ba0}{00188}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_af07f3d2e9a39b09a7923f91679121ba0}{get\_cleansed\_multivaluedict}}(self,\ request,\ multivaluedict):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Replace\ the\ keys\ in\ a\ MultiValueDict\ marked\ as\ sensitive\ with\ stars.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ mitigates\ leaking\ sensitive\ POST\ parameters\ if\ something\ like}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ request.POST['nonexistent\_key']\ throws\ an\ exception\ (\#21098).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ sensitive\_post\_parameters\ =\ getattr(request,\ \textcolor{stringliteral}{"{}sensitive\_post\_parameters"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aab8528c7619c84a33b62e94264a3a339}{is\_active}}(request)\ \textcolor{keywordflow}{and}\ sensitive\_post\_parameters:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ multivaluedict\ =\ multivaluedict.copy()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ param\ \textcolor{keywordflow}{in}\ sensitive\_post\_parameters:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ param\ \textcolor{keywordflow}{in}\ multivaluedict:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ multivaluedict[param]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ multivaluedict}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00201}00201\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00202}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_af2506c412bd2a5615ed98ff1d2c93227}{00202}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_af2506c412bd2a5615ed98ff1d2c93227}{get\_post\_parameters}}(self,\ request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Replace\ the\ values\ of\ POST\ parameters\ marked\ as\ sensitive\ with}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ stars\ (*********).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ sensitive\_post\_parameters\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ \textcolor{stringliteral}{"{}sensitive\_post\_parameters"{}},\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aab8528c7619c84a33b62e94264a3a339}{is\_active}}(request)\ \textcolor{keywordflow}{and}\ sensitive\_post\_parameters:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed\ =\ request.POST.copy()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sensitive\_post\_parameters\ ==\ \textcolor{stringliteral}{"{}\_\_ALL\_\_"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanse\ all\ parameters.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ cleansed:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[k]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cleansed}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanse\ only\ the\ specified\ parameters.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ param\ \textcolor{keywordflow}{in}\ sensitive\_post\_parameters:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ param\ \textcolor{keywordflow}{in}\ cleansed:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[param]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cleansed}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ request.POST}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00228}00228\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00229}00229\ \ \ \ \ \textcolor{keyword}{def\ }cleanse\_special\_types(self,\ request,\ value):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ value\ is\ lazy\ or\ a\ complex\ object\ of\ another\ kind,\ this\ check}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ might\ raise\ an\ exception.\ isinstance\ checks\ that\ lazy}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ MultiValueDicts\ will\ have\ a\ return\ value.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ is\_multivalue\_dict\ =\ isinstance(value,\ MultiValueDict)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\{!r\}\ while\ evaluating\ \{!r\}"{}}.format(e,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_multivalue\_dict:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanse\ MultiValueDicts\ (request.POST\ is\ the\ one\ we\ usually\ care}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ about)}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_af07f3d2e9a39b09a7923f91679121ba0}{get\_cleansed\_multivaluedict}}(request,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00244}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e0b7bf71f2b4e80b866a4b5faef9486}{00244}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a0e0b7bf71f2b4e80b866a4b5faef9486}{get\_traceback\_frame\_variables}}(self,\ request,\ tb\_frame):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Replace\ the\ values\ of\ variables\ marked\ as\ sensitive\ with}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ stars\ (*********).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ sensitive\_variables\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00250}00250\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Coroutines\ don't\ have\ a\ proper\ \`{}f\_back`\ so\ they\ need\ to\ be\ inspected}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ separately.\ Handle\ this\ by\ stashing\ the\ registered\ sensitive}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ variables\ in\ a\ global\ dict\ indexed\ by\ \`{}hash(file\_path:line\_number)`.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ tb\_frame.f\_code.co\_flags\ \&\ inspect.CO\_COROUTINE\ !=\ 0}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ tb\_frame.f\_code.co\_name\ !=\ \textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ hash(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{tb\_frame.f\_code.co\_filename\}:\{tb\_frame.f\_code.co\_firstlineno\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ sensitive\_variables\ =\ coroutine\_functions\_to\_sensitive\_variables.get(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key,\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00264}00264\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sensitive\_variables\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Loop\ through\ the\ frame's\ callers\ to\ see\ if\ the}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sensitive\_variables\ decorator\ was\ used.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ current\_frame\ =\ tb\_frame}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ current\_frame\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_frame.f\_code.co\_name\ ==\ \textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}\ \textcolor{keywordflow}{in}\ current\_frame.f\_locals}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ sensitive\_variables\ decorator\ was\ used,\ so\ take\ note}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ the\ sensitive\ variables'\ names.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wrapper\ =\ current\_frame.f\_locals[\textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sensitive\_variables\ =\ getattr(wrapper,\ \textcolor{stringliteral}{"{}sensitive\_variables"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ current\_frame\ =\ current\_frame.f\_back}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ cleansed\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_aab8528c7619c84a33b62e94264a3a339}{is\_active}}(request)\ \textcolor{keywordflow}{and}\ sensitive\_variables:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sensitive\_variables\ ==\ \textcolor{stringliteral}{"{}\_\_ALL\_\_"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanse\ all\ variables}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ tb\_frame.f\_locals:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[name]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanse\ specified\ variables}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ value\ \textcolor{keywordflow}{in}\ tb\_frame.f\_locals.items():}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name\ \textcolor{keywordflow}{in}\ sensitive\_variables:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a32953237ef66e426473df52cc0ab446e}{cleanse\_special\_types}}(request,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[name]\ =\ value}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Potentially\ cleanse\ the\ request\ and\ any\ MultiValueDicts\ if\ they}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ one\ of\ the\ frame\ variables.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ value\ \textcolor{keywordflow}{in}\ tb\_frame.f\_locals.items():}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[name]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a32953237ef66e426473df52cc0ab446e}{cleanse\_special\_types}}(request,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ tb\_frame.f\_code.co\_name\ ==\ \textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}sensitive\_variables\_wrapper"{}}\ \textcolor{keywordflow}{in}\ tb\_frame.f\_locals}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ good\ measure,\ obfuscate\ the\ decorated\ function's\ arguments\ in}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ sensitive\_variables\ decorator's\ frame,\ in\ case\ the\ variables}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ associated\ with\ those\ arguments\ were\ meant\ to\ be\ obfuscated\ from}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ decorated\ function's\ frame.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[\textcolor{stringliteral}{"{}func\_args"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ cleansed[\textcolor{stringliteral}{"{}func\_kwargs"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_safe_exception_reporter_filter_a3f867783a69666ea9d119a122771f069}{cleansed\_substitute}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cleansed.items()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00313}00313\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00314}00314\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00315}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter}{00315}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter}{ExceptionReporter}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00316}00316\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Organize\ and\ coordinate\ reporting\ on\ exceptions."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00317}00317\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00318}00318\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00319}00319\ \ \ \ \ \textcolor{keyword}{def\ }html\_template\_path(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ builtin\_template\_path(\textcolor{stringliteral}{"{}technical\_500.html"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00321}00321\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00322}00322\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00323}00323\ \ \ \ \ \textcolor{keyword}{def\ }text\_template\_path(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ builtin\_template\_path(\textcolor{stringliteral}{"{}technical\_500.txt"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00326}00326\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ request,\ exc\_type,\ exc\_value,\ tb,\ is\_email=False):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}\ =\ request}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}\ =\ get\_exception\_reporter\_filter(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}}\ =\ exc\_type}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}\ =\ exc\_value}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a0918713b802fe4a8239ee33061338d8d}{tb}}\ =\ tb}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a81fece69fc090f712c1047df6cea5df7}{is\_email}}\ =\ is\_email}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_aa0a0a159d1b8e21cb455364f07cdf084}{template\_info}}\ =\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}},\ \textcolor{stringliteral}{"{}template\_debug"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a35d10a7e422b8bfe5bd17b2b8defb535}{template\_does\_not\_exist}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_abf7616a10355f6fb4b655cebc249cd1e}{postmortem}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00337}00337\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00338}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7a7120cc6b92c3e1a0b855e351c30f42}{00338}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7a7120cc6b92c3e1a0b855e351c30f42}{\_get\_raw\_insecure\_uri}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00340}00340\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ an\ absolute\ URI\ from\ variables\ available\ in\ this\ request.\ Skip}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ allowed\ hosts\ protection,\ so\ may\ return\ insecure\ URI.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\{scheme\}://\{host\}\{path\}"{}}.format(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ scheme=self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.scheme,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ host=self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.\_get\_raw\_host(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ path=self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.get\_full\_path(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00348}00348\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00349}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ada9d00ba4c901b186db405e92ebbc211}{00349}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ada9d00ba4c901b186db405e92ebbc211}{get\_traceback\_data}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ dictionary\ containing\ traceback\ information."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}}\ \textcolor{keywordflow}{and}\ issubclass(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}},\ TemplateDoesNotExist):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a35d10a7e422b8bfe5bd17b2b8defb535}{template\_does\_not\_exist}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_abf7616a10355f6fb4b655cebc249cd1e}{postmortem}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}.chain\ \textcolor{keywordflow}{or}\ [self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00354}00354\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ frames\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_aaa4ea0f3999b3778eee712ecfc92c106}{get\_traceback\_frames}}()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ frame\ \textcolor{keywordflow}{in}\ enumerate(frames):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}vars"{}}\ \textcolor{keywordflow}{in}\ frame:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ frame\_vars\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ frame[\textcolor{stringliteral}{"{}vars"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ v\ =\ \doxymbox{\hyperlink{namespacepprint}{pprint}}(v)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Trim\ large\ blobs\ of\ data}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(v)\ >\ 4096:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ v\ =\ \textcolor{stringliteral}{"{}\%s…\ <trimmed\ \%d\ bytes\ string>"{}}\ \%\ (v[0:4096],\ len(v))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ frame\_vars.append((k,\ v))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ frame[\textcolor{stringliteral}{"{}vars"{}}]\ =\ frame\_vars}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ frames[i]\ =\ frame}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ unicode\_hint\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}}\ \textcolor{keywordflow}{and}\ issubclass(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}},\ UnicodeError):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}},\ \textcolor{stringliteral}{"{}start"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}},\ \textcolor{stringliteral}{"{}end"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ unicode\_str\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}.args[1]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ unicode\_hint\ =\ force\_str(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ unicode\_str[max(start\ -\/\ 5,\ 0)\ :\ min(end\ +\ 5,\ len(unicode\_str))],}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ascii"{}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ errors=\textcolor{stringliteral}{"{}replace"{}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ django\ \textcolor{keyword}{import}\ get\_version}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00380}00380\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ user\_str\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user\_str\ =\ str(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.user)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ request.user\ may\ raise\ OperationalError\ if\ the\ database\ is}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unavailable,\ for\ example.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user\_str\ =\ \textcolor{stringliteral}{"{}[unable\ to\ retrieve\ the\ current\ user]"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ c\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\_email"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a81fece69fc090f712c1047df6cea5df7}{is\_email}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}unicode\_hint"{}}:\ unicode\_hint,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}frames"{}}:\ frames,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}request"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}request\_meta"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}.get\_safe\_request\_meta(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}request\_COOKIES\_items"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}.get\_safe\_cookies(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}).items(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}user\_str"{}}:\ user\_str,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filtered\_POST\_items"{}}:\ list(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}.get\_post\_parameters(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}).items()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}settings"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}.get\_safe\_settings(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}sys\_executable"{}}:\ sys.executable,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}sys\_version\_info"{}}:\ \textcolor{stringliteral}{"{}\%d.\%d.\%d"{}}\ \%\ sys.version\_info[0:3],}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}server\_time"{}}:\ timezone.now(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}django\_version\_info"{}}:\ get\_version(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}sys\_path"{}}:\ sys.path,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}template\_info"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_aa0a0a159d1b8e21cb455364f07cdf084}{template\_info}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}template\_does\_not\_exist"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a35d10a7e422b8bfe5bd17b2b8defb535}{template\_does\_not\_exist}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}postmortem"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_abf7616a10355f6fb4b655cebc249cd1e}{postmortem}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}request\_GET\_items"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.GET.items()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}request\_FILES\_items"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}}.FILES.items()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}request\_insecure\_uri"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7a7120cc6b92c3e1a0b855e351c30f42}{\_get\_raw\_insecure\_uri}}()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}raising\_view\_name"{}}]\ =\ get\_caller(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ whether\ exception\ info\ is\ available}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}exception\_type"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a4dbf44d25928da99c8ce6a1e5949665b}{exc\_type}}.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}exception\_value"{}}]\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}},\ \textcolor{stringliteral}{"{}raw\_error\_message"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exc\_notes\ :=\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}},\ \textcolor{stringliteral}{"{}\_\_notes\_\_"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}exception\_notes"{}}]\ =\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}\ +\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(exc\_notes)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ frames:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ c[\textcolor{stringliteral}{"{}lastframe"{}}]\ =\ frames[-\/1]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ c}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00430}00430\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00431}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_af727f40adf1827bb98f034cd6cc6ffda}{00431}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_af727f40adf1827bb98f034cd6cc6ffda}{get\_traceback\_html}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ HTML\ version\ of\ debug\ 500\ HTTP\ error\ page."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ab8a57048a8174bb2b9397cfc7f2a51ac}{html\_template\_path}}.open(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fh:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ DEBUG\_ENGINE.from\_string(fh.read())}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ c\ =\ \doxymbox{\hyperlink{classdjango_1_1template_1_1context_1_1_context}{Context}}(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ada9d00ba4c901b186db405e92ebbc211}{get\_traceback\_data}}(),\ use\_l10n=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ t.render(c)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00437}00437\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00438}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ab70edb7f25ac06850206f221ff078342}{00438}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ab70edb7f25ac06850206f221ff078342}{get\_traceback\_text}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ plain\ text\ version\ of\ debug\ 500\ HTTP\ error\ page."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a0a48c108e781fc358b2c25a94eb02560}{text\_template\_path}}.open(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fh:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ DEBUG\_ENGINE.from\_string(fh.read())}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ c\ =\ \doxymbox{\hyperlink{classdjango_1_1template_1_1context_1_1_context}{Context}}(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ada9d00ba4c901b186db405e92ebbc211}{get\_traceback\_data}}(),\ autoescape=\textcolor{keyword}{False},\ use\_l10n=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ t.render(c)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00444}00444\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00445}00445\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_source(self,\ filename,\ loader,\ module\_name):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ source\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(loader,\ \textcolor{stringliteral}{"{}get\_source"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ loader.get\_source(module\_name)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ source.splitlines()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(filename,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ fp.read().splitlines()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ source}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00461}00461\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00462}\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7803c7b1c5c0f45e8f0e16e082e653fc}{00462}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7803c7b1c5c0f45e8f0e16e082e653fc}{\_get\_lines\_from\_file}}(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ self,\ filename,\ lineno,\ context\_lines,\ loader=None,\ module\_name=None}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00464}00464\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00466}00466\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ context\_lines\ before\ and\ after\ lineno\ from\ file.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00467}00467\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ (pre\_context\_lineno,\ pre\_context,\ context\_line,\ post\_context).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ source\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a5f18ebe20123a4f8e3426c9704d15fce}{\_get\_source}}(filename,\ loader,\ module\_name)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None},\ [],\ \textcolor{keywordtype}{None},\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00472}00472\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ just\ read\ the\ source\ from\ a\ file,\ or\ if\ the\ loader\ did\ not}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ apply\ tokenize.detect\_encoding\ to\ decode\ the\ source\ into\ a}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ string,\ then\ we\ should\ do\ that\ ourselves.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(source[0],\ bytes):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ encoding\ =\ \textcolor{stringliteral}{"{}ascii"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ source[:2]:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ File\ coding\ may\ be\ specified.\ Match\ pattern\ from\ PEP-\/263}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (https://www.python.org/dev/peps/pep-\/0263/)}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ match\ =\ re.search(rb\textcolor{stringliteral}{"{}coding[:=]\(\backslash\)s*([-\/\(\backslash\)w.]+)"{}},\ line)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoding\ =\ match[1].decode(\textcolor{stringliteral}{"{}ascii"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ [str(sline,\ encoding,\ \textcolor{stringliteral}{"{}replace"{}})\ \textcolor{keywordflow}{for}\ sline\ \textcolor{keywordflow}{in}\ source]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ lower\_bound\ =\ max(0,\ lineno\ -\/\ context\_lines)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ upper\_bound\ =\ lineno\ +\ context\_lines}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00489}00489\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ pre\_context\ =\ source[lower\_bound:lineno]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ context\_line\ =\ source[lineno]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ post\_context\ =\ source[lineno\ +\ 1\ :\ upper\_bound]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ IndexError:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None},\ [],\ \textcolor{keywordtype}{None},\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ lower\_bound,\ pre\_context,\ context\_line,\ post\_context}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00497}00497\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00498}00498\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_explicit\_or\_implicit\_cause(self,\ exc\_value):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ explicit\ =\ getattr(exc\_value,\ \textcolor{stringliteral}{"{}\_\_cause\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ suppress\_context\ =\ getattr(exc\_value,\ \textcolor{stringliteral}{"{}\_\_suppress\_context\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ implicit\ =\ getattr(exc\_value,\ \textcolor{stringliteral}{"{}\_\_context\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ explicit\ \textcolor{keywordflow}{or}\ (\textcolor{keywordtype}{None}\ \textcolor{keywordflow}{if}\ suppress\_context\ \textcolor{keywordflow}{else}\ implicit)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00503}00503\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00504}00504\ \ \ \ \ \textcolor{keyword}{def\ }get\_traceback\_frames(self):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ exception\ and\ all\ its\ causes}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ exceptions\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ exc\_value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a92164f1bde12db3636f0cf48d353b374}{exc\_value}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ exc\_value:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ exceptions.append(exc\_value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ exc\_value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_aaa54bf358d7452735848c503257e7ae8}{\_get\_explicit\_or\_implicit\_cause}}(exc\_value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exc\_value\ \textcolor{keywordflow}{in}\ exceptions:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cycle\ in\ the\ exception\ chain\ detected:\ exception\ '\%s'\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}encountered\ again."{}}\ \%\ exc\_value,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ExceptionCycleWarning,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Avoid\ infinite\ loop\ if\ there's\ a\ cyclic\ reference\ (\#29393).}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ frames\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ exceptions\ were\ supplied\ to\ ExceptionReporter}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ exceptions:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ frames}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00524}00524\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ case\ there's\ just\ one\ exception,\ take\ the\ traceback\ from\ self.tb}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ exc\_value\ =\ exceptions.pop()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ tb\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a0918713b802fe4a8239ee33061338d8d}{tb}}\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ exceptions\ \textcolor{keywordflow}{else}\ exc\_value.\_\_traceback\_\_}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ frames.extend(self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a326b08b3941038a5504f8e0a846bae68}{get\_exception\_traceback\_frames}}(exc\_value,\ tb))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exc\_value\ =\ exceptions.pop()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ IndexError:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ exc\_value.\_\_traceback\_\_}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ frames}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00536}00536\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00537}00537\ \ \ \ \ \textcolor{keyword}{def\ }get\_exception\_traceback\_frames(self,\ exc\_value,\ tb):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ exc\_cause\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_aaa54bf358d7452735848c503257e7ae8}{\_get\_explicit\_or\_implicit\_cause}}(exc\_value)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ exc\_cause\_explicit\ =\ getattr(exc\_value,\ \textcolor{stringliteral}{"{}\_\_cause\_\_"{}},\ \textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tb\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \{}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exc\_cause"{}}:\ exc\_cause,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exc\_cause\_explicit"{}}:\ exc\_cause\_explicit,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}tb"{}}:\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}type"{}}:\ \textcolor{stringliteral}{"{}user"{}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ tb\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Support\ for\ \_\_traceback\_hide\_\_\ which\ is\ used\ by\ a\ few\ libraries}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ hide\ internal\ frames.}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tb.tb\_frame.f\_locals.get(\textcolor{stringliteral}{"{}\_\_traceback\_hide\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ tb.tb\_next}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ filename\ =\ tb.tb\_frame.f\_code.co\_filename}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ function\ =\ tb.tb\_frame.f\_code.co\_name}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ lineno\ =\ tb.tb\_lineno\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ loader\ =\ tb.tb\_frame.f\_globals.get(\textcolor{stringliteral}{"{}\_\_loader\_\_"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ module\_name\ =\ tb.tb\_frame.f\_globals.get(\textcolor{stringliteral}{"{}\_\_name\_\_"{}})\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pre\_context\_lineno,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pre\_context,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context\_line,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ post\_context,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ )\ =\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a7803c7b1c5c0f45e8f0e16e082e653fc}{\_get\_lines\_from\_file}}(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filename,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lineno,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ 7,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loader,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ module\_name,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pre\_context\_lineno\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pre\_context\_lineno\ =\ lineno}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pre\_context\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context\_line\ =\ \textcolor{stringliteral}{"{}<source\ code\ not\ available>"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ post\_context\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00575}00575\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ colno\ =\ tb\_area\_colno\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ \_,\ start\_column,\ end\_column\ =\ next(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ itertools.islice(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tb.tb\_frame.f\_code.co\_positions(),\ tb.tb\_lasti\ //\ 2,\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\_column\ \textcolor{keywordflow}{and}\ end\_column:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ underline\ =\ \textcolor{stringliteral}{"{}\string^"{}}\ *\ (end\_column\ -\/\ start\_column)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ spaces\ =\ \textcolor{stringliteral}{"{}\ "{}}\ *\ (start\_column\ +\ len(str(lineno\ +\ 1))\ +\ 2)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ colno\ =\ f\textcolor{stringliteral}{"{}\(\backslash\)n\{spaces\}\{underline\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tb\_area\_spaces\ =\ \textcolor{stringliteral}{"{}\ "{}}\ *\ (}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ 4\ +\ start\_column\ -\/\ (len(context\_line)\ -\/\ len(context\_line.lstrip()))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tb\_area\_colno\ =\ f\textcolor{stringliteral}{"{}\(\backslash\)n\{tb\_area\_spaces\}\{underline\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \{}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exc\_cause"{}}:\ exc\_cause,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exc\_cause\_explicit"{}}:\ exc\_cause\_explicit,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}tb"{}}:\ tb,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}type"{}}:\ \textcolor{stringliteral}{"{}django"{}}\ \textcolor{keywordflow}{if}\ module\_name.startswith(\textcolor{stringliteral}{"{}django."{}})\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}user"{}},}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filename"{}}:\ filename,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}function"{}}:\ function,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}lineno"{}}:\ lineno\ +\ 1,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}vars"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_a1951e623ab316d191b2ea41ee15fe8d2}{filter}}.get\_traceback\_frame\_variables(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1views_1_1debug_1_1_exception_reporter_ac044259e28677b97afd435c44d9169a6}{request}},\ tb.tb\_frame}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}id"{}}:\ id(tb),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pre\_context"{}}:\ pre\_context,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}context\_line"{}}:\ context\_line,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}post\_context"{}}:\ post\_context,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pre\_context\_lineno"{}}:\ pre\_context\_lineno\ +\ 1,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}colno"{}}:\ colno,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}tb\_area\_colno"{}}:\ tb\_area\_colno,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ tb.tb\_next}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00611}00611\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00612}00612\ \textcolor{preprocessor}{@csp\_override(\{\})}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00613}00613\ \textcolor{preprocessor}{@csp\_report\_only\_override(\{\})}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00614}00614\ \textcolor{keyword}{def\ }technical\_404\_response(request,\ exception):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00615}00615\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ a\ technical\ 404\ error\ response.\ \`{}exception\`{}\ is\ the\ Http404."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00616}00616\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ error\_url\ =\ exception.args[0][\textcolor{stringliteral}{"{}path"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00618}00618\ \ \ \ \ \textcolor{keywordflow}{except}\ (IndexError,\ TypeError,\ KeyError):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ error\_url\ =\ request.path\_info[1:]\ \ \textcolor{comment}{\#\ Trim\ leading\ slash}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00620}00620\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00621}00621\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ tried\ =\ exception.args[0][\textcolor{stringliteral}{"{}tried"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00623}00623\ \ \ \ \ \textcolor{keywordflow}{except}\ (IndexError,\ TypeError,\ KeyError):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ resolved\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ tried\ =\ request.resolver\_match.tried\ \textcolor{keywordflow}{if}\ request.resolver\_match\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00626}00626\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ resolved\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ tried\ \textcolor{keywordflow}{or}\ (\ \ \textcolor{comment}{\#\ empty\ URLconf}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ request.path\_info\ ==\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ len(tried)\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ len(tried[0])\ ==\ 1\ \ \textcolor{comment}{\#\ default\ URLconf}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ getattr(tried[0][0],\ \textcolor{stringliteral}{"{}app\_name"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ ==\ getattr(tried[0][0],\ \textcolor{stringliteral}{"{}namespace"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ ==\ \textcolor{stringliteral}{"{}admin"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ default\_urlconf(request)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00638}00638\ \ \ \ \ urlconf\ =\ getattr(request,\ \textcolor{stringliteral}{"{}urlconf"{}},\ settings.ROOT\_URLCONF)}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00639}00639\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(urlconf,\ types.ModuleType):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ urlconf\ =\ urlconf.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00641}00641\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00642}00642\ \ \ \ \ \textcolor{keyword}{with}\ builtin\_template\_path(\textcolor{stringliteral}{"{}technical\_404.html"{}}).open(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fh:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ t\ =\ DEBUG\_ENGINE.from\_string(fh.read())}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00644}00644\ \ \ \ \ reporter\_filter\ =\ get\_default\_exception\_reporter\_filter()}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00645}00645\ \ \ \ \ c\ =\ \doxymbox{\hyperlink{classdjango_1_1template_1_1context_1_1_context}{Context}}(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}urlconf"{}}:\ urlconf,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}root\_urlconf"{}}:\ settings.ROOT\_URLCONF,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}request\_path"{}}:\ error\_url,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}urlpatterns"{}}:\ tried,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}resolved"{}}:\ resolved,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}reason"{}}:\ str(exception),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}request"{}}:\ request,}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}settings"{}}:\ reporter\_filter.get\_safe\_settings(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}raising\_view\_name"{}}:\ get\_caller(request),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00657}00657\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00658}00658\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1response_1_1_http_response_not_found}{HttpResponseNotFound}}(t.render(c))}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00659}00659\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00660}00660\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00661}00661\ \textcolor{keyword}{def\ }default\_urlconf(request):}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00662}00662\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ an\ empty\ URLconf\ 404\ error\ response."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00663}00663\ \ \ \ \ \textcolor{keyword}{with}\ builtin\_template\_path(\textcolor{stringliteral}{"{}default\_urlconf.html"{}}).open(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fh:}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ t\ =\ DEBUG\_ENGINE.from\_string(fh.read())}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00665}00665\ \ \ \ \ c\ =\ \doxymbox{\hyperlink{classdjango_1_1template_1_1context_1_1_context}{Context}}(}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}version"{}}:\ get\_docs\_version(),}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00669}00669\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00670}00670\ }
+\DoxyCodeLine{\Hypertarget{django_2views_2debug_8py_source_l00671}00671\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1response_1_1_http_response}{HttpResponse}}(t.render(c))}
+
+\end{DoxyCode}

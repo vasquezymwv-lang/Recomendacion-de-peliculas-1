@@ -1,0 +1,574 @@
+\doxysection{\+\_\+callback\+\_\+context.\+py}
+\hypertarget{__callback__context_8py_source}{}\label{__callback__context_8py_source}\index{venv/lib/python3.13/site-\/packages/sklearn/callback/\_callback\_context.py@{venv/lib/python3.13/site-\/packages/sklearn/callback/\_callback\_context.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00001}00001\ \textcolor{comment}{\#\ Authors:\ The\ scikit-\/learn\ developers}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00002}00002\ \textcolor{comment}{\#\ SPDX-\/License-\/Identifier:\ BSD-\/3-\/Clause}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00004}00004\ \textcolor{keyword}{import}\ copy}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00005}00005\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00006}00006\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00007}00007\ \textcolor{keyword}{import}\ uuid}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00008}00008\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00009}00009\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ contextmanager}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00010}00010\ \textcolor{keyword}{from}\ datetime\ \textcolor{keyword}{import}\ datetime,\ timezone}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1callback_1_1__base}{sklearn.callback.\_base}}\ \textcolor{keyword}{import}\ AutoPropagatedCallback}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00014}00014\ \textcolor{comment}{\#\ List\ of\ the\ parameters\ expected\ to\ be\ in\ the\ hooks\ signatures}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00015}00015\ VALID\_HOOK\_PARAMS\_OUT\ =\ [\textcolor{stringliteral}{"{}X"{}},\ \textcolor{stringliteral}{"{}y"{}},\ \textcolor{stringliteral}{"{}metadata"{}},\ \textcolor{stringliteral}{"{}fitted\_estimator"{}}]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00018}00018\ \_cached\_signature\ =\ functools.lru\_cache()(inspect.signature)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00021}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context}{00021}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context}{CallbackContext}}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00022}00022\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Task\ level\ context\ for\ the\ callbacks.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00023}00023\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ This\ class\ is\ responsible\ for\ managing\ the\ callbacks\ and\ holding\ the\ tree\ structure}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ of\ an\ estimator's\ tasks.\ Each\ instance\ corresponds\ to\ a\ task\ of\ the\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00026}00026\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00027}00027\ \textcolor{stringliteral}{\ \ \ \ This\ class\ should\ not\ be\ instantiated\ directly,\ but\ through\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ \`{}\_init\_callback\_context\`{}\ method\ of\ the\ estimator\ to\ create\ the\ root\ context\ or\ using}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00029}00029\ \textcolor{stringliteral}{\ \ \ \ the\ \`{}subcontext\`{}\ method\ of\ this\ class\ to\ create\ sub-\/contexts.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00030}00030\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ These\ contexts\ are\ passed\ to\ the\ callback\ hooks\ to\ be\ able\ to\ keep\ track\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00032}00032\ \textcolor{stringliteral}{\ \ \ \ position\ of\ a\ task\ in\ the\ task\ tree\ from\ within\ the\ callbacks.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00033}00033\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ Attributes}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ task\_name\ :\ str}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ name\ of\ the\ task\ this\ context\ is\ responsible\ for.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00038}00038\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ task\_id\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ identifier\ of\ the\ task\ this\ context\ is\ responsible\ for.\ It\ uniquely}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ identifies\ the\ task\ among\ its\ siblings.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00042}00042\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ max\_subtasks\ :\ int\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ children\ tasks\ for\ this\ task.\ 0\ means\ it's\ a\ leaf.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ None\ means\ the\ maximum\ number\ of\ subtasks\ is\ not\ known\ in\ advance.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00046}00046\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ sequential\_subtasks\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ this\ context's\ subtasks\ are\ sequential.\ When\ True,\ children\ contexts'}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ have\ consecutive\ integer\ task\_ids\ starting\ from\ 0.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00050}00050\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ estimator\_name\ :\ str}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ name\ of\ the\ estimator\ that\ holds\ this\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00053}00053\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ parent\ :\ CallbackContext\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ parent\ context\ of\ this\ context.\ None\ if\ this\ context\ is\ the\ root.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00056}00056\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ root\_uuid\ :\ uuid.UUID\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ UUID\ of\ the\ root\ context.\ All\ contexts\ in\ the\ same\ task\ tree\ have\ the\ same}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ root\ UUID\ that\ is\ used\ to\ identify\ the\ task\ tree\ itself.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00060}00060\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ init\_time\ :\ datetime.datetime}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00062}00062\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ time\ when\ the\ context\ was\ initialised,\ in\ the\ UTC\ timezone.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00063}00063\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00064}00064\ \textcolor{stringliteral}{\ \ \ \ source\_estimator\_name\ :\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ name\ of\ the\ estimator\ that\ holds\ the\ parent\ task\ this\ task\ was}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ merged\ with.\ None\ if\ it\ was\ not\ merged\ with\ another\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00067}00067\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ source\_task\_name\ :\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ task\ name\ of\ the\ parent\ task\ this\ task\ was\ merged\ with.\ None\ if\ it}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ was\ not\ merged\ with\ another\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00073}00073\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00074}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ae8a9fa92d0fdeb0aff9def71f2bcae73}{00074}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ae8a9fa92d0fdeb0aff9def71f2bcae73}{\_from\_estimator}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ cls,\ estimator,\ task\_name,\ task\_id,\ max\_subtasks,\ sequential\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00076}00076\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Private\ constructor\ to\ create\ a\ root\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00078}00078\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ estimator\ this\ context\ is\ responsible\ for.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00083}00083\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_name\ :\ str}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ name\ of\ the\ root\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00086}00086\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_id\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Identifier\ for\ the\ root\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00089}00089\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ max\_subtasks\ :\ int\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ maximum\ number\ of\ subtasks\ that\ can\ be\ children\ of\ the\ root\ task.\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ means\ the\ maximum\ number\ of\ subtasks\ is\ not\ known\ in\ advance.\ 0\ means\ it's\ a}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ leaf.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00094}00094\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ sequential\_subtasks\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ the\ root\ context\ has\ sequential\ subtasks.\ If\ True,\ children\ contexts}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ created\ via\ \`{}subcontext\`{}\ will\ have\ automatically\ assigned\ consecutive}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ integer\ task\_ids\ starting\ from\ 0.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ new\_ctx\ =\ cls.\_\_new\_\_(cls)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ don't\ store\ the\ estimator\ in\ the\ context\ to\ avoid\ circular\ references}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ because\ the\ estimator\ already\ holds\ a\ reference\ to\ the\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ new\_ctx.\_callbacks\ =\ getattr(estimator,\ \textcolor{stringliteral}{"{}\_skl\_callbacks"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ new\_ctx.estimator\_name\ =\ estimator.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ new\_ctx.task\_name\ =\ task\_name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ new\_ctx.task\_id\ =\ task\_id}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ new\_ctx.max\_subtasks\ =\ max\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ new\_ctx.sequential\_subtasks\ =\ sequential\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ new\_ctx.parent\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ new\_ctx.root\_uuid\ =\ uuid.uuid4()}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ new\_ctx.init\_time\ =\ datetime.now(timezone.utc)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ new\_ctx.\_children\_map\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ new\_ctx.source\_estimator\_name\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ new\_ctx.source\_task\_name\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(estimator,\ \textcolor{stringliteral}{"{}\_parent\_callback\_ctx"{}}):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ context's\ task\ is\ the\ root\ task\ of\ the\ estimator\ which\ itself}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ corresponds\ to\ a\ leaf\ task\ of\ a\ meta-\/estimator.\ Both\ tasks\ actually}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ represent\ the\ same\ task\ so\ we\ merge\ both\ tasks\ into\ a\ single\ task,}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ attaching\ the\ task\ tree\ of\ the\ sub-\/estimator\ to\ the\ task\ tree\ of}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ meta-\/estimator\ on\ the\ way.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ parent\_ctx\ =\ estimator.\_parent\_callback\_ctx}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ new\_ctx.\_merge\_with(parent\_ctx)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ new\_ctx.\_propagation\_depth\ =\ parent\_ctx.\_propagation\_depth\ +\ 1}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ new\_ctx.\_propagation\_depth\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ new\_ctx}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00130}00130\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00131}00131\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00132}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a4ce44ee61c423b6925df6766771d3d1a}{00132}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a4ce44ee61c423b6925df6766771d3d1a}{\_from\_parent}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ cls,\ parent\_context,\ *,\ task\_name,\ task\_id,\ max\_subtasks,\ sequential\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00134}00134\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Private\ constructor\ to\ create\ a\ sub-\/context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00136}00136\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00137}00137\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00138}00138\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00139}00139\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parent\_context\ :\ \`{}CallbackContext\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ parent\ context\ of\ the\ new\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00141}00141\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_name\ :\ str}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ name\ of\ the\ task\ this\ context\ is\ responsible\ for.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00144}00144\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_id\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ identifier\ of\ the\ task\ this\ context\ is\ responsible\ for.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00147}00147\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ max\_subtasks\ :\ int\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ maximum\ number\ of\ tasks\ that\ can\ be\ children\ of\ the\ task\ this\ context\ is}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ responsible\ for.\ 0\ means\ it's\ a\ leaf.\ None\ means\ the\ maximum\ number\ of}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ subtasks\ is\ not\ known\ in\ advance.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00152}00152\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ sequential\_subtasks\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ this\ context's\ subtasks\ are\ sequential.\ If\ True,\ children\ contexts}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ created\ via\ \`{}subcontext\`{}\ will\ have\ automatically\ assigned\ consecutive}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ integer\ task\_ids\ starting\ from\ 0.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ new\_ctx\ =\ cls.\_\_new\_\_(cls)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ new\_ctx.\_callbacks\ =\ parent\_context.\_callbacks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ new\_ctx.estimator\_name\ =\ parent\_context.estimator\_name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ new\_ctx.\_propagation\_depth\ =\ parent\_context.\_propagation\_depth}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ new\_ctx.task\_name\ =\ task\_name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ new\_ctx.task\_id\ =\ task\_id}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ new\_ctx.max\_subtasks\ =\ max\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ new\_ctx.sequential\_subtasks\ =\ sequential\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ new\_ctx.root\_uuid\ =\ parent\_context.root\_uuid}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ new\_ctx.init\_time\ =\ datetime.now(timezone.utc)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ new\_ctx.parent\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ new\_ctx.\_children\_map\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ new\_ctx.source\_estimator\_name\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ new\_ctx.source\_task\_name\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00173}00173\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ task\ is\ a\ subtask\ of\ another\ task\ of\ a\ same\ estimator}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ parent\_context.\_add\_child(new\_ctx)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ new\_ctx}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00179}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a71a9ae0391e162a99330a9becf5adb51}{00179}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a71a9ae0391e162a99330a9becf5adb51}{\_\_iter\_\_}}(self):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Pre-\/order\ depth-\/first\ traversal\ of\ the\ task\ tree."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ self}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ context\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ad20976212313ed1db014475dc601b9ed}{\_children\_map}}.values():}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ context}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00185}00185\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{self.\_\_class\_\_.\_\_name\_\_\}("{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}estimator\_name=\{self.estimator\_name!r\},\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}task\_name=\{self.task\_name!r\},\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}task\_id=\{self.task\_id\})"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00193}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a474cf3d8035f121435c753830bae1184}{00193}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a474cf3d8035f121435c753830bae1184}{\_add\_child}}(self,\ child\_context):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Add\ \`{}child\_context\`{}\ as\ a\ child\ of\ this\ context."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ child\_context.task\_id\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ad20976212313ed1db014475dc601b9ed}{\_children\_map}}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Callback\ context\ \{self.task\_name\}\ of\ estimator\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{self.estimator\_name\}\ already\ has\ a\ child\ with\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}task\_id=\{child\_context.task\_id\}."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00201}00201\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ self.max\_subtasks\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ len(self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ad20976212313ed1db014475dc601b9ed}{\_children\_map}})\ >=\ self.max\_subtasks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Cannot\ add\ child\ to\ callback\ context\ \{self.task\_name\}\ of\ estimator\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{self.estimator\_name\}\ because\ it\ already\ has\ its\ maximum\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}number\ of\ children\ (\{self.max\_subtasks\})."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00211}00211\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ad20976212313ed1db014475dc601b9ed}{\_children\_map}}[child\_context.task\_id]\ =\ child\_context}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ child\_context.parent\ =\ self}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00215}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a2d7f904e545bef1e41a677f51159c2ad}{00215}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a2d7f904e545bef1e41a677f51159c2ad}{\_merge\_with}}(self,\ other\_context):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Merge\ this\ context\ with\ \`{}other\_context\`{}.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00217}00217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ method\ is\ called\ on\ a\ sub-\/estimator's\ root\ task\ to\ merge\ it\ with\ a}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ meta-\/estimator's\ leaf\ task.\ The\ sub-\/estimator's\ task\ tree\ is\ therefore\ attached}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ the\ meta-\/estimator's\ task\ tree.\ The\ root\ node\ of\ the\ sub-\/estimator's\ task}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ tree\ and\ the\ leaf\ node\ of\ the\ meta-\/estimator's\ task\ tree\ are\ both\ represented}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ by\ a\ single\ node\ in\ this\ combined\ task\ tree.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ other\_context.max\_subtasks\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Cannot\ merge\ callback\ context\ (task\ \{self.task\_name!r\}\ of\ estimator\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{self.estimator\_name\})\ with\ callback\ context\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}(task\ \{other\_context.task\_name!r\}\ of\ estimator\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{other\_context.estimator\_name\})\ because\ the\ latter\ is\ not\ a\ leaf."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00231}00231\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ parent\ of\ the\ sub-\/estimator's\ root\ context\ to\ the\ parent\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ meta-\/estimator's\ leaf\ context}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a4041605fa8120b2d3de4768522baa4a8}{parent}}\ =\ other\_context.parent}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a9315c02dca11db4c078a92672c3b49bd}{task\_id}}\ =\ other\_context.task\_id}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a61b3c79a3fbaf1590e45b93814691b59}{root\_uuid}}\ =\ other\_context.root\_uuid}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ other\_context.parent.\_children\_map[self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a9315c02dca11db4c078a92672c3b49bd}{task\_id}}]\ =\ self}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Keep\ information\ about\ the\ context\ it\ was\ merged\ with}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a78a340fa396ed661515941ff26e558b1}{source\_task\_name}}\ =\ other\_context.task\_name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a7ef19afdc21cbd4e031037fcf312e483}{source\_estimator\_name}}\ =\ other\_context.estimator\_name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00242}00242\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00243}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a16ae7b9962b2796b09d849a819eb8bca}{00243}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a16ae7b9962b2796b09d849a819eb8bca}{subcontext}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ self,\ task\_name="{}"{},\ task\_id=None,\ max\_subtasks=0,\ sequential\_subtasks=True}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00245}00245\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ a\ context\ for\ a\ subtask\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00247}00247\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00250}00250\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_name\ :\ str,\ default="{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00251}00251\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ name\ of\ the\ subtask.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00252}00252\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ task\_id\ :\ int\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00254}00254\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ identifier\ of\ the\ subtask.\ It\ must\ be\ distinct\ from\ the\ task\_ids\ of\ its}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ siblings.\ If\ None,\ task\_id\ is\ automatically\ set\ to\ the\ next\ available}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ integer\ task\_id.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00257}00257\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ max\_subtasks\ :\ int\ or\ None,\ default=0}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00259}00259\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ maximum\ number\ of\ tasks\ that\ can\ be\ children\ of\ the\ subtask.\ 0\ means}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00260}00260\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ it's\ a\ leaf.\ None\ means\ the\ maximum\ number\ of\ subtasks\ is\ not\ known\ in}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ advance.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00262}00262\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ sequential\_subtasks\ :\ bool,\ default=True}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00264}00264\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ the\ new\ context's\ subtasks\ are\ sequential.\ If\ True,\ children}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ contexts\ of\ the\ new\ context,\ created\ via\ \`{}subcontext\`{},\ will\ have}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ automatically\ assigned\ consecutive\ integer\ task\_ids\ starting\ from\ 0.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.sequential\_subtasks\ \textcolor{keywordflow}{and}\ task\_id\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}task\_id\ for\ \{self.estimator\_name\}\ \{task\_name\}\ must\ be\ None\ if\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}sequential\_subtasks\ is\ True\ for\ \{self.task\_name\}."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.sequential\_subtasks\ \textcolor{keywordflow}{and}\ task\_id\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}task\_id\ for\ \{self.estimator\_name\}\ \{task\_name\}\ must\ be\ provided\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}if\ sequential\_subtasks\ is\ False\ for\ \{self.task\_name\}."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ task\_id\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ task\_id\ =\ len(self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_ad20976212313ed1db014475dc601b9ed}{\_children\_map}})}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ CallbackContext.\_from\_parent(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ parent\_context=self,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ task\_name=task\_name,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ task\_id=task\_id,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ max\_subtasks=max\_subtasks,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ sequential\_subtasks=sequential\_subtasks,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00288}00288\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00289}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0af46fb6ee0eca060135a9bf502b1700}{00289}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0af46fb6ee0eca060135a9bf502b1700}{\_call\_hooks}}(self,\ estimator,\ hook\_name,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Helper\ to\ call\ the\ hook\ of\ all\ callbacks\ with\ their\ respective\ arguments.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00291}00291\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provide\ the\ right\ arguments\ to\ each\ hook\ by\ inspecting\ their\ signatures.\ Any}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ value\ that\ is\ a\ callable\ is\ replaced\ by\ what\ it\ returns\ to\ allow\ lazy\ loading\ of}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ arguments.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00295}00295\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ estimator\ calling\ the\ callback\ hook.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00300}00300\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00301}00301\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ hook\_name\ :\ str}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00302}00302\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Name\ of\ the\ callback\ hook\ to\ call.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00303}00303\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ **kwargs:\ dict}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00305}00305\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Optional\ keyword\ arguments\ passed\ to\ the\ callback\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00306}00306\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ result\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ True\ if\ any\ hook\ call\ returned\ True.\ False\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ result\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00313}00313\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Keep\ a\ cache\ of\ the\ evaluated\ args\ to\ evaluate\ them\ only\ once.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ evaluated\_args\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ callback\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_abca84aeeada14c93c54b4769fefa7886}{\_callbacks}}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback\ \textcolor{keywordflow}{in}\ getattr(self,\ \textcolor{stringliteral}{"{}\_propagated\_callbacks"{}},\ []):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ call\ the\ \`{}on\_fit\_task\_end`\ hook\ of\ callbacks\ that\ are\ not}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ propagated.\ For\ propagated\ callbacks,\ the\ hook\ will\ be\ called\ by\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sub-\/estimator's\ root\ context\ (both\ represent\ the\ same\ task).}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00323}00323\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ signature\ =\ \_cached\_signature(getattr(callback,\ hook\_name))}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ params\_names\ =\ \{}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p.name}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ signature.parameters.values()}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p.kind\ ==\ p.KEYWORD\_ONLY}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ diff\ :=\ set(params\_names)\ -\/\ set(VALID\_HOOK\_PARAMS\_OUT):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Hook\ \{hook\_name\}\ of\ the\ callback\ \{callback.\_\_class\_\_.\_\_name\_\_\}\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}has\ parameters\ that\ are\ not\ valid:\ \{diff\}.\ The\ valid\ parameters\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}are:\ \{VALID\_HOOK\_PARAMS\_OUT\}."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00336}00336\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ args\_to\_pass\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ param\_name\ \textcolor{keywordflow}{in}\ params\_names:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ param\_name\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ evaluated\_args:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Special\ case:\ "{}reconstruction\_attributes"{}\ is\ not\ directly\ passed}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ the\ hook.\ A\ ready\ to\ predict/transform\ estimator\ is\ created}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ these\ attributes\ and\ passed\ to\ the\ hook\ as\ "{}fitted\_estimator"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ param\_name\ ==\ \textcolor{stringliteral}{"{}fitted\_estimator"{}}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ attrs\ =\ kwargs.get(\textcolor{stringliteral}{"{}reconstruction\_attributes"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ attrs\ =\ attrs()\ \textcolor{keywordflow}{if}\ callable(attrs)\ \textcolor{keywordflow}{else}\ attrs}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_est\ =\ (}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_from\_reconstruction\_attributes(estimator,\ attrs)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ attrs\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ evaluated\_args[\textcolor{stringliteral}{"{}fitted\_estimator"{}}]\ =\ new\_est}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ kwargs.get(param\_name,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ val\ =\ val()\ \textcolor{keywordflow}{if}\ callable(val)\ \textcolor{keywordflow}{else}\ val}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ evaluated\_args[param\_name]\ =\ val}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00356}00356\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args\_to\_pass[param\_name]\ =\ evaluated\_args[param\_name]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ result\ |=\ bool(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(callback,\ hook\_name)(estimator,\ self,\ **args\_to\_pass)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00362}00362\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00364}00364\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00365}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0533ee0cab3f5df1dfe02d2ebaecbf08}{00365}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0533ee0cab3f5df1dfe02d2ebaecbf08}{call\_on\_fit\_task\_begin}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ estimator,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ X=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ y=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ metadata=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ reconstruction\_attributes=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00373}00373\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Call\ the\ \`{}on\_fit\_task\_begin\`{}\ hook\ of\ the\ callbacks.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00375}00375\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00379}00379\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ estimator\ calling\ the\ callback\ hook.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00380}00380\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ X\ :\ array-\/like\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00382}00382\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ training\ data\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00383}00383\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00384}00384\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ y\ :\ array-\/like\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00385}00385\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ training\ targets\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00386}00386\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00387}00387\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ metadata\ :\ dict\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00388}00388\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ A\ dictionary\ containing\ training\ metadata\ for\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00389}00389\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00390}00390\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ reconstruction\_attributes\ :\ dict\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ A\ dictionary\ of\ the\ sufficient\ fitted\ attributes\ needed\ to\ construct\ a}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}fitted\_estimator\`{}\ from\ the\ current\ state\ of\ the\ estimator,\ i.e.\ an}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ estimator\ instance\ ready\ to\ predict,\ transform,\ etc\ ...\ as\ if\ the\ fit\ had}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ stopped\ at\ the\ beginning\ of\ this\ task.\ The\ \`{}fitted\_estimator\`{}\ is\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00395}00395\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ object\ that\ will\ be\ passed\ to\ the\ callbacks,\ if\ required.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00396}00396\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0af46fb6ee0eca060135a9bf502b1700}{\_call\_hooks}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ estimator,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ hook\_name=\textcolor{stringliteral}{"{}on\_fit\_task\_begin"{}},}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ X=X,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ y=y,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ metadata=metadata,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ reconstruction\_attributes=reconstruction\_attributes,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00407}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a830f1c5f0640a7f9d3e03f2346ac327a}{00407}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a830f1c5f0640a7f9d3e03f2346ac327a}{call\_on\_fit\_task\_end}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ estimator,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ X=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ y=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ metadata=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ reconstruction\_attributes=None,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00415}00415\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Call\ the\ \`{}on\_fit\_task\_end\`{}\ hook\ of\ the\ callbacks.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00417}00417\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00418}00418\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00419}00419\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00420}00420\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00421}00421\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ estimator\ calling\ the\ callback\ hook.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00422}00422\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00423}00423\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ X\ :\ array-\/like\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00424}00424\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ training\ data\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00425}00425\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00426}00426\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ y\ :\ array-\/like\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00427}00427\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ training\ targets\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00428}00428\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00429}00429\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ metadata\ :\ dict\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00430}00430\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ A\ dictionary\ containing\ training\ metadata\ of\ the\ current\ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00431}00431\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00432}00432\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ reconstruction\_attributes\ :\ dict\ or\ None,\ default=None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00433}00433\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ A\ dictionary\ of\ the\ sufficient\ fitted\ attributes\ needed\ to\ construct\ a}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00434}00434\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}fitted\_estimator\`{}\ from\ the\ current\ state\ of\ the\ estimator,\ i.e.\ an}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00435}00435\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ estimator\ instance\ ready\ to\ predict,\ transform,\ etc\ ...\ as\ if\ the\ fit\ had}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00436}00436\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ stopped\ at\ the\ end\ of\ this\ task.\ The\ \`{}fitted\_estimator\`{}\ is\ the\ object}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00437}00437\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ that\ will\ be\ passed\ to\ the\ callbacks,\ if\ required.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00438}00438\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00439}00439\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00440}00440\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00441}00441\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ stop\ :\ bool}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00442}00442\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ or\ not\ to\ stop\ the\ current\ level\ of\ iterations\ at\ this\ end\ of\ this}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00443}00443\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ task.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00444}00444\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a0af46fb6ee0eca060135a9bf502b1700}{\_call\_hooks}}(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ estimator,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ hook\_name=\textcolor{stringliteral}{"{}on\_fit\_task\_end"{}},}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ X=X,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ y=y,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ metadata=metadata,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ reconstruction\_attributes=reconstruction\_attributes,}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00453}00453\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00454}00454\ \ \ \ \ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00455}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a26669dd41d72ef9133b96bdd28690ed7}{00455}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a26669dd41d72ef9133b96bdd28690ed7}{propagate\_callback\_context}}(self,\ sub\_estimator):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Propagate\ the\ context\ and\ callbacks\ to\ a\ sub-\/estimator.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00457}00457\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00458}00458\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Clear\ the\ propagated\ callbacks\ from\ the\ sub-\/estimator\ on\ exit.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00459}00459\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00460}00460\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Only\ auto-\/propagated\ callbacks\ are\ propagated\ to\ the\ sub-\/estimator.\ An\ error\ is}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00461}00461\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ raised\ if\ the\ sub-\/estimator\ already\ holds\ auto-\/propagated\ callbacks.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00462}00462\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00463}00463\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ sub-\/estimator\ receives\ this\ context\ as\ an\ attribute\ named}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00464}00464\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\_parent\_callback\_ctx\`{}\ so\ that\ the\ meta-\/estimator's\ task\ tree\ can\ be\ merged\ with}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00465}00465\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ sub-\/estimator's\ one.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00466}00466\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00467}00467\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00469}00469\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ sub\_estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00470}00470\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ estimator\ to\ propagate\ the\ callbacks\ and\ context\ to.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00471}00471\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ bad\_callbacks\ =\ [}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ callback.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ callback\ \textcolor{keywordflow}{in}\ getattr(sub\_estimator,\ \textcolor{stringliteral}{"{}\_skl\_callbacks"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(callback,\ AutoPropagatedCallback)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ bad\_callbacks:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}The\ sub-\/estimator\ (\{sub\_estimator.\_\_class\_\_.\_\_name\_\_\})\ of\ a"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ meta-\/estimator\ (\{self.estimator\_name\})\ can't\ have"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ auto-\/propagated\ callbacks\ (\{bad\_callbacks\})."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ Register\ them\ directly\ on\ the\ meta-\/estimator."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ store\ the\ parent\ context\ in\ the\ sub-\/estimator\ to\ be\ able\ to\ merge\ the\ task}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ trees\ of\ the\ sub-\/estimator\ and\ the\ meta-\/estimator.\ We\ want\ to\ link\ the\ task}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ trees\ even\ if\ there\ is\ no\ callback\ to\ propagate,\ as\ the\ sub-\/estimators\ might}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ have\ non\ auto-\/propagated\ callbacks,\ which\ would\ need\ to\ have\ access\ to\ the}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ whole\ tree.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ sub\_estimator.\_parent\_callback\_ctx\ =\ self}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00491}00491\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ callbacks\_to\_propagate\ =\ [}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ callback}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ callback\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_abca84aeeada14c93c54b4769fefa7886}{\_callbacks}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(callback,\ AutoPropagatedCallback)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ callback.max\_propagation\_depth\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ self.\_propagation\_depth\ <\ callback.max\_propagation\_depth}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callbacks\_to\_propagate\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ hasattr(sub\_estimator,\ \textcolor{stringliteral}{"{}set\_callbacks"{}}):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}The\ estimator\ \{sub\_estimator.\_\_class\_\_.\_\_name\_\_\}\ does\ not\ support\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}callbacks.\ The\ callbacks\ attached\ to\ \{self.estimator\_name\}\ will\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}be\ propagated\ to\ this\ estimator."{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ callbacks\_to\_propagate\ =\ []}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callbacks\_to\_propagate:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__callback__context_1_1_callback_context_a9e77da28e4b97f4b3e95197b8c4f3f95}{\_propagated\_callbacks}}\ =\ callbacks\_to\_propagate}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ curr\_callbacks\ =\ getattr(sub\_estimator,\ \textcolor{stringliteral}{"{}\_skl\_callbacks"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ sub\_estimator.set\_callbacks(*(curr\_callbacks\ +\ callbacks\_to\_propagate))}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00513}00513\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callbacks\_to\_propagate:}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kept\_callbacks\ =\ [}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cb}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ cb\ \textcolor{keywordflow}{in}\ sub\_estimator.\_skl\_callbacks}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cb\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ callbacks\_to\_propagate}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sub\_estimator.set\_callbacks(*kept\_callbacks)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ del\ sub\_estimator.\_parent\_callback\_ctx}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00525}00525\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00526}00526\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00527}00527\ \textcolor{keyword}{def\ }\_from\_reconstruction\_attributes(estimator,\ reconstruction\_attributes):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00528}00528\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ copy\ of\ the\ estimator\ as\ if\ it\ was\ fitted.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00529}00529\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00530}00530\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00531}00531\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00532}00532\ \textcolor{stringliteral}{\ \ \ \ estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00533}00533\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ estimator\ from\ which\ to\ make\ a\ ready-\/to-\/be-\/evaluated\ copy.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00534}00534\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00535}00535\ \textcolor{stringliteral}{\ \ \ \ reconstruction\_attributes\ :\ dict}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00536}00536\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ dictionary\ containing\ the\ necessary\ attributes\ to\ create\ a\ working}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00537}00537\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ fitted\ estimator\ from\ this\ instance.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00538}00538\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00539}00539\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00540}00540\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00541}00541\ \textcolor{stringliteral}{\ \ \ \ fitted\_estimator\ :\ estimator\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00542}00542\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ fitted\ copy\ of\ this\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00543}00543\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00544}00544\ \ \ \ \ new\_estimator\ =\ copy.copy(estimator)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00545}00545\ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ val\ \textcolor{keywordflow}{in}\ reconstruction\_attributes.items():}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ setattr(new\_estimator,\ key,\ val)}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00547}00547\ \ \ \ \ \textcolor{keywordflow}{return}\ new\_estimator}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00548}00548\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00549}00549\ }
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00550}00550\ \textcolor{keyword}{def\ }get\_context\_path(context):}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00551}00551\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Helper\ function\ to\ get\ the\ path\ from\ the\ root\ context\ down\ to\ a\ given\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00552}00552\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00553}00553\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00554}00554\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00555}00555\ \textcolor{stringliteral}{\ \ \ \ context\ :\ \`{}CallbackContext\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00556}00556\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ context\ to\ get\ the\ path\ to.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00557}00557\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00558}00558\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00559}00559\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00560}00560\ \textcolor{stringliteral}{\ \ \ \ list\ of\ \`{}CallbackContext\`{}\ instances}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00561}00561\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ list\ of\ the\ ancestors\ (itself\ included)\ of\ the\ given\ context.\ The\ list\ is}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00562}00562\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ordered\ from\ the\ root\ context\ to\ the\ given\ context.}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00563}00563\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00564}00564\ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ [context]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ context.parent\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ get\_context\_path(context.parent)\ +\ [context]}
+\DoxyCodeLine{\Hypertarget{__callback__context_8py_source_l00568}00568\ \ \ \ \ )}
+
+\end{DoxyCode}

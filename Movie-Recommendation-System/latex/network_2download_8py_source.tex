@@ -1,0 +1,346 @@
+\doxysection{download.\+py}
+\hypertarget{network_2download_8py_source}{}\label{network_2download_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/network/download.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/network/download.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00001}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}Download\ files\ with\ progress\ indicators."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00003}00003\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00005}00005\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespaceemail_1_1message}{email.message}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00006}00006\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00007}00007\ \textcolor{keyword}{import}\ mimetypes}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00008}00008\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Iterable,\ Mapping}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00010}00010\ \textcolor{keyword}{from}\ dataclasses\ \textcolor{keyword}{import}\ dataclass}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00011}00011\ \textcolor{keyword}{from}\ http\ \textcolor{keyword}{import}\ HTTPStatus}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00012}00012\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ BinaryIO}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1requests}{pip.\_vendor.requests}}\ \textcolor{keyword}{import}\ PreparedRequest}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1requests_1_1models}{pip.\_vendor.requests.models}}\ \textcolor{keyword}{import}\ Response}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1urllib3}{pip.\_vendor.urllib3}}\ \textcolor{keyword}{import}\ HTTPResponse\ \textcolor{keyword}{as}\ URLlib3Response}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1urllib3_1_1__collections}{pip.\_vendor.urllib3.\_collections}}\ \textcolor{keyword}{import}\ HTTPHeaderDict}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1urllib3_1_1exceptions}{pip.\_vendor.urllib3.exceptions}}\ \textcolor{keyword}{import}\ ReadTimeoutError}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli_1_1progress__bars}{pip.\_internal.cli.progress\_bars}}\ \textcolor{keyword}{import}\ BarType,\ get\_download\_progress\_renderer}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1exceptions}{pip.\_internal.exceptions}}\ \textcolor{keyword}{import}\ IncompleteDownloadError,\ NetworkConnectionError}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1models_1_1link}{pip.\_internal.models.link}}\ \textcolor{keyword}{import}\ Link}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache}{pip.\_internal.network.cache}}\ \textcolor{keyword}{import}\ SafeFileCache,\ is\_from\_cache}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1session}{pip.\_internal.network.session}}\ \textcolor{keyword}{import}\ CacheControlAdapter,\ PipSession}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1utils}{pip.\_internal.network.utils}}\ \textcolor{keyword}{import}\ HEADERS,\ raise\_for\_status,\ response\_chunks}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1misc}{pip.\_internal.utils.misc}}\ \textcolor{keyword}{import}\ format\_size,\ redact\_auth\_from\_url,\ splitext}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00028}00028\ logger\ =\ logging.getLogger(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00031}00031\ \textcolor{keyword}{def\ }\_get\_http\_response\_size(resp:\ Response)\ -\/>\ int\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00032}00032\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ int(resp.headers[\textcolor{stringliteral}{"{}content-\/length"{}}])}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00034}00034\ \ \ \ \ \textcolor{keywordflow}{except}\ (ValueError,\ KeyError,\ TypeError):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00038}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a90745c12b2196f6d9a61fc4a14680cd9}{00038}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a90745c12b2196f6d9a61fc4a14680cd9}{\_get\_http\_response\_etag\_or\_last\_modified}}(resp:\ Response)\ -\/>\ str\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00039}00039\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ Return\ either\ the\ ETag\ or\ Last-\/Modified\ header\ (or\ None\ if\ neither\ exists).}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ The\ return\ value\ can\ be\ used\ in\ an\ If-\/Range\ header.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00043}00043\ \ \ \ \ \textcolor{keywordflow}{return}\ resp.headers.get(\textcolor{stringliteral}{"{}etag"{}},\ resp.headers.get(\textcolor{stringliteral}{"{}last-\/modified"{}}))}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00046}00046\ \textcolor{keyword}{def\ }\_log\_download(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00047}00047\ \ \ \ \ resp:\ Response,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00048}00048\ \ \ \ \ link:\ Link,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00049}00049\ \ \ \ \ progress\_bar:\ BarType,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00050}00050\ \ \ \ \ total\_length:\ int\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00051}00051\ \ \ \ \ range\_start:\ int\ |\ \textcolor{keywordtype}{None}\ =\ 0,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00052}00052\ )\ -\/>\ Iterable[bytes]:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00053}00053\ \ \ \ \ \textcolor{keywordflow}{if}\ logger.getEffectiveLevel()\ >\ logging.INFO:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ url\ =\ link.url\_without\_fragment}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00055}00055\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ url\ =\ link.show\_url}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00058}00058\ \ \ \ \ logged\_url\ =\ redact\_auth\_from\_url(url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00060}00060\ \ \ \ \ \textcolor{keywordflow}{if}\ total\_length:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ range\_start:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ logged\_url\ =\ (}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{logged\_url\}\ (\{format\_size(range\_start)\}/\{format\_size(total\_length)\})"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ logged\_url\ =\ f\textcolor{stringliteral}{"{}\{logged\_url\}\ (\{format\_size(total\_length)\})"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00068}00068\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_from\_cache(resp):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}Using\ cached\ \%s"{}},\ logged\_url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00070}00070\ \ \ \ \ \textcolor{keywordflow}{elif}\ range\_start:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}Resuming\ download\ \%s"{}},\ logged\_url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ logger.info(\textcolor{stringliteral}{"{}Downloading\ \%s"{}},\ logged\_url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00075}00075\ \ \ \ \ \textcolor{keywordflow}{if}\ logger.getEffectiveLevel()\ >\ logging.INFO:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ show\_progress\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00077}00077\ \ \ \ \ \textcolor{keywordflow}{elif}\ is\_from\_cache(resp):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ show\_progress\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00079}00079\ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ total\_length:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ show\_progress\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00081}00081\ \ \ \ \ \textcolor{keywordflow}{elif}\ total\_length\ >\ (512\ *\ 1024):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ show\_progress\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00083}00083\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ show\_progress\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00086}00086\ \ \ \ \ chunks\ =\ response\_chunks(resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00088}00088\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ show\_progress:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ chunks}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00091}00091\ \ \ \ \ renderer\ =\ get\_download\_progress\_renderer(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ bar\_type=progress\_bar,\ size=total\_length,\ initial\_progress=range\_start}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00093}00093\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00094}00094\ \ \ \ \ \textcolor{keywordflow}{return}\ renderer(chunks)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00097}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a3ad12e07333275aba8cbd817d152afe1}{00097}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a3ad12e07333275aba8cbd817d152afe1}{sanitize\_content\_filename}}(filename:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00098}00098\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ Sanitize\ the\ "{}filename"{}\ value\ from\ a\ Content-\/Disposition\ header.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00101}00101\ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.basename(filename)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00104}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a6289b27c6afff04550bb5808b484b4ef}{00104}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a6289b27c6afff04550bb5808b484b4ef}{parse\_content\_disposition}}(content\_disposition:\ str,\ default\_filename:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00105}00105\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ Parse\ the\ "{}filename"{}\ value\ from\ a\ Content-\/Disposition\ header,\ and}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ return\ the\ default\ filename\ if\ the\ result\ is\ empty.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00109}00109\ \ \ \ \ m\ =\ email.message.Message()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00110}00110\ \ \ \ \ m[\textcolor{stringliteral}{"{}content-\/type"{}}]\ =\ content\_disposition}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00111}00111\ \ \ \ \ filename\ =\ m.get\_param(\textcolor{stringliteral}{"{}filename"{}})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00112}00112\ \ \ \ \ \textcolor{keywordflow}{if}\ filename:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ need\ to\ sanitize\ the\ filename\ to\ prevent\ directory\ traversal}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in\ case\ the\ filename\ contains\ "{}.."{}\ path\ parts.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ filename\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a3ad12e07333275aba8cbd817d152afe1}{sanitize\_content\_filename}}(str(filename))}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00116}00116\ \ \ \ \ \textcolor{keywordflow}{return}\ filename\ \textcolor{keywordflow}{or}\ default\_filename}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00119}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a41baacf305c8dfebd740372430df40cc}{00119}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a41baacf305c8dfebd740372430df40cc}{\_get\_http\_response\_filename}}(resp:\ Response,\ link:\ Link)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00120}00120\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Get\ an\ ideal\ filename\ from\ the\ given\ HTTP\ response,\ falling\ back\ to}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ the\ link\ filename\ if\ not\ provided.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00123}00123\ \ \ \ \ filename\ =\ link.filename\ \ \textcolor{comment}{\#\ fallback}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00124}00124\ \ \ \ \ \textcolor{comment}{\#\ Have\ a\ look\ at\ the\ Content-\/Disposition\ header\ for\ a\ better\ guess}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00125}00125\ \ \ \ \ content\_disposition\ =\ resp.headers.get(\textcolor{stringliteral}{"{}content-\/disposition"{}})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00126}00126\ \ \ \ \ \textcolor{keywordflow}{if}\ content\_disposition:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ filename\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a6289b27c6afff04550bb5808b484b4ef}{parse\_content\_disposition}}(content\_disposition,\ filename)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00128}00128\ \ \ \ \ ext:\ str\ |\ \textcolor{keywordtype}{None}\ =\ splitext(filename)[1]}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00129}00129\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ ext:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ ext\ =\ mimetypes.guess\_extension(resp.headers.get(\textcolor{stringliteral}{"{}content-\/type"{}},\ \textcolor{stringliteral}{"{}"{}}))}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ext:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ filename\ +=\ ext}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00133}00133\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ ext\ \textcolor{keywordflow}{and}\ link.url\ !=\ resp.url:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ ext\ =\ os.path.splitext(resp.url)[1]}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ext:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ filename\ +=\ ext}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00137}00137\ \ \ \ \ \textcolor{keywordflow}{return}\ filename}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00140}00140\ \textcolor{preprocessor}{@dataclass}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00141}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download}{00141}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download}{\_FileDownload}}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00142}00142\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Stores\ the\ state\ of\ a\ single\ link\ download."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00144}00144\ \ \ \ \ link:\ Link}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00145}00145\ \ \ \ \ output\_file:\ BinaryIO}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00146}00146\ \ \ \ \ size:\ int\ |\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00147}00147\ \ \ \ \ bytes\_received:\ int\ =\ 0}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00148}00148\ \ \ \ \ reattempts:\ int\ =\ 0}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00150}00150\ \ \ \ \ \textcolor{keyword}{def\ }is\_incomplete(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ bool(self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_aa02377d4e5f9606c7423002de63a9b2f}{size}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_aca91f6808f3cc01357ef26e12dda3191}{bytes\_received}}\ <\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_aa02377d4e5f9606c7423002de63a9b2f}{size}})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00153}00153\ \ \ \ \ \textcolor{keyword}{def\ }write\_chunk(self,\ data:\ bytes)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_aca91f6808f3cc01357ef26e12dda3191}{bytes\_received}}\ +=\ len(data)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ self.output\_file.write(data)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00157}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_a01a915eb90d60abb44f6bdb8a2845f3a}{00157}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_a01a915eb90d60abb44f6bdb8a2845f3a}{reset\_file}}(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Delete\ any\ saved\ data\ and\ reset\ progress\ to\ zero."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ self.output\_file.seek(0)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ self.output\_file.truncate()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download_aca91f6808f3cc01357ef26e12dda3191}{bytes\_received}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00164}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader}{00164}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader}{Downloader}}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00165}00165\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ session:\ PipSession,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ progress\_bar:\ BarType,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00169}00169\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_af831039f7b7fcb5fade635bc06b67dbc}{\_session}}\ =\ session}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a196000781ba17d1cd609f33a1b5a45f7}{\_progress\_bar}}\ =\ progress\_bar}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a9d790803c95e47b456072db2a581c9b2}{\_resume\_retries}}\ =\ session.resume\_retries}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ (}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a9d790803c95e47b456072db2a581c9b2}{\_resume\_retries}}\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ ),\ \textcolor{stringliteral}{"{}Number\ of\ max\ resume\ retries\ must\ be\ bigger\ or\ equal\ to\ zero"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00177}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a8aa54a0fcffd81fdd5665021e211fb81}{00177}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a8aa54a0fcffd81fdd5665021e211fb81}{batch}}(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ self,\ links:\ Iterable[Link],\ location:\ str}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00179}00179\ \ \ \ \ )\ -\/>\ Iterable[tuple[Link,\ tuple[str,\ str]]]:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Convenience\ method\ to\ download\ multiple\ links."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ link\ \textcolor{keywordflow}{in}\ links:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ filepath,\ content\_type\ =\ self(link,\ location)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ link,\ (filepath,\ content\_type)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00185}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a4db6c89fe72ca5c9c3abd3497f76d3de}{00185}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a4db6c89fe72ca5c9c3abd3497f76d3de}{\_\_call\_\_}}(self,\ link:\ Link,\ location:\ str)\ -\/>\ tuple[str,\ str]:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Download\ a\ link\ and\ save\ it\ under\ location."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ resp\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_aea08bff6898741769acd552b20e460b6}{\_http\_get}}(link)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ download\_size\ =\ \_get\_http\_response\_size(resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00189}00189\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ filepath\ =\ os.path.join(location,\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a41baacf305c8dfebd740372430df40cc}{\_get\_http\_response\_filename}}(resp,\ link))}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(filepath,\ \textcolor{stringliteral}{"{}wb"{}})\ \textcolor{keyword}{as}\ content\_file:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ download\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1___file_download}{\_FileDownload}}(link,\ content\_file,\ download\_size)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a98be61d176264da58eb507762c1f5e02}{\_process\_response}}(download,\ resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download.is\_incomplete():}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_ac570736e44634258c8757b92ee8654fc}{\_attempt\_resumes\_or\_redownloads}}(download,\ resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00196}00196\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ content\_type\ =\ resp.headers.get(\textcolor{stringliteral}{"{}Content-\/Type"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filepath,\ content\_type}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00200}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a98be61d176264da58eb507762c1f5e02}{00200}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a98be61d176264da58eb507762c1f5e02}{\_process\_response}}(self,\ download:\ \_FileDownload,\ resp:\ Response)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Download\ and\ save\ chunks\ from\ a\ response."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ chunks\ =\ \_log\_download(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ resp,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ download.link,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a196000781ba17d1cd609f33a1b5a45f7}{\_progress\_bar}},}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ download.size,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ range\_start=download.bytes\_received,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ chunk\ \textcolor{keywordflow}{in}\ chunks:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ download.write\_chunk(chunk)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ReadTimeoutError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ download\ size\ is\ not\ known,\ then\ give\ up\ downloading\ the\ file.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download.size\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ e}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ logger.warning(\textcolor{stringliteral}{"{}Connection\ timed\ out\ while\ downloading."{}})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00218}00218\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00219}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_ac570736e44634258c8757b92ee8654fc}{00219}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_ac570736e44634258c8757b92ee8654fc}{\_attempt\_resumes\_or\_redownloads}}(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ self,\ download:\ \_FileDownload,\ first\_resp:\ Response}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00221}00221\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Attempt\ to\ resume/restart\ the\ download\ if\ connection\ was\ dropped."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ download.reattempts\ <\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a9d790803c95e47b456072db2a581c9b2}{\_resume\_retries}}\ \textcolor{keywordflow}{and}\ download.is\_incomplete():}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ download.size\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ download.reattempts\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ logger.warning(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Attempting\ to\ resume\ incomplete\ download\ (\%s/\%s,\ attempt\ \%d)"{}},}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ format\_size(download.bytes\_received),}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ format\_size(download.size),}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ download.reattempts,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resume\_resp\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_aaa2a4e764d3b5baad478a9b5cad52c98}{\_http\_get\_resume}}(download,\ should\_match=first\_resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Fallback:\ if\ the\ server\ responded\ with\ 200\ (i.e.,\ the\ file\ has}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ since\ been\ modified\ or\ range\ requests\ are\ unsupported)\ or\ any}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ other\ unexpected\ status,\ restart\ the\ download\ from\ the\ beginning.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ must\_restart\ =\ resume\_resp.status\_code\ !=\ HTTPStatus.PARTIAL\_CONTENT}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ must\_restart:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ download.reset\_file()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ download.size\ =\ \_get\_http\_response\_size(resume\_resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ first\_resp\ =\ resume\_resp}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00244}00244\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a98be61d176264da58eb507762c1f5e02}{\_process\_response}}(download,\ resume\_resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (ConnectionError,\ ReadTimeoutError,\ OSError):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ more\ resume\ attempts.\ Raise\ an\ error\ if\ the\ download\ is\ still\ incomplete.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download.is\_incomplete():}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ os.remove(download.output\_file.name)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_incomplete_download_error}{IncompleteDownloadError}}(download)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ successfully\ completed\ the\ download\ via\ resume,\ manually\ cache\ it}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ a\ complete\ response\ to\ enable\ future\ caching}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download.reattempts\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a3fed1325cec64eeda1358767b5293078}{\_cache\_resumed\_download}}(download,\ first\_resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00259}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a3fed1325cec64eeda1358767b5293078}{00259}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_a3fed1325cec64eeda1358767b5293078}{\_cache\_resumed\_download}}(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ self,\ download:\ \_FileDownload,\ original\_response:\ Response}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00261}00261\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Manually\ cache\ a\ file\ that\ was\ successfully\ downloaded\ via\ resume\ retries.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00264}00264\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ cachecontrol\ doesn't\ cache\ 206\ (Partial\ Content)\ responses,\ since\ they}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ are\ not\ complete\ files.\ This\ method\ manually\ adds\ the\ final\ file\ to\ the}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ cache\ as\ though\ it\ was\ downloaded\ in\ a\ single\ request,\ so\ that\ future}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00268}00268\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ requests\ can\ use\ the\ cache.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ url\ =\ download.link.url\_without\_fragment}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ adapter\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_af831039f7b7fcb5fade635bc06b67dbc}{\_session}}.get\_adapter(url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ if\ the\ adapter\ is\ the\ CacheControlAdapter\ (i.e.\ caching\ is\ enabled)}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(adapter,\ CacheControlAdapter):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ logger.debug(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Skipping\ resume\ download\ caching:\ no\ cache\ controller\ for\ \%s"{}},\ url}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00279}00279\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ SafeFileCache\ is\ being\ used}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ adapter.cache,\ SafeFileCache}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ ),\ \textcolor{stringliteral}{"{}separate\ body\ cache\ not\ in\ use!"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00284}00284\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ synthetic\_request\ =\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1requests_1_1models_1_1_prepared_request}{PreparedRequest}}()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ synthetic\_request.prepare(method=\textcolor{stringliteral}{"{}GET"{}},\ url=url,\ headers=\{\})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00287}00287\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ synthetic\_response\_headers\ =\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1__collections_1_1_h_t_t_p_header_dict}{HTTPHeaderDict}}()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ original\_response.headers.items():}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ key.lower()\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}content-\/range"{}},\ \textcolor{stringliteral}{"{}content-\/length"{}}]:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ synthetic\_response\_headers[key]\ =\ value}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ synthetic\_response\_headers[\textcolor{stringliteral}{"{}content-\/length"{}}]\ =\ str(download.size)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ synthetic\_response\ =\ URLlib3Response(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ body=\textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ headers=synthetic\_response\_headers,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ status=200,}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ preload\_content=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Save\ metadata\ and\ then\ stream\ the\ file\ contents\ to\ cache.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ cache\_url\ =\ adapter.controller.cache\_url(url)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ metadata\_blob\ =\ adapter.controller.serializer.dumps(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ synthetic\_request,\ synthetic\_response,\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ adapter.cache.set(cache\_url,\ metadata\_blob)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ download.output\_file.flush()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(download.output\_file.name,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ adapter.cache.set\_body\_from\_io(cache\_url,\ f)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ logger.debug(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cached\ resumed\ download\ as\ complete\ response\ for\ future\ use:\ \%s"{}},\ url}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00314}00314\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00315}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_aaa2a4e764d3b5baad478a9b5cad52c98}{00315}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_aaa2a4e764d3b5baad478a9b5cad52c98}{\_http\_get\_resume}}(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ self,\ download:\ \_FileDownload,\ should\_match:\ Response}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00317}00317\ \ \ \ \ )\ -\/>\ Response:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Issue\ a\ HTTP\ range\ request\ to\ resume\ the\ download."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ To\ better\ understand\ the\ download\ resumption\ logic,\ see\ the\ mdn\ web\ docs:}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://developer.mozilla.org/en-\/US/docs/Web/HTTP/Guides/Range\_requests}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ headers\ =\ HEADERS.copy()}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ headers[\textcolor{stringliteral}{"{}Range"{}}]\ =\ f\textcolor{stringliteral}{"{}bytes=\{download.bytes\_received\}-\/"{}}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ possible,\ use\ a\ conditional\ range\ request\ to\ avoid\ corrupted}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ downloads\ caused\ by\ the\ remote\ file\ changing\ in-\/between.}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ identifier\ :=\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1download_a90745c12b2196f6d9a61fc4a14680cd9}{\_get\_http\_response\_etag\_or\_last\_modified}}(should\_match):}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ headers[\textcolor{stringliteral}{"{}If-\/Range"{}}]\ =\ identifier}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_aea08bff6898741769acd552b20e460b6}{\_http\_get}}(download.link,\ headers)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00328}00328\ }
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00329}00329\ \ \ \ \ \textcolor{keyword}{def\ }\_http\_get(self,\ link:\ Link,\ headers:\ Mapping[str,\ str]\ =\ HEADERS)\ -\/>\ Response:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ target\_url\ =\ link.url\_without\_fragment}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ resp\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1download_1_1_downloader_af831039f7b7fcb5fade635bc06b67dbc}{\_session}}.get(target\_url,\ headers=headers,\ stream=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ raise\_for\_status(resp)}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ NetworkConnectionError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ e.response\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ logger.critical(}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}HTTP\ error\ \%s\ while\ getting\ \%s"{}},\ e.response.status\_code,\ link}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{network_2download_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ resp}
+
+\end{DoxyCode}

@@ -1,0 +1,1051 @@
+\doxysection{options.\+py}
+\hypertarget{db_2models_2options_8py_source}{}\label{db_2models_2options_8py_source}\index{venv/lib/python3.13/site-\/packages/django/db/models/options.py@{venv/lib/python3.13/site-\/packages/django/db/models/options.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00001}00001\ \textcolor{keyword}{import}\ bisect}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00002}00002\ \textcolor{keyword}{import}\ copy}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00003}00003\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ defaultdict}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1apps}{django.apps}}\ \textcolor{keyword}{import}\ apps}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ FieldDoesNotExist,\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1signals}{django.core.signals}}\ \textcolor{keyword}{import}\ setting\_changed}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connections}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1models}{django.db.models}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00011}00011\ \ \ \ \ AutoField,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00012}00012\ \ \ \ \ CompositePrimaryKey,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00013}00013\ \ \ \ \ Manager,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00014}00014\ \ \ \ \ OrderWrt,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00015}00015\ \ \ \ \ UniqueConstraint,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00016}00016\ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1models_1_1fields}{django.db.models.fields}}\ \textcolor{keyword}{import}\ composite}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1models_1_1query__utils}{django.db.models.query\_utils}}\ \textcolor{keyword}{import}\ PathInfo}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ ImmutableList,\ OrderedSet}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1module__loading}{django.utils.module\_loading}}\ \textcolor{keyword}{import}\ import\_string}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1text}{django.utils.text}}\ \textcolor{keyword}{import}\ camel\_case\_to\_spaces,\ format\_lazy}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1translation}{django.utils.translation}}\ \textcolor{keyword}{import}\ override}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00025}00025\ PROXY\_PARENTS\ =\ object()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00027}00027\ EMPTY\_RELATION\_TREE\ =\ ()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00029}00029\ IMMUTABLE\_WARNING\ =\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00030}00030\ \ \ \ \ \textcolor{stringliteral}{"{}The\ return\ type\ of\ '\%s'\ should\ never\ be\ mutated.\ If\ you\ want\ to\ manipulate\ this\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00031}00031\ \ \ \ \ \textcolor{stringliteral}{"{}list\ for\ your\ own\ use,\ make\ a\ copy\ first."{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00032}00032\ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00034}00034\ DEFAULT\_NAMES\ =\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}verbose\_name"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00036}00036\ \ \ \ \ \textcolor{stringliteral}{"{}verbose\_name\_plural"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00037}00037\ \ \ \ \ \textcolor{stringliteral}{"{}db\_table"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00038}00038\ \ \ \ \ \textcolor{stringliteral}{"{}db\_table\_comment"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00039}00039\ \ \ \ \ \textcolor{stringliteral}{"{}ordering"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00040}00040\ \ \ \ \ \textcolor{stringliteral}{"{}unique\_together"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00041}00041\ \ \ \ \ \textcolor{stringliteral}{"{}permissions"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00042}00042\ \ \ \ \ \textcolor{stringliteral}{"{}get\_latest\_by"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00043}00043\ \ \ \ \ \textcolor{stringliteral}{"{}order\_with\_respect\_to"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00044}00044\ \ \ \ \ \textcolor{stringliteral}{"{}app\_label"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00045}00045\ \ \ \ \ \textcolor{stringliteral}{"{}db\_tablespace"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00046}00046\ \ \ \ \ \textcolor{stringliteral}{"{}abstract"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00047}00047\ \ \ \ \ \textcolor{stringliteral}{"{}managed"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00048}00048\ \ \ \ \ \textcolor{stringliteral}{"{}proxy"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00049}00049\ \ \ \ \ \textcolor{stringliteral}{"{}swappable"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00050}00050\ \ \ \ \ \textcolor{stringliteral}{"{}auto\_created"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00051}00051\ \ \ \ \ \textcolor{stringliteral}{"{}apps"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00052}00052\ \ \ \ \ \textcolor{stringliteral}{"{}default\_permissions"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00053}00053\ \ \ \ \ \textcolor{stringliteral}{"{}select\_on\_save"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00054}00054\ \ \ \ \ \textcolor{stringliteral}{"{}default\_related\_name"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00055}00055\ \ \ \ \ \textcolor{stringliteral}{"{}required\_db\_features"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00056}00056\ \ \ \ \ \textcolor{stringliteral}{"{}required\_db\_vendor"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00057}00057\ \ \ \ \ \textcolor{stringliteral}{"{}base\_manager\_name"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00058}00058\ \ \ \ \ \textcolor{stringliteral}{"{}default\_manager\_name"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00059}00059\ \ \ \ \ \textcolor{stringliteral}{"{}indexes"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00060}00060\ \ \ \ \ \textcolor{stringliteral}{"{}constraints"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00061}00061\ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00064}00064\ \textcolor{keyword}{def\ }normalize\_together(option\_together):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00065}00065\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ option\_together\ can\ be\ either\ a\ tuple\ of\ tuples,\ or\ a\ single}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ tuple\ of\ two\ strings.\ Normalize\ it\ to\ a\ tuple\ of\ tuples,\ so\ that}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ calling\ code\ can\ uniformly\ expect\ that.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00070}00070\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ option\_together:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(option\_together,\ (tuple,\ list)):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ first\_element\ =\ option\_together[0]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(first\_element,\ (tuple,\ list)):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ option\_together\ =\ (option\_together,)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Normalize\ everything\ to\ tuples}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tuple(tuple(ot)\ \textcolor{keywordflow}{for}\ ot\ \textcolor{keywordflow}{in}\ option\_together)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00080}00080\ \ \ \ \ \textcolor{keywordflow}{except}\ TypeError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ value\ of\ option\_together\ isn't\ valid,\ return\ it}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ verbatim;\ this\ will\ be\ picked\ up\ by\ the\ check\ framework\ later.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ option\_together}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00084}00084\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00086}00086\ \textcolor{keyword}{def\ }make\_immutable\_fields\_list(name,\ data):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00087}00087\ \ \ \ \ \textcolor{keywordflow}{return}\ ImmutableList(data,\ warning=IMMUTABLE\_WARNING\ \%\ name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00090}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options}{00090}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options}{Options}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00091}00091\ \ \ \ \ FORWARD\_PROPERTIES\ =\ \{}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}fields"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}many\_to\_many"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}concrete\_fields"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}local\_concrete\_fields"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\_non\_pk\_concrete\_field\_names"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\_reverse\_one\_to\_one\_field\_names"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\_forward\_fields\_map"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}managers"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}managers\_map"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}base\_manager"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}default\_manager"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00103}00103\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00104}00104\ \ \ \ \ REVERSE\_PROPERTIES\ =\ \{\textcolor{stringliteral}{"{}related\_objects"{}},\ \textcolor{stringliteral}{"{}fields\_map"{}},\ \textcolor{stringliteral}{"{}\_relation\_tree"{}}\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00105}00105\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00106}00106\ \ \ \ \ default\_apps\ =\ apps}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00108}00108\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ meta,\ app\_label=None):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a34cfb787fc539d58a156dc8744c12c31}{\_get\_fields\_cache}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae640945dd09068563fa8ea96f2c5fc04}{local\_fields}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a29dd7a72fccea591a0beb536a0e6d54f}{local\_many\_to\_many}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a464236bd3af725c623f24bed2398485a}{private\_fields}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a644d34377e8a237b1f08f3dd09a6e7b2}{local\_managers}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aeb88f692868f476619ec983c955216e3}{base\_manager\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_afb9c60f98ff5e7e5d2dd26a66d6ba10a}{default\_manager\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1011d179acd39f5babc8f9459db87be0}{model\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a24f4196cfb936396c83dc4993ed297ea}{verbose\_name\_plural}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}}\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a26dc6298c90dbb507f6e94a63dcab5b4}{db\_table\_comment}}\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a20bebca1c428ea892320d0ea24455914}{ordering}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa309a059ef5a33f03ffcc69cd7144486}{\_ordering\_clash}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab6a2b7c1bca651682376fe187f0150ac}{indexes}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a3cc05ff9ae2eb024dee475a2214238a6}{constraints}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a8cb30af66042b1526b8ee56cf3455e58}{unique\_together}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fc01a48a624be1ebfd63ce2e5f218c8}{select\_on\_save}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0c88d932eb103a824fe706634ecd3299}{default\_permissions}}\ =\ (\textcolor{stringliteral}{"{}add"{}},\ \textcolor{stringliteral}{"{}change"{}},\ \textcolor{stringliteral}{"{}delete"{}},\ \textcolor{stringliteral}{"{}view"{}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ace1b734923733dfc9f0d711382a870ce}{permissions}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}}\ =\ app\_label}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa0e4f8df6f1444d44cce3156c4a3476d}{get\_latest\_by}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ad3466ab578957abf47342b014791992a}{db\_tablespace}}\ =\ settings.DEFAULT\_TABLESPACE}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a27f59773643dfb75081d7e14bb873edd}{required\_db\_features}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab4a9b142cd4aa91045202e316f070954}{required\_db\_vendor}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}}\ =\ meta}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a142a6b54acd42c119fdbc0ea65416330}{auto\_field}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0658297e1862f324874119fc49ef3183}{abstract}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ade298c97985cc5867b54c6b8e5c32b6f}{managed}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6ab13eb0691c882872cd432a6f5e79b3}{proxy}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ any\ class\ that\ is\ a\ proxy\ (including\ automatically\ created}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ classes\ for\ deferred\ object\ loading),\ proxy\_for\_model\ tells\ us}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ which\ class\ this\ model\ is\ proxying.\ Note\ that\ proxy\_for\_model}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ can\ create\ a\ chain\ of\ proxy\ models.\ For\ non-\/proxy\ models,\ the}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ variable\ is\ always\ None.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9ca400e36839e5300a73f2bac1853808}{proxy\_for\_model}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ any\ non-\/abstract\ class,\ the\ concrete\ class\ is\ the\ model}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in\ the\ end\ of\ the\ proxy\_for\_model\ chain.\ In\ particular,\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ concrete\ models,\ the\ concrete\_model\ is\ always\ the\ class\ itself.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5c7c15d14018a0ddf08745075f532188}{concrete\_model}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1d86084f537b6d1083c532ee659cf0c1}{swappable}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a965bda16fae0319ece2e8a42da56a540}{auto\_created}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ List\ of\ all\ lookups\ defined\ in\ ForeignKey\ 'limit\_choices\_to'\ options}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ *other*\ models.\ Needed\ for\ some\ admin\ checks.\ Internal\ use\ only.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1f8b073ffe072a4efee640f7286c97bc}{related\_fkey\_lookups}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ custom\ app\ registry\ to\ use,\ if\ you're\ making\ a\ separate\ model\ set.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acf86998c4274076cbbc57aef445baccc}{apps}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9698e4889451054ac6df9cf55ef7e96e}{default\_apps}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4e8fe4ca7571a9d03e8cb14bdcdf8754}{default\_related\_name}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00164}00164\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00165}00165\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00166}00166\ \ \ \ \ \textcolor{keyword}{def\ }label(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s.\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}},\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00169}00169\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00170}00170\ \ \ \ \ \textcolor{keyword}{def\ }label\_lower(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s.\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}},\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1011d179acd39f5babc8f9459db87be0}{model\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00173}00173\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00174}00174\ \ \ \ \ \textcolor{keyword}{def\ }app\_config(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ go\ through\ get\_app\_config\ to\ avoid\ triggering\ imports.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acf86998c4274076cbbc57aef445baccc}{apps}}.app\_configs.get(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00177}00177\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00178}00178\ \ \ \ \ \textcolor{keyword}{def\ }contribute\_to\_class(self,\ cls,\ name):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connection}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1utils}{django.db.backends.utils}}\ \textcolor{keyword}{import}\ truncate\_name}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00181}00181\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4fe0d8512218168b9bfe7b0448a0d664}{\_meta}}\ =\ self}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}\ =\ cls}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ First,\ construct\ the\ default\ values\ for\ these\ options.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}}\ =\ cls.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1011d179acd39f5babc8f9459db87be0}{model\_name}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}}.lower()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}}\ =\ camel\_case\_to\_spaces(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00188}00188\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Store\ the\ original\ user-\/defined\ values\ for\ each\ option,}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ use\ when\ serializing\ the\ model\ definition}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a2d371bb90397519f45da3dea918d77b3}{original\_attrs}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Next,\ apply\ any\ overridden\ values\ from\ 'class\ Meta'.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ meta\_attrs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}}.\_\_dict\_\_.copy()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}}.\_\_dict\_\_:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ignore\ any\ private\ attributes\ that\ Django\ doesn't\ care\ about.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NOTE:\ We\ can't\ modify\ a\ dictionary's\ contents\ while\ looping}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ over\ it,\ so\ we\ loop\ over\ the\ *original*\ dictionary\ instead.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name.startswith(\textcolor{stringliteral}{"{}\_"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ meta\_attrs[name]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ attr\_name\ \textcolor{keywordflow}{in}\ DEFAULT\_NAMES:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ attr\_name\ \textcolor{keywordflow}{in}\ meta\_attrs:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(self,\ attr\_name,\ meta\_attrs.pop(attr\_name))}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a2d371bb90397519f45da3dea918d77b3}{original\_attrs}}[attr\_name]\ =\ getattr(self,\ attr\_name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ hasattr(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}},\ attr\_name):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(self,\ attr\_name,\ getattr(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}},\ attr\_name))}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a2d371bb90397519f45da3dea918d77b3}{original\_attrs}}[attr\_name]\ =\ getattr(self,\ attr\_name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a8cb30af66042b1526b8ee56cf3455e58}{unique\_together}}\ =\ normalize\_together(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a8cb30af66042b1526b8ee56cf3455e58}{unique\_together}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ App\ label/class\ name\ interpolation\ for\ names\ of\ constraints\ and}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ indexes.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0658297e1862f324874119fc49ef3183}{abstract}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a3cc05ff9ae2eb024dee475a2214238a6}{constraints}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a16c46b59eaac331c98cc5f86a36e15dd}{\_format\_names}}(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a3cc05ff9ae2eb024dee475a2214238a6}{constraints}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab6a2b7c1bca651682376fe187f0150ac}{indexes}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a16c46b59eaac331c98cc5f86a36e15dd}{\_format\_names}}(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab6a2b7c1bca651682376fe187f0150ac}{indexes}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ verbose\_name\_plural\ is\ a\ special\ case\ because\ it\ uses\ a\ 's'}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ by\ default.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a24f4196cfb936396c83dc4993ed297ea}{verbose\_name\_plural}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a24f4196cfb936396c83dc4993ed297ea}{verbose\_name\_plural}}\ =\ format\_lazy(\textcolor{stringliteral}{"{}\{\}s"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00221}00221\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ order\_with\_respect\_and\ ordering\ are\ mutually\ exclusive.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa309a059ef5a33f03ffcc69cd7144486}{\_ordering\_clash}}\ =\ bool(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a20bebca1c428ea892320d0ea24455914}{ordering}}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Any\ leftover\ attributes\ must\ be\ invalid.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ meta\_attrs\ !=\ \{\}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'class\ Meta'\ got\ invalid\ attribute(s):\ \%s"{}}\ \%\ \textcolor{stringliteral}{"{},"{}}.join(meta\_attrs)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a24f4196cfb936396c83dc4993ed297ea}{verbose\_name\_plural}}\ =\ format\_lazy(\textcolor{stringliteral}{"{}\{\}s"{}},\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a03c12883b9b7ae4bb59dbbcc8af0d227}{meta}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ db\_table\ wasn't\ provided,\ use\ the\ app\_label\ +\ model\_name.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}}\ =\ \textcolor{stringliteral}{"{}\%s\_\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}},\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1011d179acd39f5babc8f9459db87be0}{model\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}}\ =\ truncate\_name(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}},\ connection.ops.max\_name\_length()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1d86084f537b6d1083c532ee659cf0c1}{swappable}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ setting\_changed.connect(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae6836e7d478c1a6486fc5cc02a661af2}{setting\_changed}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00244}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a16c46b59eaac331c98cc5f86a36e15dd}{00244}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a16c46b59eaac331c98cc5f86a36e15dd}{\_format\_names}}(self,\ objs):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}App\ label/class\ name\ interpolation\ for\ object\ names."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ names\ =\ \{\textcolor{stringliteral}{"{}app\_label"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9de655d499d9f676f4ac3ebdf262c4bf}{app\_label}}.lower(),\ \textcolor{stringliteral}{"{}class"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1011d179acd39f5babc8f9459db87be0}{model\_name}}\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ new\_objs\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ objs:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ obj\ =\ obj.clone()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ obj.name\ \%=\ names}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ new\_objs.append(obj)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ new\_objs}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00254}00254\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_default\_pk\_class(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ pk\_class\_path\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab49903ab4a5eb8854436ceb55eeb916a}{app\_config}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}default\_auto\_field"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ settings.DEFAULT\_AUTO\_FIELD,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab49903ab4a5eb8854436ceb55eeb916a}{app\_config}}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab49903ab4a5eb8854436ceb55eeb916a}{app\_config}}.\_is\_default\_auto\_field\_overridden:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ app\_config\_class\ =\ type(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab49903ab4a5eb8854436ceb55eeb916a}{app\_config}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{app\_config\_class.\_\_module\_\_\}."{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{app\_config\_class.\_\_qualname\_\_\}.default\_auto\_field"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ \textcolor{stringliteral}{"{}DEFAULT\_AUTO\_FIELD"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ pk\_class\_path:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(f\textcolor{stringliteral}{"{}\{source\}\ must\ not\ be\ empty."{}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ pk\_class\ =\ import\_string(pk\_class\_path)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{source\}\ refers\ to\ the\ module\ '\{pk\_class\_path\}'\ that\ could\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}not\ be\ imported."{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(msg)\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ issubclass(pk\_class,\ AutoField):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Primary\ key\ '\{pk\_class\_path\}'\ referred\ by\ \{source\}\ must\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}subclass\ AutoField."{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ pk\_class}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00284}00284\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00285}00285\ \ \ \ \ \textcolor{keyword}{def\ }\_prepare(self,\ model):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ app\ registry\ will\ not\ be\ ready\ at\ this\ point,\ so\ we\ cannot}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ use\ get\_field().}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ query\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}}\ =\ next(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(reverse=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f.name\ ==\ query\ \textcolor{keywordflow}{or}\ f.attname\ ==\ query}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ StopIteration:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_field_does_not_exist}{FieldDoesNotExist}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ has\ no\ field\ named\ '\%s'"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}},\ query)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a20bebca1c428ea892320d0ea24455914}{ordering}}\ =\ (\textcolor{stringliteral}{"{}\_order"{}},)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ any(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ isinstance(field,\ OrderWrt)\ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ model.\_meta.local\_fields}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.add\_to\_class(\textcolor{stringliteral}{"{}\_order"{}},\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1proxy_1_1_order_wrt}{OrderWrt}}())}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1b0b4a9805f5f28818f0deaab196bd76}{order\_with\_respect\_to}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00308}00308\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Promote\ the\ first\ parent\ link\ in\ lieu\ of\ adding\ yet\ another}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ field.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ field\ =\ next(iter(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}.values()))}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Look\ for\ a\ local\ field\ with\ the\ same\ name\ as\ the}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ first\ parent\ link.\ If\ a\ local\ field\ has\ already\ been}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ created,\ use\ it\ instead\ of\ promoting\ the\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ already\_created\ =\ [}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fld\ \textcolor{keywordflow}{for}\ fld\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae640945dd09068563fa8ea96f2c5fc04}{local\_fields}}\ \textcolor{keywordflow}{if}\ fld.name\ ==\ field.name}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ already\_created:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ field\ =\ already\_created[0]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ field.primary\_key\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfd8622413eff979c89bf411f2a94c20}{setup\_pk}}(field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pk\_class\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abb8c1217338a3f8fb1aa68ed1a1dfdfc}{\_get\_default\_pk\_class}}()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ auto\ =\ pk\_class(verbose\_name=\textcolor{stringliteral}{"{}ID"{}},\ primary\_key=\textcolor{keyword}{True},\ auto\_created=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.add\_to\_class(\textcolor{stringliteral}{"{}id"{}},\ auto)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00328}00328\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00329}00329\ \ \ \ \ \textcolor{keyword}{def\ }add\_manager(self,\ manager):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a644d34377e8a237b1f08f3dd09a6e7b2}{local\_managers}}.append(manager)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abb9d69fc98d29d31da8b1fd0876bc6ea}{\_expire\_cache}}()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00333}00333\ \ \ \ \ \textcolor{keyword}{def\ }add\_field(self,\ field,\ private=False):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Insert\ the\ given\ field\ in\ the\ order\ in\ which\ it\ was\ created,\ using}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ "{}creation\_counter"{}\ attribute\ of\ the\ field.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Move\ many-\/to-\/many\ related\ fields\ from\ self.fields\ into}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ self.many\_to\_many.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ private:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a464236bd3af725c623f24bed2398485a}{private\_fields}}.append(field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ field.is\_relation\ \textcolor{keywordflow}{and}\ field.many\_to\_many:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ bisect.insort(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a29dd7a72fccea591a0beb536a0e6d54f}{local\_many\_to\_many}},\ field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ bisect.insort(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae640945dd09068563fa8ea96f2c5fc04}{local\_fields}},\ field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfd8622413eff979c89bf411f2a94c20}{setup\_pk}}(field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00345}00345\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ field\ being\ added\ is\ a\ relation\ to\ another\ known\ field,}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ expire\ the\ cache\ on\ this\ field\ and\ the\ forward\ cache\ on\ the\ field}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ being\ referenced,\ because\ there\ will\ be\ new\ relationships\ in\ the}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cache.\ Otherwise,\ expire\ the\ cache\ of\ references\ *to*\ this\ field.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ mechanism\ for\ getting\ at\ the\ related\ model\ is\ slightly\ odd\ -\/}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ideally,\ we'd\ just\ ask\ for\ field.related\_model.\ However,}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ related\_model\ is\ a\ cached\ property,\ and\ all\ the\ models\ haven't\ been}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ loaded\ yet,\ so\ we\ need\ to\ make\ sure\ we\ don't\ cache\ a\ string}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reference.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ field.is\_relation}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ hasattr(field.remote\_field,\ \textcolor{stringliteral}{"{}model"{}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ field.remote\_field.model}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ field.remote\_field.model.\_meta.\_expire\_cache(forward=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abb9d69fc98d29d31da8b1fd0876bc6ea}{\_expire\_cache}}()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abb9d69fc98d29d31da8b1fd0876bc6ea}{\_expire\_cache}}(reverse=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00368}00368\ \ \ \ \ \textcolor{keyword}{def\ }setup\_pk(self,\ field):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}\ \textcolor{keywordflow}{and}\ field.primary\_key:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}\ =\ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ field.serialize\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00372}00372\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00373}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa6ef1c11c9e3cdf37a2f95f72f781e22}{00373}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa6ef1c11c9e3cdf37a2f95f72f781e22}{setup\_proxy}}(self,\ target):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00375}00375\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Do\ the\ internal\ setup\ so\ that\ the\ current\ model\ is\ a\ proxy\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}target"{}.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}\ =\ target.\_meta.pk}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9ca400e36839e5300a73f2bac1853808}{proxy\_for\_model}}\ =\ target}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a18229d7094c14f0b235f3a5a716f07f9}{db\_table}}\ =\ target.\_meta.db\_table}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00382}00382\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<Options\ for\ \%s>"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00384}00384\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00385}00385\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acc4505258867157e3eae6c3590f5d865}{label\_lower}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00388}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5d45f942a68cffa728e0d4f006652258}{00388}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5d45f942a68cffa728e0d4f006652258}{can\_migrate}}(self,\ connection):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00390}00390\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ True\ if\ the\ model\ can/should\ be\ migrated\ on\ the\ \`{}connection\`{}.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}connection\`{}\ can\ be\ either\ a\ real\ connection\ or\ a\ connection\ alias.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6ab13eb0691c882872cd432a6f5e79b3}{proxy}}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a13e2f3a44e035bee295625e3687b309b}{swapped}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ade298c97985cc5867b54c6b8e5c32b6f}{managed}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(connection,\ str):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ connections[connection]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab4a9b142cd4aa91045202e316f070954}{required\_db\_vendor}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ab4a9b142cd4aa91045202e316f070954}{required\_db\_vendor}}\ ==\ connection.vendor}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a27f59773643dfb75081d7e14bb873edd}{required\_db\_features}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ all(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(connection.features,\ feat,\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feat\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a27f59773643dfb75081d7e14bb873edd}{required\_db\_features}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00406}00406\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00407}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af140e02de7a72927afaa8f8390253c4d}{00407}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af140e02de7a72927afaa8f8390253c4d}{verbose\_name\_raw}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ untranslated\ verbose\ name."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}},\ str):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1translation_1_1override}{override}}(\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5fa744b100f3a0f484c3a8d3441a7ed8}{verbose\_name}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00413}00413\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00414}00414\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00415}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a13e2f3a44e035bee295625e3687b309b}{00415}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a13e2f3a44e035bee295625e3687b309b}{swapped}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00417}00417\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Has\ this\ model\ been\ swapped\ out\ for\ another?\ If\ so,\ return\ the\ model}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00418}00418\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ name\ of\ the\ replacement;\ otherwise,\ return\ None.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00419}00419\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00420}00420\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ historical\ reasons,\ model\ name\ lookups\ using\ get\_model()\ are}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00421}00421\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ case\ insensitive,\ so\ we\ make\ sure\ we\ are\ case\ insensitive\ here.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00422}00422\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1d86084f537b6d1083c532ee659cf0c1}{swappable}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ swapped\_for\ =\ getattr(settings,\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1d86084f537b6d1083c532ee659cf0c1}{swappable}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ swapped\_for:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ swapped\_label,\ swapped\_object\ =\ swapped\_for.split(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ setting\ not\ in\ the\ format\ app\_label.model\_name}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ raising\ ImproperlyConfigured\ here\ causes\ problems\ with}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ test\ cleanup\ code\ -\/\ instead\ it\ is\ raised\ in}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ get\_user\_model\ or\ as\ part\ of\ validation.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ swapped\_for}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s.\%s"{}}\ \%\ (swapped\_label,\ swapped\_object.lower())}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ !=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acc4505258867157e3eae6c3590f5d865}{label\_lower}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ swapped\_for}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00441}00441\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00442}00442\ \ \ \ \ \textcolor{keyword}{def\ }setting\_changed(self,\ *,\ setting,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ setting\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1d86084f537b6d1083c532ee659cf0c1}{swappable}}\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}swapped"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4344c506a25a4579cbd7657c816afcbf}{\_\_dict\_\_}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a13e2f3a44e035bee295625e3687b309b}{swapped}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00445}00445\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00446}00446\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00447}00447\ \ \ \ \ \textcolor{keyword}{def\ }managers(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ managers\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ seen\_managers\ =\ set()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ bases\ =\ (b\ \textcolor{keywordflow}{for}\ b\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}.mro()\ \textcolor{keywordflow}{if}\ hasattr(b,\ \textcolor{stringliteral}{"{}\_meta"{}}))}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ depth,\ base\ \textcolor{keywordflow}{in}\ enumerate(bases):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ manager\ \textcolor{keywordflow}{in}\ base.\_meta.local\_managers:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ manager.name\ \textcolor{keywordflow}{in}\ seen\_managers:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00455}00455\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ manager\ =\ copy.copy(manager)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ manager.model\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ seen\_managers.add(manager.name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ managers.append((depth,\ manager.creation\_counter,\ manager))}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00460}00460\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}managers"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ (m[2]\ \textcolor{keywordflow}{for}\ m\ \textcolor{keywordflow}{in}\ sorted(managers)),}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00466}00466\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00467}00467\ \ \ \ \ \textcolor{keyword}{def\ }managers\_map(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{manager.name:\ manager\ \textcolor{keywordflow}{for}\ manager\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1f26d6d2def01b7c172250c1410eaa65}{managers}}\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00469}00469\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00470}00470\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00471}00471\ \ \ \ \ \textcolor{keyword}{def\ }base\_manager(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ base\_manager\_name\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aeb88f692868f476619ec983c955216e3}{base\_manager\_name}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ base\_manager\_name:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ first\ parent's\ base\_manager\_name\ if\ there's\ one.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}.mro()[1:]:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(parent,\ \textcolor{stringliteral}{"{}\_meta"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parent.\_base\_manager.name\ !=\ \textcolor{stringliteral}{"{}\_base\_manager"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ base\_manager\_name\ =\ parent.\_base\_manager.name}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00480}00480\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ base\_manager\_name:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a85def4aec5e418f0def2c3dd67777ec5}{managers\_map}}[base\_manager\_name]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ has\ no\ manager\ named\ \%r"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ base\_manager\_name,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00492}00492\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ manager\ =\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1manager_1_1_manager}{Manager}}()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ manager.name\ =\ \textcolor{stringliteral}{"{}\_base\_manager"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ manager.model\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ manager.auto\_created\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ manager}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00499}00499\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00500}00500\ \ \ \ \ \textcolor{keyword}{def\ }default\_manager(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ default\_manager\_name\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_afb9c60f98ff5e7e5d2dd26a66d6ba10a}{default\_manager\_name}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ default\_manager\_name\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a644d34377e8a237b1f08f3dd09a6e7b2}{local\_managers}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ first\ parent's\ default\_manager\_name\ if\ there's\ one.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}.mro()[1:]:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(parent,\ \textcolor{stringliteral}{"{}\_meta"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ default\_manager\_name\ =\ parent.\_meta.default\_manager\_name}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ default\_manager\_name:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a85def4aec5e418f0def2c3dd67777ec5}{managers\_map}}[default\_manager\_name]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ has\ no\ manager\ named\ \%r"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ default\_manager\_name,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00520}00520\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1f26d6d2def01b7c172250c1410eaa65}{managers}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1f26d6d2def01b7c172250c1410eaa65}{managers}}[0]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00524}00524\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00525}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6c7f47f4eb863aca3bf357275f7db3b8}{00525}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6c7f47f4eb863aca3bf357275f7db3b8}{fields}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00527}00527\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ all\ forward\ fields\ on\ the\ model\ and\ its\ parents,}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00528}00528\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ excluding\ ManyToManyFields.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00529}00529\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00530}00530\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself;\ get\_fields()}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00531}00531\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ combined\ with\ filtering\ of\ field\ properties\ is\ the\ public\ API\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00532}00532\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ obtaining\ this\ field\ list.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00533}00533\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00534}00534\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ legacy\ reasons,\ the\ fields\ property\ should\ only\ contain\ forward}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fields\ that\ are\ not\ private\ or\ with\ a\ m2m\ cardinality.\ Therefore\ we}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ pass\ these\ three\ filters\ as\ filters\ to\ the\ generator.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ third\ filter\ is\ a\ longwinded\ way\ of\ checking\ f.related\_model\ -\/\ we}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ don't\ use\ that\ property\ directly\ because\ related\_model\ is\ a\ cached}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ property,\ and\ all\ the\ models\ may\ not\ have\ been\ loaded\ yet;\ we\ don't}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ want\ to\ cache\ the\ string\ reference\ to\ the\ related\_model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }is\_not\_an\_m2m\_field(f):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ (f.is\_relation\ \textcolor{keywordflow}{and}\ f.many\_to\_many)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00544}00544\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }is\_not\_a\_generic\_relation(f):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ (f.is\_relation\ \textcolor{keywordflow}{and}\ f.one\_to\_many)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00547}00547\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }is\_not\_a\_generic\_foreign\_key(f):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f.is\_relation}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ f.many\_to\_one}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ (hasattr(f.remote\_field,\ \textcolor{stringliteral}{"{}model"{}})\ \textcolor{keywordflow}{and}\ f.remote\_field.model)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00554}00554\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}fields"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(reverse=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_not\_an\_m2m\_field(f)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ is\_not\_a\_generic\_relation(f)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ is\_not\_a\_generic\_foreign\_key(f)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00565}00565\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00566}00566\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00567}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a1fd2eda6e6d6881e4073f0273d8d1cb4}{00567}}\ \ \ \ \ \textcolor{keyword}{def\ }concrete\_fields(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00569}00569\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ all\ concrete\ fields\ on\ the\ model\ and\ its\ parents.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00570}00570\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00571}00571\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself;\ get\_fields()}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ combined\ with\ filtering\ of\ field\ properties\ is\ the\ public\ API\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00573}00573\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ obtaining\ this\ field\ list.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00574}00574\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}concrete\_fields"{}},\ (f\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6c7f47f4eb863aca3bf357275f7db3b8}{fields}}\ \textcolor{keywordflow}{if}\ f.concrete)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00578}00578\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00579}00579\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00580}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abc22c4b5eb0f755b38618c120fdceb4a}{00580}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_abc22c4b5eb0f755b38618c120fdceb4a}{local\_concrete\_fields}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00582}00582\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ all\ concrete\ fields\ on\ the\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00583}00583\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00584}00584\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself;\ get\_fields()}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00585}00585\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ combined\ with\ filtering\ of\ field\ properties\ is\ the\ public\ API\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00586}00586\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ obtaining\ this\ field\ list.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00587}00587\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}local\_concrete\_fields"{}},\ (f\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae640945dd09068563fa8ea96f2c5fc04}{local\_fields}}\ \textcolor{keywordflow}{if}\ f.concrete)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00591}00591\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00592}00592\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00593}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af11cc6b9374868e6b760cf4e950b02bf}{00593}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af11cc6b9374868e6b760cf4e950b02bf}{many\_to\_many}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00595}00595\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ all\ many\ to\ many\ fields\ on\ the\ model\ and\ its\ parents.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00596}00596\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00597}00597\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself;\ get\_fields()}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00598}00598\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ combined\ with\ filtering\ of\ field\ properties\ is\ the\ public\ API\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00599}00599\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ obtaining\ this\ list.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00600}00600\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}many\_to\_many"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(reverse=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f.is\_relation\ \textcolor{keywordflow}{and}\ f.many\_to\_many}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00609}00609\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00610}00610\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00611}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af149006036234248a5eabd7945756b40}{00611}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af149006036234248a5eabd7945756b40}{related\_objects}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00613}00613\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ all\ related\ objects\ pointing\ to\ the\ current\ model.\ The\ related}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00614}00614\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ objects\ can\ come\ from\ a\ one-\/to-\/one,\ one-\/to-\/many,\ or\ many-\/to-\/many\ field}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00615}00615\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ relation\ type.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00616}00616\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00617}00617\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself;\ get\_fields()}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00618}00618\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ combined\ with\ filtering\ of\ field\ properties\ is\ the\ public\ API\ for}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00619}00619\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ obtaining\ this\ field\ list.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00620}00620\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ all\_related\_fields\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ forward=\textcolor{keyword}{False},\ reverse=\textcolor{keyword}{True},\ include\_hidden=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_immutable\_fields\_list(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}related\_objects"{}},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ obj}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ all\_related\_fields}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ obj.hidden\ \textcolor{keywordflow}{or}\ obj.field.many\_to\_many}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00633}00633\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00634}00634\ \ \ \ \ \textcolor{keyword}{def\ }\_forward\_fields\_map(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ res\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ fields\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(reverse=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ fields:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ res[field.name]\ =\ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Due\ to\ the\ way\ Django's\ internals\ work,\ get\_field()\ should\ also}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ be\ able\ to\ fetch\ a\ field\ by\ attname.\ In\ the\ case\ of\ a\ concrete}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ field\ with\ relation,\ includes\ the\ *\_id\ name\ too}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ res[field.attname]\ =\ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00647}00647\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00648}00648\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00649}00649\ \ \ \ \ \textcolor{keyword}{def\ }fields\_map(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ res\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ fields\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(forward=\textcolor{keyword}{False},\ include\_hidden=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ fields:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ res[field.name]\ =\ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Due\ to\ the\ way\ Django's\ internals\ work,\ get\_field()\ should\ also}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ be\ able\ to\ fetch\ a\ field\ by\ attname.\ In\ the\ case\ of\ a\ concrete}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ field\ with\ relation,\ includes\ the\ *\_id\ name\ too}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ res[field.attname]\ =\ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00662}00662\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00663}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7b29daacac0075236f1988dfe176b24d}{00663}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7b29daacac0075236f1988dfe176b24d}{get\_field}}(self,\ field\_name):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00665}00665\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ field\ instance\ given\ the\ name\ of\ a\ forward\ or\ reverse\ field.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00666}00666\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ order\ to\ avoid\ premature\ loading\ of\ the\ relation\ tree}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (expensive)\ we\ prefer\ checking\ if\ the\ field\ is\ a\ forward\ field.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a005b7b1ce7e5f8babf7eb38e89c3af13}{\_forward\_fields\_map}}[field\_name]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ app\ registry\ is\ not\ ready,\ reverse\ fields\ are}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unavailable,\ therefore\ we\ throw\ a\ FieldDoesNotExist\ exception.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acf86998c4274076cbbc57aef445baccc}{apps}}.models\_ready:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_field_does_not_exist}{FieldDoesNotExist}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ has\ no\ field\ named\ '\%s'.\ The\ app\ cache\ isn't\ ready\ yet,\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}so\ if\ this\ is\ an\ auto-\/created\ related\ field,\ it\ won't\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}be\ available\ yet."{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}},\ field\_name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00680}00680\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Retrieve\ field\ instance\ by\ name\ from\ cached\ or\ just-\/computed}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ field\ map.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a91a368ad3cb7ce85c2fa255033fd1ed0}{fields\_map}}[field\_name]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_field_does_not_exist}{FieldDoesNotExist}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ has\ no\ field\ named\ '\%s'"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a850700f7e7a65dc37a49642b8b806e4c}{object\_name}},\ field\_name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00689}00689\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00690}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0b17d51be5907e4f501fc44ef9fee025}{00690}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0b17d51be5907e4f501fc44ef9fee025}{get\_base\_chain}}(self,\ model):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00692}00692\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ parent\ classes\ leading\ to\ \`{}model\`{}\ (ordered\ from}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00693}00693\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ closest\ to\ most\ distant\ ancestor).\ This\ has\ to\ handle\ the\ case\ where}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00694}00694\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}model\`{}\ is\ a\ grandparent\ or\ even\ more\ distant\ relation.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00695}00695\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [model]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ res\ =\ parent.\_meta.get\_base\_chain(model)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ res:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ res.insert(0,\ parent)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00706}00706\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00707}00707\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00708}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a01b86eb990e2bd2d5f239dfdffb96a46}{00708}}\ \ \ \ \ \textcolor{keyword}{def\ }all\_parents(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00710}00710\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ all\ the\ ancestors\ of\ this\ model\ as\ a\ tuple\ ordered\ by\ MRO.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00711}00711\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Useful\ for\ determining\ if\ something\ is\ an\ ancestor,\ regardless\ of}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00712}00712\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ lineage.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00713}00713\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ result\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_ordered_set}{OrderedSet}}(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ ancestor\ \textcolor{keywordflow}{in}\ parent.\_meta.all\_parents:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.add(ancestor)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tuple(result)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00719}00719\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00720}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae694f417a8bc6ff2ef954205a69d16de}{00720}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae694f417a8bc6ff2ef954205a69d16de}{get\_parent\_list}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00722}00722\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ all\ the\ ancestors\ of\ this\ model\ as\ a\ list\ ordered\ by\ MRO.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00723}00723\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Backward\ compatibility\ method.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00724}00724\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00725}00725\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ list(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a189f8c64375a4bf8e42f81d66c0cac07}{all\_parents}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00726}00726\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00727}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5962eb9ca70f1ef4a39d56be901d1e41}{00727}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5962eb9ca70f1ef4a39d56be901d1e41}{get\_ancestor\_link}}(self,\ ancestor):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00729}00729\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ field\ on\ the\ current\ model\ which\ points\ to\ the\ given}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00730}00730\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}ancestor"{}.\ This\ is\ possible\ an\ indirect\ link\ (a\ pointer\ to\ a\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00731}00731\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model,\ which\ points,\ eventually,\ to\ the\ ancestor).\ Used\ when}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00732}00732\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ constructing\ table\ joins\ for\ model\ inheritance.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00733}00733\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00734}00734\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ None\ if\ the\ model\ isn't\ an\ ancestor\ of\ this\ one.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00735}00735\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ancestor\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}[ancestor]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Tries\ to\ get\ a\ link\ field\ from\ the\ immediate\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \ \ \ \ parent\_link\ =\ parent.\_meta.get\_ancestor\_link(ancestor)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parent\_link:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ case\ of\ a\ proxied\ model,\ the\ first\ link}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ the\ chain\ to\ the\ ancestor\ is\ that\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ links}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}[parent]\ \textcolor{keywordflow}{or}\ parent\_link}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00746}00746\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00747}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7a3f76a479b984dec1d9c433f3dbec56}{00747}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7a3f76a479b984dec1d9c433f3dbec56}{get\_path\_to\_parent}}(self,\ parent):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00749}00749\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ PathInfos\ containing\ the\ path\ from\ the\ current}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00750}00750\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model\ to\ the\ parent\ model,\ or\ an\ empty\ list\ if\ parent\ is\ not\ a}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00751}00751\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parent\ of\ the\ current\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00752}00752\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}\ \textcolor{keywordflow}{is}\ parent:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Skip\ the\ chain\ of\ proxy\ to\ the\ concrete\ proxied\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ proxied\_model\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5c7c15d14018a0ddf08745075f532188}{concrete\_model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ path\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ opts\ =\ self}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ int\_model\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0b17d51be5907e4f501fc44ef9fee025}{get\_base\_chain}}(parent):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ int\_model\ \textcolor{keywordflow}{is}\ proxied\_model:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ opts\ =\ int\_model.\_meta}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ final\_field\ =\ opts.parents[int\_model]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ targets\ =\ (final\_field.remote\_field.get\_related\_field(),)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ opts\ =\ int\_model.\_meta}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path.append(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ PathInfo(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ from\_opts=final\_field.model.\_meta,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ to\_opts=opts,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\_fields=targets,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ join\_field=final\_field,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m2m=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ direct=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filtered\_relation=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00778}00778\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00779}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a273f1d5fed357aaeecea3fa7cdd0c5c1}{00779}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a273f1d5fed357aaeecea3fa7cdd0c5c1}{get\_path\_from\_parent}}(self,\ parent):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00781}00781\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ PathInfos\ containing\ the\ path\ from\ the\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00782}00782\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model\ to\ the\ current\ model,\ or\ an\ empty\ list\ if\ parent\ is\ not\ a}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00783}00783\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parent\ of\ the\ current\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}\ \textcolor{keywordflow}{is}\ parent:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ model\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5c7c15d14018a0ddf08745075f532188}{concrete\_model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ a\ reversed\ base\ chain\ including\ both\ the\ current\ and\ parent}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ models.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ chain\ =\ model.\_meta.get\_base\_chain(parent)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ chain.reverse()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ chain.append(model)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Construct\ a\ list\ of\ the\ PathInfos\ between\ models\ in\ chain.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ path\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ ancestor\ \textcolor{keywordflow}{in}\ enumerate(chain[:-\/1]):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ child\ =\ chain[i\ +\ 1]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ link\ =\ child.\_meta.get\_ancestor\_link(ancestor)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \ \ \ \ path.extend(link.reverse\_path\_infos)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00800}00800\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00801}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa5baf4782daedc5b55c3b91d7d145bae}{00801}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa5baf4782daedc5b55c3b91d7d145bae}{\_populate\_directed\_relation\_graph}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00803}00803\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ method\ is\ used\ by\ each\ model\ to\ find\ its\ reverse\ objects.\ As\ this}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00804}00804\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ method\ is\ very\ expensive\ and\ is\ accessed\ frequently\ (it\ looks\ up\ every}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00805}00805\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ field\ in\ a\ model,\ in\ every\ app),\ it\ is\ computed\ on\ first\ access\ and}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00806}00806\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ then\ is\ set\ as\ a\ property\ on\ every\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00807}00807\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ related\_objects\_graph\ =\ defaultdict(list)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00809}00809\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ all\_models\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_acf86998c4274076cbbc57aef445baccc}{apps}}.get\_models(include\_auto\_created=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ all\_models:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00812}00812\ \ \ \ \ \ \ \ \ \ \ \ \ opts\ =\ model.\_meta}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Abstract\ model's\ fields\ are\ copied\ to\ child\ models,\ hence\ we\ will}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00814}00814\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ see\ the\ fields\ from\ the\ child\ models.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00815}00815\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.abstract:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ \ \ \ \ fields\_with\_relations\ =\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ opts.\_get\_fields(reverse=\textcolor{keyword}{False},\ include\_parents=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00820}00820\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f.is\_relation\ \textcolor{keywordflow}{and}\ f.related\_model\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ fields\_with\_relations:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(f.remote\_field.model,\ str):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ remote\_label\ =\ f.remote\_field.model.\_meta.concrete\_model.\_meta.label}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_objects\_graph[remote\_label].append(f)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00826}00826\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ all\_models:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ relation\_tree\ using\ the\ internal\ \_\_dict\_\_.\ In\ this\ way}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ avoid\ calling\ the\ cached\ property.\ In\ attribute\ lookup,}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00830}00830\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \_\_dict\_\_\ takes\ precedence\ over\ a\ data\ descriptor\ (such\ as}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ @cached\_property).\ This\ means\ that\ the\ \_meta.\_relation\_tree\ is}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ only\ called\ if\ related\_objects\ is\ not\ in\ \_\_dict\_\_.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \ \ \ \ related\_objects\ =\ related\_objects\_graph[}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.\_meta.concrete\_model.\_meta.label}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \ \ \ \ model.\_meta.\_\_dict\_\_[\textcolor{stringliteral}{"{}\_relation\_tree"{}}]\ =\ related\_objects}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ It\ seems\ it\ is\ possible\ that\ self\ is\ not\ in\ all\_models,\ so\ guard}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ against\ that\ with\ default\ for\ get().}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4344c506a25a4579cbd7657c816afcbf}{\_\_dict\_\_}}.get(\textcolor{stringliteral}{"{}\_relation\_tree"{}},\ EMPTY\_RELATION\_TREE)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00840}00840\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00841}00841\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00842}00842\ \ \ \ \ \textcolor{keyword}{def\ }\_relation\_tree(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00843}00843\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa5baf4782daedc5b55c3b91d7d145bae}{\_populate\_directed\_relation\_graph}}()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00844}00844\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00845}00845\ \ \ \ \ \textcolor{keyword}{def\ }\_expire\_cache(self,\ forward=True,\ reverse=True):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00846}00846\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ method\ is\ usually\ called\ by\ apps.cache\_clear(),\ when\ the}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00847}00847\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ registry\ is\ finalized,\ or\ when\ a\ new\ field\ is\ added.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00848}00848\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ forward:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00849}00849\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ cache\_key\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a39f42ba49575c1407962c22272a88cdc}{FORWARD\_PROPERTIES}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00850}00850\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cache\_key\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4344c506a25a4579cbd7657c816afcbf}{\_\_dict\_\_}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00851}00851\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ delattr(self,\ cache\_key)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00852}00852\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ reverse\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a0658297e1862f324874119fc49ef3183}{abstract}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ cache\_key\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_aa0a85754d4f2cde5b607e51c3930c9cb}{REVERSE\_PROPERTIES}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cache\_key\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a4344c506a25a4579cbd7657c816afcbf}{\_\_dict\_\_}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ delattr(self,\ cache\_key)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a34cfb787fc539d58a156dc8744c12c31}{\_get\_fields\_cache}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00857}00857\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00858}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a2de579a9e9c1d42ebaef836dfeb06558}{00858}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a2de579a9e9c1d42ebaef836dfeb06558}{get\_fields}}(self,\ include\_parents=True,\ include\_hidden=False):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00859}00859\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00860}00860\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ fields\ associated\ to\ the\ model.\ By\ default,\ include}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00861}00861\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ forward\ and\ reverse\ fields,\ fields\ derived\ from\ inheritance,\ but\ not}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00862}00862\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ hidden\ fields.\ The\ returned\ fields\ can\ be\ changed\ using\ the\ parameters:}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00863}00863\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00864}00864\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ include\_parents:\ include\ fields\ derived\ from\ inheritance}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00865}00865\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ include\_hidden:\ \ include\ fields\ that\ have\ a\ related\_name\ that}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00866}00866\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ starts\ with\ a\ "{}+"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00867}00867\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ include\_parents\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00869}00869\ \ \ \ \ \ \ \ \ \ \ \ \ include\_parents\ =\ PROXY\_PARENTS}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \ \ \ \ include\_parents=include\_parents,\ include\_hidden=include\_hidden}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00873}00873\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00874}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{00874}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ forward=True,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ reverse=True,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ include\_parents=True,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ include\_hidden=False,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ topmost\_call=True,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00881}00881\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00883}00883\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Internal\ helper\ function\ to\ return\ fields\ of\ the\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00884}00884\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ If\ forward=True,\ then\ fields\ defined\ on\ this\ model\ are\ returned.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00885}00885\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ If\ reverse=True,\ then\ relations\ pointing\ to\ this\ model\ are\ returned.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00886}00886\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ If\ include\_hidden=True,\ then\ fields\ with\ is\_hidden=True\ are\ returned.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00887}00887\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ The\ include\_parents\ argument\ toggles\ if\ fields\ from\ parent\ models}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00888}00888\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ should\ be\ included.\ It\ has\ three\ values:\ True,\ False,\ and}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00889}00889\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ PROXY\_PARENTS.\ When\ set\ to\ PROXY\_PARENTS,\ the\ call\ will\ return\ all}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00890}00890\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ fields\ defined\ for\ the\ current\ model\ or\ any\ of\ its\ parents\ in\ the}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00891}00891\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ parent\ chain\ to\ the\ model's\ concrete\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00892}00892\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ include\_parents\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{keyword}{True},\ \textcolor{keyword}{False},\ PROXY\_PARENTS):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00894}00894\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00895}00895\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Invalid\ argument\ for\ include\_parents:\ \%s"{}}\ \%\ (include\_parents,)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ helper\ function\ is\ used\ to\ allow\ recursion\ in\ \`{}\`{}get\_fields()``}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ implementation\ and\ to\ provide\ a\ fast\ way\ for\ Django's\ internals\ to}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ access\ specific\ subsets\ of\ fields.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00900}00900\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Creates\ a\ cache\ key\ composed\ of\ all\ arguments}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00902}00902\ \ \ \ \ \ \ \ \ cache\_key\ =\ (forward,\ reverse,\ include\_parents,\ include\_hidden,\ topmost\_call)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00903}00903\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00905}00905\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ order\ to\ avoid\ list\ manipulation.\ Always\ return\ a\ shallow\ copy}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00906}00906\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ the\ results.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a34cfb787fc539d58a156dc8744c12c31}{\_get\_fields\_cache}}[cache\_key]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00908}00908\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00909}00909\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00910}00910\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00911}00911\ \ \ \ \ \ \ \ \ fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00912}00912\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Recursively\ call\ \_get\_fields()\ on\ each\ parent,\ with\ the\ same}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00913}00913\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ options\ provided\ in\ this\ call.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ include\_parents\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ diamond\ inheritance\ it\ is\ possible\ that\ we\ see\ the\ same\ model}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00916}00916\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ two\ different\ routes.\ In\ that\ case,\ avoid\ adding\ fields\ from}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00917}00917\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ same\ parent\ again.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00918}00918\ \ \ \ \ \ \ \ \ \ \ \ \ parent\_fields\ =\ set()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a63526e40c1cf1e68381ef97a28a3e794}{parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00920}00920\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parent.\_meta.concrete\_model\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5c7c15d14018a0ddf08745075f532188}{concrete\_model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00922}00922\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ include\_parents\ ==\ PROXY\_PARENTS}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ parent.\_meta.\_get\_fields(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ forward=forward,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00927}00927\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reverse=reverse,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00928}00928\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ include\_parents=include\_parents,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ include\_hidden=include\_hidden,}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00930}00930\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ topmost\_call=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00931}00931\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ getattr(obj,\ \textcolor{stringliteral}{"{}parent\_link"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ obj.model\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a5c7c15d14018a0ddf08745075f532188}{concrete\_model}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keywordflow}{and}\ obj\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ parent\_fields:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields.append(obj)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00937}00937\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parent\_fields.add(obj)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00938}00938\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ reverse\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6ab13eb0691c882872cd432a6f5e79b3}{proxy}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Tree\ is\ computed\ once\ and\ cached\ until\ the\ app\ cache\ is\ expired.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ It\ is\ composed\ of\ a\ list\ of\ fields\ pointing\ to\ the\ current\ model}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ other\ models.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ \ \ \ \ all\_fields\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a80c7d50b36ae27b75bab08c22aeafb8c}{\_relation\_tree}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00944}00944\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ all\_fields:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00945}00945\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ hidden\ fields\ should\ be\ included\ or\ the\ relation\ is\ not}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00946}00946\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ intentionally\ hidden,\ add\ to\ the\ fields\ dict.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00947}00947\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ include\_hidden\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ field.remote\_field.hidden:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00948}00948\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields.append(field.remote\_field)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00949}00949\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00950}00950\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ forward:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00951}00951\ \ \ \ \ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae640945dd09068563fa8ea96f2c5fc04}{local\_fields}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00952}00952\ \ \ \ \ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a29dd7a72fccea591a0beb536a0e6d54f}{local\_many\_to\_many}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00953}00953\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Private\ fields\ are\ recopied\ to\ each\ child\ model,\ and\ they\ get\ a}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00954}00954\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ different\ model\ as\ field.model\ in\ each\ child.\ Hence\ we\ have\ to}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00955}00955\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ add\ the\ private\ fields\ separately\ from\ the\ topmost\ call.\ If\ we}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00956}00956\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ did\ this\ recursively\ similar\ to\ local\_fields,\ we\ would\ get\ field}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00957}00957\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instances\ with\ field.model\ !=\ self.model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00958}00958\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ topmost\_call:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00959}00959\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a464236bd3af725c623f24bed2398485a}{private\_fields}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00960}00960\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00961}00961\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ order\ to\ avoid\ list\ manipulation.\ Always}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00962}00962\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ return\ a\ shallow\ copy\ of\ the\ results}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00963}00963\ \ \ \ \ \ \ \ \ fields\ =\ make\_immutable\_fields\_list(\textcolor{stringliteral}{"{}get\_fields()"{}},\ fields)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00964}00964\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00965}00965\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Store\ result\ into\ cache\ for\ later\ access}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00966}00966\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a34cfb787fc539d58a156dc8744c12c31}{\_get\_fields\_cache}}[cache\_key]\ =\ fields}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00967}00967\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00968}00968\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00969}00969\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00970}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a36743a54de9ea4fc63ecc30eb56e9ae7}{00970}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a36743a54de9ea4fc63ecc30eb56e9ae7}{total\_unique\_constraints}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00971}00971\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00972}00972\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ total\ unique\ constraints.\ Useful\ for\ determining\ set}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00973}00973\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ fields\ guaranteed\ to\ be\ unique\ for\ all\ rows.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00974}00974\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00975}00975\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00976}00976\ \ \ \ \ \ \ \ \ \ \ \ \ constraint}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00977}00977\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ constraint\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a3cc05ff9ae2eb024dee475a2214238a6}{constraints}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00978}00978\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ isinstance(constraint,\ UniqueConstraint)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ constraint.condition\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00981}00981\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ constraint.contains\_expressions}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00982}00982\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00983}00983\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00984}00984\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00985}00985\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00986}00986\ \ \ \ \ \textcolor{keyword}{def\ }pk\_fields(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00987}00987\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ composite.unnest([self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}}])}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00988}00988\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00989}00989\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00990}00990\ \ \ \ \ \textcolor{keyword}{def\ }is\_composite\_pk(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00991}00991\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ac0f8e047c7a1d4d86390a41463862e3c}{pk}},\ CompositePrimaryKey)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00992}00992\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00993}00993\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00994}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a82e69c5bef8931c3bf4497f6adca3463}{00994}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a82e69c5bef8931c3bf4497f6adca3463}{\_property\_names}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00995}00995\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ set\ of\ the\ names\ of\ the\ properties\ defined\ on\ the\ model."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00996}00996\ \ \ \ \ \ \ \ \ names\ =\ set()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00997}00997\ \ \ \ \ \ \ \ \ seen\ =\ set()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00998}00998\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ klass\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a9cae42f41f0451021b771544c15bb66d}{model}}.\_\_mro\_\_:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l00999}00999\ \ \ \ \ \ \ \ \ \ \ \ \ names\ |=\ \{}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01000}01000\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01001}01001\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ value\ \textcolor{keywordflow}{in}\ klass.\_\_dict\_\_.items()}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01002}01002\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(value,\ property)\ \textcolor{keywordflow}{and}\ name\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ seen}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01003}01003\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01004}01004\ \ \ \ \ \ \ \ \ \ \ \ \ seen\ |=\ set(klass.\_\_dict\_\_)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01005}01005\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ frozenset(names)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01006}01006\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01007}01007\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01008}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7a3d0806b6d4c079f6e9e5b42fd5bbef}{01008}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a7a3d0806b6d4c079f6e9e5b42fd5bbef}{\_non\_pk\_concrete\_field\_names}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01009}01009\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01010}01010\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ set\ of\ the\ non-\/pk\ concrete\ field\ names\ defined\ on\ the\ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01011}01011\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01012}01012\ \ \ \ \ \ \ \ \ names\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01013}01013\ \ \ \ \ \ \ \ \ all\_pk\_fields\ =\ set(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a6f8f4e91c0568d566c6708ab1c878f5e}{pk\_fields}})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01014}01014\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parent\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a189f8c64375a4bf8e42f81d66c0cac07}{all\_parents}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01015}01015\ \ \ \ \ \ \ \ \ \ \ \ \ all\_pk\_fields.update(parent.\_meta.pk\_fields)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01016}01016\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a71e9fe44ecb063e960d6d9f793266aea}{concrete\_fields}}:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01017}01017\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ field\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ all\_pk\_fields:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01018}01018\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ names.append(field.name)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01019}01019\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ field.name\ !=\ field.attname:}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01020}01020\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ names.append(field.attname)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01021}01021\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ frozenset(names)}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01022}01022\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01023}01023\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01024}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae773589ac8f452457a2b9d2d85227cf8}{01024}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_ae773589ac8f452457a2b9d2d85227cf8}{\_reverse\_one\_to\_one\_field\_names}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01025}01025\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01026}01026\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ set\ of\ reverse\ one\ to\ one\ field\ names\ pointing\ to\ the\ current}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01027}01027\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01028}01028\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01029}01029\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ frozenset(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01030}01030\ \ \ \ \ \ \ \ \ \ \ \ \ field.name\ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_af149006036234248a5eabd7945756b40}{related\_objects}}\ \textcolor{keywordflow}{if}\ field.one\_to\_one}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01031}01031\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01032}01032\ }
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01033}01033\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01034}\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a21e33a37d6f87b0eed6a571e5e956263}{01034}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_a21e33a37d6f87b0eed6a571e5e956263}{db\_returning\_fields}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01035}01035\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01036}01036\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Private\ API\ intended\ only\ to\ be\ used\ by\ Django\ itself.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01037}01037\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Fields\ to\ be\ returned\ after\ a\ database\ insert.}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01038}01038\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01039}01039\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01040}01040\ \ \ \ \ \ \ \ \ \ \ \ \ field}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01041}01041\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1options_1_1_options_adfc7204d4c77a86927ad1988009a3fd5}{\_get\_fields}}(}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01042}01042\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ forward=\textcolor{keyword}{True},\ reverse=\textcolor{keyword}{False},\ include\_parents=PROXY\_PARENTS}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01043}01043\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01044}01044\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(field,\ \textcolor{stringliteral}{"{}db\_returning"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{db_2models_2options_8py_source_l01045}01045\ \ \ \ \ \ \ \ \ ]}
+
+\end{DoxyCode}

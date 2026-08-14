@@ -1,0 +1,677 @@
+\doxysection{arbiter.\+py}
+\hypertarget{arbiter_8py_source}{}\label{arbiter_8py_source}\index{venv/lib/python3.13/site-\/packages/gunicorn/arbiter.py@{venv/lib/python3.13/site-\/packages/gunicorn/arbiter.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00001}00001\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00002}00002\ \textcolor{comment}{\#\ This\ file\ is\ part\ of\ gunicorn\ released\ under\ the\ MIT\ license.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00003}00003\ \textcolor{comment}{\#\ See\ the\ NOTICE\ for\ more\ information.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00004}00004\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00005}00005\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00006}00006\ \textcolor{keyword}{import}\ random}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00007}00007\ \textcolor{keyword}{import}\ select}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00008}00008\ \textcolor{keyword}{import}\ signal}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00009}00009\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00010}00010\ \textcolor{keyword}{import}\ time}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00011}00011\ \textcolor{keyword}{import}\ traceback}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacegunicorn_1_1errors}{gunicorn.errors}}\ \textcolor{keyword}{import}\ HaltServer,\ AppImportError}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacegunicorn_1_1pidfile}{gunicorn.pidfile}}\ \textcolor{keyword}{import}\ Pidfile}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00015}00015\ \textcolor{keyword}{from}\ gunicorn\ \textcolor{keyword}{import}\ sock,\ systemd,\ util}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00017}00017\ \textcolor{keyword}{from}\ gunicorn\ \textcolor{keyword}{import}\ \_\_version\_\_,\ SERVER\_SOFTWARE}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00020}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter}{00020}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter}{Arbiter}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00021}00021\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00022}00022\ \textcolor{stringliteral}{\ \ \ \ Arbiter\ maintain\ the\ workers\ processes\ alive.\ It\ launches\ or}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ kills\ them\ if\ needed.\ It\ also\ manages\ application\ reloading}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ via\ SIGHUP/USR2.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00027}00027\ \ \ \ \ \textcolor{comment}{\#\ A\ flag\ indicating\ if\ a\ worker\ failed\ to}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00028}00028\ \ \ \ \ \textcolor{comment}{\#\ to\ boot.\ If\ a\ worker\ process\ exist\ with}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00029}00029\ \ \ \ \ \textcolor{comment}{\#\ this\ error\ code,\ the\ arbiter\ will\ terminate.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00030}00030\ \ \ \ \ WORKER\_BOOT\_ERROR\ =\ 3}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00032}00032\ \ \ \ \ \textcolor{comment}{\#\ A\ flag\ indicating\ if\ an\ application\ failed\ to\ be\ loaded}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00033}00033\ \ \ \ \ APP\_LOAD\_ERROR\ =\ 4}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00035}00035\ \ \ \ \ START\_CTX\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00037}00037\ \ \ \ \ LISTENERS\ =\ []}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00038}00038\ \ \ \ \ WORKERS\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00039}00039\ \ \ \ \ PIPE\ =\ []}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00041}00041\ \ \ \ \ \textcolor{comment}{\#\ I\ love\ dynamic\ languages}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00042}00042\ \ \ \ \ SIG\_QUEUE\ =\ []}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00043}00043\ \ \ \ \ SIGNALS\ =\ [getattr(signal,\ \textcolor{stringliteral}{"{}SIG\%s"{}}\ \%\ x)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ \textcolor{stringliteral}{"{}HUP\ QUIT\ INT\ TERM\ TTIN\ TTOU\ USR1\ USR2\ WINCH"{}}.split()]}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00045}00045\ \ \ \ \ SIG\_NAMES\ =\ dict(}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ (getattr(signal,\ name),\ name[3:].lower())\ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ dir(signal)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name[:3]\ ==\ \textcolor{stringliteral}{"{}SIG"{}}\ \textcolor{keywordflow}{and}\ name[3]\ !=\ \textcolor{stringliteral}{"{}\_"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00048}00048\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00050}00050\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ app):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ os.environ[\textcolor{stringliteral}{"{}SERVER\_SOFTWARE"{}}]\ =\ SERVER\_SOFTWARE}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae2023d399e56867c6204ae7ea2c69b00}{\_num\_workers}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ac76cae3a6b3ccbbe7875bb0d18282fb0}{\_last\_logged\_active\_worker\_count}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_acceaf559ad300f437b1dfe31448aaf6c}{setup}}(app)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a047d20fc3914916cbbf79803966b4775}{systemd}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a18a9bfe0c8ad027e1667da12de90b211}{worker\_age}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b5be297a57fa530921873ec5a4ca12c}{master\_name}}\ =\ \textcolor{stringliteral}{"{}Master"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ cwd\ =\ util.getcwd()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ args\ =\ sys.argv[:]}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ args.insert(0,\ sys.executable)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ init\ start\ context}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2f455a2e7bca55c2fcd619b6cb90d76d}{START\_CTX}}\ =\ \{}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}args"{}}:\ args,}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}cwd"{}}:\ cwd,}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ 0:\ sys.executable}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00078}00078\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_num\_workers(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae2023d399e56867c6204ae7ea2c69b00}{\_num\_workers}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00081}00081\ \ \ \ \ \textcolor{keyword}{def\ }\_set\_num\_workers(self,\ value):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ old\_value\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae2023d399e56867c6204ae7ea2c69b00}{\_num\_workers}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae2023d399e56867c6204ae7ea2c69b00}{\_num\_workers}}\ =\ value}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.nworkers\_changed(self,\ value,\ old\_value)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00085}00085\ \ \ \ \ num\_workers\ =\ property(\_get\_num\_workers,\ \_set\_num\_workers)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00087}00087\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesetup}{setup}}(self,\ app):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a57f1407cf246beb391586be66ebed2f3}{app}}\ =\ app}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}\ =\ app.cfg}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.logger\_class(app.cfg)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00093}00093\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reopen\ files}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'GUNICORN\_PID'}\ \textcolor{keywordflow}{in}\ os.environ:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.reopen\_files()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b08e5f469ca47d2c2ce22b671e8deef}{worker\_class}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.worker\_class}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a4a09b86f8d98bd1aeedc088639713fe9}{address}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.address}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.workers}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1141dec35e29bce1402c47eda56bf6f8}{timeout}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.timeout}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.proc\_name}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.debug(\textcolor{stringliteral}{'Current\ configuration:\(\backslash\)n\{0\}'}.format(}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'\(\backslash\)n'}.join(}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'\ \ \{0\}:\ \{1\}'}.format(config,\ value.value)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ config,\ value}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{in}\ sorted(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.settings.items(),}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key=\textcolor{keyword}{lambda}\ setting:\ setting[1]))))}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\ environment'\ variables}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env.items():}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.environ[k]\ =\ v}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.preload\_app:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a57f1407cf246beb391586be66ebed2f3}{app}}.wsgi()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00119}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a9abc475f491622dde84515bdde802f2e}{00119}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a9abc475f491622dde84515bdde802f2e}{start}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Initialize\ the\ arbiter.\ Start\ listening\ and\ set\ pidfile\ if\ needed.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Starting\ gunicorn\ \%s"{}},\ \_\_version\_\_)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'GUNICORN\_PID'}\ \textcolor{keywordflow}{in}\ os.environ:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ =\ int(os.environ.get(\textcolor{stringliteral}{'GUNICORN\_PID'}))}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}}\ +\ \textcolor{stringliteral}{"{}.2"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b5be297a57fa530921873ec5a4ca12c}{master\_name}}\ =\ \textcolor{stringliteral}{"{}Master.2"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae0b1def6ce0eb0a19760a970d13ddf5a}{pid}}\ =\ os.getpid()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pidfile\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ pidname\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pidfile}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pidname\ +=\ \textcolor{stringliteral}{"{}.2"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ =\ \doxymbox{\hyperlink{classgunicorn_1_1pidfile_1_1_pidfile}{Pidfile}}(pidname)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.create(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae0b1def6ce0eb0a19760a970d13ddf5a}{pid}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.on\_starting(self)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a864feb0132da77a04df82b2299d2b626}{init\_signals}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ fds\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ listen\_fds\ =\ systemd.listen\_fds()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ listen\_fds:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a047d20fc3914916cbbf79803966b4775}{systemd}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fds\ =\ range(systemd.SD\_LISTEN\_FDS\_START,}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ systemd.SD\_LISTEN\_FDS\_START\ +\ listen\_fds)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fds\ =\ []}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fd\ \textcolor{keywordflow}{in}\ os.environ.pop(\textcolor{stringliteral}{'GUNICORN\_FD'}).split(\textcolor{stringliteral}{','}):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fds.append(int(fd))}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00153}00153\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}\ =\ sock.create\_sockets(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}},\ fds)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ listeners\_str\ =\ \textcolor{stringliteral}{"{},"{}}.join([str(lnr)\ \textcolor{keywordflow}{for}\ lnr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}])}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.debug(\textcolor{stringliteral}{"{}Arbiter\ booted"{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Listening\ at:\ \%s\ (\%s)"{}},\ listeners\_str,\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae0b1def6ce0eb0a19760a970d13ddf5a}{pid}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Using\ worker:\ \%s"{}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.worker\_class\_str)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ systemd.sd\_notify(\textcolor{stringliteral}{"{}READY=1\(\backslash\)nSTATUS=Gunicorn\ arbiter\ booted"{}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\ worker\ class\ requirements}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b08e5f469ca47d2c2ce22b671e8deef}{worker\_class}},\ \textcolor{stringliteral}{"{}check\_config"{}}):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b08e5f469ca47d2c2ce22b671e8deef}{worker\_class}}.check\_config(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.when\_ready(self)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00168}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a864feb0132da77a04df82b2299d2b626}{00168}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a864feb0132da77a04df82b2299d2b626}{init\_signals}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Initialize\ master\ signal\ handling.\ Most\ of\ the\ signals}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ are\ queued.\ Child\ signals\ only\ wake\ up\ the\ master.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ close\ old\ PIPE}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a30b1c15bed1e9c16ff396cd24337510f}{PIPE}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ os.close(p)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ initialize\ the\ pipe}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a30b1c15bed1e9c16ff396cd24337510f}{PIPE}}\ =\ pair\ =\ os.pipe()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ pair:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ util.set\_non\_blocking(p)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ util.close\_on\_exec(p)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.close\_on\_exec()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ initialize\ all\ signals}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae3d14cac4b39032a4cd15e40a9571305}{SIGNALS}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ signal.signal(s,\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a322fcf7c35cb2ec9ad59a93fcdc1856a}{signal}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ signal.signal(signal.SIGCHLD,\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a6e7c8fa6a6ca49650aaf057e718cb0aa}{handle\_chld}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00189}00189\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00190}00190\ \ \ \ \ \textcolor{keyword}{def\ }signal(self,\ sig,\ frame):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a19c4c99500e8c1398388c74f6e7af022}{SIG\_QUEUE}})\ <\ 5:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a19c4c99500e8c1398388c74f6e7af022}{SIG\_QUEUE}}.append(sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af84d055d318daf9bf5d97f3a6c3de832}{wakeup}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00195}00195\ \ \ \ \ \textcolor{keyword}{def\ }run(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Main\ master\ loop."{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a9abc475f491622dde84515bdde802f2e}{start}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ util.\_setproctitle(\textcolor{stringliteral}{"{}master\ [\%s]"{}}\ \%\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00202}00202\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ac7f3e48e04d09eb9d85ce449b258d1c3}{maybe\_promote\_master}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sig\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a19c4c99500e8c1398388c74f6e7af022}{SIG\_QUEUE}}.pop(0)\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a19c4c99500e8c1398388c74f6e7af022}{SIG\_QUEUE}}\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sig\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a365ab32870dfaa4de6fe9291932bc3dd}{sleep}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aeb9d9e9f5865d1f81a422f605395a182}{murder\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00212}00212\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sig\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2dec99b734a63ca9e2358837fbed2351}{SIG\_NAMES}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Ignoring\ unknown\ signal:\ \%s"{}},\ sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ signame\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2dec99b734a63ca9e2358837fbed2351}{SIG\_NAMES}}.get(sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ handler\ =\ getattr(self,\ \textcolor{stringliteral}{"{}handle\_\%s"{}}\ \%\ signame,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ handler:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error(\textcolor{stringliteral}{"{}Unhandled\ signal:\ \%s"{}},\ signame)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Handling\ signal:\ \%s"{}},\ signame)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ handler()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af84d055d318daf9bf5d97f3a6c3de832}{wakeup}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (StopIteration,\ KeyboardInterrupt):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8c96a567bd668d560500593a6681b98c}{halt}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ HaltServer\ \textcolor{keyword}{as}\ inst:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8c96a567bd668d560500593a6681b98c}{halt}}(reason=inst.reason,\ exit\_status=inst.exit\_status)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ SystemExit:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error(\textcolor{stringliteral}{"{}Unhandled\ exception\ in\ main\ loop"{}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exc\_info=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{stop}}(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.unlink()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(-\/1)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00239}00239\ \ \ \ \ \textcolor{keyword}{def\ }handle\_chld(self,\ sig,\ frame):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SIGCHLD\ handling"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0c0e375a4118dc6e2fe55d4a437d560d}{reap\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af84d055d318daf9bf5d97f3a6c3de832}{wakeup}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00244}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_acd39e34c239d616535407aaeed5bc729}{00244}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_acd39e34c239d616535407aaeed5bc729}{handle\_hup}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ HUP\ handling.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Reload\ configuration}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Start\ the\ new\ worker\ processes\ with\ a\ new\ configuration}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Gracefully\ shutdown\ the\ old\ worker\ processes}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00250}00250\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Hang\ up:\ \%s"{}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b5be297a57fa530921873ec5a4ca12c}{master\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a162ce86e507c7c6ab257a187515bd0c3}{reload}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00254}00254\ \ \ \ \ \textcolor{keyword}{def\ }handle\_term(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SIGTERM\ handling"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ StopIteration}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00258}00258\ \ \ \ \ \textcolor{keyword}{def\ }handle\_int(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SIGINT\ handling"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{stop}}(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ StopIteration}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00263}00263\ \ \ \ \ \textcolor{keyword}{def\ }handle\_quit(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SIGQUIT\ handling"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{stop}}(\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ StopIteration}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00267}00267\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00268}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a9f5b67b0eb7cfe827b808152ef80dfa2}{00268}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a9f5b67b0eb7cfe827b808152ef80dfa2}{handle\_ttin}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ SIGTTIN\ handling.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00271}00271\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Increases\ the\ number\ of\ workers\ by\ one.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00272}00272\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00275}00275\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00276}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_adae93f587911bb6dc8b0066e085d67d1}{00276}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_adae93f587911bb6dc8b0066e085d67d1}{handle\_ttou}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00278}00278\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ SIGTTOU\ handling.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Decreases\ the\ number\ of\ workers\ by\ one.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ <=\ 1:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00285}00285\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00286}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a718b519672bd8e0a38d2d8e435548638}{00286}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a718b519672bd8e0a38d2d8e435548638}{handle\_usr1}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ SIGUSR1\ handling.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Kill\ all\ workers\ by\ sending\ them\ a\ SIGUSR1}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.reopen\_files()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{kill\_workers}}(signal.SIGUSR1)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00294}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af59915655318ecc6bf795a7f5bc8d17d}{00294}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af59915655318ecc6bf795a7f5bc8d17d}{handle\_usr2}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ SIGUSR2\ handling.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Creates\ a\ new\ arbiter/worker\ set\ as\ a\ fork\ of\ the\ current}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arbiter\ without\ affecting\ old\ workers.\ Use\ this\ to\ do\ live}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ deployment\ with\ the\ ability\ to\ backout\ a\ change.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00300}00300\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad02c180def0006a7a72af96d2789baea}{reexec}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00302}00302\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00303}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad1c14180d8464717ef7fa073d2df34a1}{00303}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad1c14180d8464717ef7fa073d2df34a1}{handle\_winch}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}SIGWINCH\ handling"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.daemon:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}graceful\ stop\ of\ workers"{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{kill\_workers}}(signal.SIGTERM)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.debug(\textcolor{stringliteral}{"{}SIGWINCH\ ignored.\ Not\ daemonized"{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00312}00312\ \ \ \ \ \textcolor{keyword}{def\ }maybe\_promote\_master(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ !=\ os.getppid():}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Master\ has\ been\ promoted."{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reset\ master\ infos}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b5be297a57fa530921873ec5a4ca12c}{master\_name}}\ =\ \textcolor{stringliteral}{"{}Master"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}}\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.proc\_name}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ del\ os.environ[\textcolor{stringliteral}{'GUNICORN\_PID'}]}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ rename\ the\ pidfile}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.rename(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pidfile)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reset\ proctitle}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ util.\_setproctitle(\textcolor{stringliteral}{"{}master\ [\%s]"{}}\ \%\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00328}00328\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00329}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af84d055d318daf9bf5d97f3a6c3de832}{00329}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_af84d055d318daf9bf5d97f3a6c3de832}{wakeup}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Wake\ up\ the\ arbiter\ by\ writing\ to\ the\ PIPE}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ os.write(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a30b1c15bed1e9c16ff396cd24337510f}{PIPE}}[1],\ b\textcolor{stringliteral}{'.'})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [errno.EAGAIN,\ errno.EINTR]:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00339}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8c96a567bd668d560500593a6681b98c}{00339}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8c96a567bd668d560500593a6681b98c}{halt}}(self,\ reason=None,\ exit\_status=0):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\ halt\ arbiter\ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{stop}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00342}00342\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ log\_func\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info\ \textcolor{keywordflow}{if}\ exit\_status\ ==\ 0\ \textcolor{keywordflow}{else}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ log\_func(\textcolor{stringliteral}{"{}Shutting\ down:\ \%s"{}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b5be297a57fa530921873ec5a4ca12c}{master\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ reason\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ log\_func(\textcolor{stringliteral}{"{}Reason:\ \%s"{}},\ reason)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.unlink()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.on\_exit(self)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ sys.exit(exit\_status)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00353}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a365ab32870dfaa4de6fe9291932bc3dd}{00353}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a365ab32870dfaa4de6fe9291932bc3dd}{sleep}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00355}00355\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Sleep\ until\ PIPE\ is\ readable\ or\ we\ timeout.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00356}00356\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ readable\ PIPE\ means\ a\ signal\ occurred.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ ready\ =\ select.select([self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a30b1c15bed1e9c16ff396cd24337510f}{PIPE}}[0]],\ [],\ [],\ 1.0)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ ready[0]:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ os.read(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a30b1c15bed1e9c16ff396cd24337510f}{PIPE}}[0],\ 1):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ select.error\ is\ a\ subclass\ of\ OSError\ since\ Python\ 3.3.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ error\_number\ =\ getattr(e,\ \textcolor{stringliteral}{'errno'},\ e.args[0])}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ error\_number\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [errno.EAGAIN,\ errno.EINTR]:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyboardInterrupt:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00372}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{00372}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae74ab6aff242c35523f53b0f75956815}{stop}}(self,\ graceful=True):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Stop\ workers}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00375}00375\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :attr\ graceful:\ boolean,\ If\ True\ (the\ default)\ workers\ will\ be}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ killed\ gracefully\ \ (ie.\ trying\ to\ wait\ for\ the\ current\ connection)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ unlink\ =\ (}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ ==\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ ==\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a047d20fc3914916cbbf79803966b4775}{systemd}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.reuse\_port}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ sock.close\_sockets(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}},\ unlink)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00385}00385\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ sig\ =\ signal.SIGTERM}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ graceful:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ sig\ =\ signal.SIGQUIT}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ limit\ =\ time.time()\ +\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.graceful\_timeout}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instruct\ the\ workers\ to\ exit}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{kill\_workers}}(sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ wait\ until\ the\ graceful\ timeout}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}\ \textcolor{keywordflow}{and}\ time.time()\ <\ limit:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ time.sleep(0.1)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00396}00396\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{kill\_workers}}(signal.SIGKILL)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00399}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad02c180def0006a7a72af96d2789baea}{00399}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad02c180def0006a7a72af96d2789baea}{reexec}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00401}00401\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Relaunch\ the\ master\ and\ workers.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00402}00402\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.warning(\textcolor{stringliteral}{"{}USR2\ signal\ ignored.\ Child\ exists."{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a12db5792193bc17a864b83591a91c652}{master\_pid}}\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.warning(\textcolor{stringliteral}{"{}USR2\ signal\ ignored.\ Parent\ exists."{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00410}00410\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ master\_pid\ =\ os.getpid()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ =\ os.fork()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00415}00415\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pre\_exec(self)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ environ\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env\_orig.copy()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{'GUNICORN\_PID'}]\ =\ str(master\_pid)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a047d20fc3914916cbbf79803966b4775}{systemd}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{'LISTEN\_PID'}]\ =\ str(os.getpid())}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{'LISTEN\_FDS'}]\ =\ str(len(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}))}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{'GUNICORN\_FD'}]\ =\ \textcolor{stringliteral}{','}.join(}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ str(lnr.fileno())\ \textcolor{keywordflow}{for}\ lnr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ os.chdir(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2f455a2e7bca55c2fcd619b6cb90d76d}{START\_CTX}}[\textcolor{stringliteral}{'cwd'}])}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exec\ the\ process\ using\ the\ original\ environment}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ os.execvpe(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2f455a2e7bca55c2fcd619b6cb90d76d}{START\_CTX}}[0],\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2f455a2e7bca55c2fcd619b6cb90d76d}{START\_CTX}}[\textcolor{stringliteral}{'args'}],\ environ)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00433}00433\ \ \ \ \ \textcolor{keyword}{def\ }reload(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ old\_address\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.address}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00435}00435\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reset\ old\ environment}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ k\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env\_orig:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reset\ the\ key\ to\ the\ value\ it\ had\ before}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ launched\ gunicorn}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.environ[k]\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.env\_orig[k]}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delete\ the\ value\ set\ by\ gunicorn}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ os.environ[k]}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00448}00448\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reload\ conf}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a57f1407cf246beb391586be66ebed2f3}{app}}.reload()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_acceaf559ad300f437b1dfe31448aaf6c}{setup}}(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a57f1407cf246beb391586be66ebed2f3}{app}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00452}00452\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reopen\ log\ files}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.reopen\_files()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00455}00455\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ do\ we\ need\ to\ change\ listener\ ?}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ old\_address\ !=\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.address:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ close\ all\ listeners}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ lnr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lnr.close()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ init\ new\ listeners}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}\ =\ sock.create\_sockets(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ listeners\_str\ =\ \textcolor{stringliteral}{"{},"{}}.join([str(lnr)\ \textcolor{keywordflow}{for}\ lnr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}}])}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Listening\ at:\ \%s"{}},\ listeners\_str)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ do\ some\ actions\ on\ reload}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.on\_reload(self)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unlink\ pidfile}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.unlink()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00472}00472\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ create\ new\ pidfile}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pidfile\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}\ =\ \doxymbox{\hyperlink{classgunicorn_1_1pidfile_1_1_pidfile}{Pidfile}}(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pidfile)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0d23bb700139d3aa6d11a65538ec6c39}{pidfile}}.create(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae0b1def6ce0eb0a19760a970d13ddf5a}{pid}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00477}00477\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\ new\ proc\_name}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ util.\_setproctitle(\textcolor{stringliteral}{"{}master\ [\%s]"{}}\ \%\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00480}00480\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ spawn\ new\ workers}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ \_\ \textcolor{keywordflow}{in}\ range(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.workers):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad319e6177cd75b61e9bb7c13bcfe5101}{spawn\_worker}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ manage\ workers}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00487}00487\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00488}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aeb9d9e9f5865d1f81a422f605395a182}{00488}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aeb9d9e9f5865d1f81a422f605395a182}{murder\_workers}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00490}00490\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Kill\ unused/idle\ workers}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1141dec35e29bce1402c47eda56bf6f8}{timeout}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ workers\ =\ list(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.items())}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ (pid,\ worker)\ \textcolor{keywordflow}{in}\ workers:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ time.monotonic()\ -\/\ worker.tmp.last\_update()\ <=\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1141dec35e29bce1402c47eda56bf6f8}{timeout}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (OSError,\ ValueError):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ worker.aborted:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.critical(\textcolor{stringliteral}{"{}WORKER\ TIMEOUT\ (pid:\%s)"{}},\ pid)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker.aborted\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{kill\_worker}}(pid,\ signal.SIGABRT)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{kill\_worker}}(pid,\ signal.SIGKILL)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00509}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0c0e375a4118dc6e2fe55d4a437d560d}{00509}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0c0e375a4118dc6e2fe55d4a437d560d}{reap\_workers}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00511}00511\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Reap\ workers\ to\ avoid\ zombie\ processes}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00512}00512\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wpid,\ status\ =\ os.waitpid(-\/1,\ os.WNOHANG)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ wpid:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ ==\ wpid:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a2368d008b97761c47e4c0cfa2cfa9df9}{reexec\_pid}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ worker\ was\ terminated.\ If\ the\ termination\ reason\ was}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ it\ could\ not\ boot,\ we'll\ shut\ it\ down\ to\ avoid}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ infinite\ start/stop\ cycles.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exitcode\ =\ status\ >>\ 8}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exitcode\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error(\textcolor{stringliteral}{'Worker\ (pid:\%s)\ exited\ with\ code\ \%s'},\ wpid,\ exitcode)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exitcode\ ==\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_accd5e248dda69f49deceb32a8506f3d6}{WORKER\_BOOT\_ERROR}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reason\ =\ \textcolor{stringliteral}{"{}Worker\ failed\ to\ boot."{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classgunicorn_1_1errors_1_1_halt_server}{HaltServer}}(reason,\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_accd5e248dda69f49deceb32a8506f3d6}{WORKER\_BOOT\_ERROR}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exitcode\ ==\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1e8abc4f6b4c23125fd45106f1b3409f}{APP\_LOAD\_ERROR}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reason\ =\ \textcolor{stringliteral}{"{}App\ failed\ to\ load."{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classgunicorn_1_1errors_1_1_halt_server}{HaltServer}}(reason,\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1e8abc4f6b4c23125fd45106f1b3409f}{APP\_LOAD\_ERROR}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00533}00533\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exitcode\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ exit\ code\ of\ the\ worker\ is\ greater\ than\ 0,}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ let\ the\ user\ know.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error(\textcolor{stringliteral}{"{}Worker\ (pid:\%s)\ exited\ with\ code\ \%s."{}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wpid,\ exitcode)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ status\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ exit\ code\ of\ the\ worker\ is\ 0\ and\ the\ status}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ greater\ than\ 0,\ then\ it\ was\ most\ likely\ killed}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ via\ a\ signal.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sig\_name\ =\ signal.Signals(status).name}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sig\_name\ =\ \textcolor{stringliteral}{"{}code\ \{\}"{}}.format(status)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Worker\ (pid:\{\})\ was\ sent\ \{\}!"{}}.format(}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wpid,\ sig\_name)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00549}00549\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Additional\ hint\ for\ SIGKILL}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ status\ ==\ signal.SIGKILL:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ +=\ \textcolor{stringliteral}{"{}\ Perhaps\ out\ of\ memory?"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.error(msg)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00554}00554\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.pop(wpid,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ worker:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker.tmp.close()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.child\_exit(self,\ worker)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ !=\ errno.ECHILD:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00564}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{00564}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae46f2494c6eac84e9aaa2d76eb3f5eda}{manage\_workers}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00566}00566\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maintain\ the\ number\ of\ workers\ by\ spawning\ or\ killing}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ required.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00568}00568\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}})\ <\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a013d31a94ff3839c7d148e646ffbba72}{spawn\_workers}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00571}00571\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ workers\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.items()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ workers\ =\ sorted(workers,\ key=\textcolor{keyword}{lambda}\ w:\ w[1].age)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ len(workers)\ >\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ (pid,\ \_)\ =\ workers.pop(0)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{kill\_worker}}(pid,\ signal.SIGTERM)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00577}00577\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ active\_worker\_count\ =\ len(workers)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ac76cae3a6b3ccbbe7875bb0d18282fb0}{\_last\_logged\_active\_worker\_count}}\ !=\ active\_worker\_count:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ac76cae3a6b3ccbbe7875bb0d18282fb0}{\_last\_logged\_active\_worker\_count}}\ =\ active\_worker\_count}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.debug(\textcolor{stringliteral}{"{}\{0\}\ workers"{}}.format(active\_worker\_count),}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ extra=\{\textcolor{stringliteral}{"{}metric"{}}:\ \textcolor{stringliteral}{"{}gunicorn.workers"{}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}value"{}}:\ active\_worker\_count,}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}mtype"{}}:\ \textcolor{stringliteral}{"{}gauge"{}}\})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00586}00586\ \ \ \ \ \textcolor{keyword}{def\ }spawn\_worker(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a18a9bfe0c8ad027e1667da12de90b211}{worker\_age}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ worker\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1b08e5f469ca47d2c2ce22b671e8deef}{worker\_class}}(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a18a9bfe0c8ad027e1667da12de90b211}{worker\_age}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ae0b1def6ce0eb0a19760a970d13ddf5a}{pid}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a0fcc1f85f37c2d8ee37e7637fd5f2d40}{LISTENERS}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a57f1407cf246beb391586be66ebed2f3}{app}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1141dec35e29bce1402c47eda56bf6f8}{timeout}}\ /\ 2.0,}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}},\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.pre\_fork(self,\ worker)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ pid\ =\ os.fork()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pid\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ worker.pid\ =\ pid}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}[pid]\ =\ worker}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ pid}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00597}00597\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Do\ not\ inherit\ the\ temporary\ files\ of\ other\ workers}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ sibling\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.values():}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ sibling.tmp.close()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00601}00601\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Process\ Child}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ worker.pid\ =\ os.getpid()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ util.\_setproctitle(\textcolor{stringliteral}{"{}worker\ [\%s]"{}}\ \%\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a8faa7c4254a9df70d76299a0cd439243}{proc\_name}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Booting\ worker\ with\ pid:\ \%s"{}},\ worker.pid)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.post\_fork(self,\ worker)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ worker.init\_process()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(0)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ SystemExit:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AppImportError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.debug(\textcolor{stringliteral}{"{}Exception\ while\ loading\ the\ application"{}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exc\_info=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\%s"{}}\ \%\ e,\ file=sys.stderr)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ sys.stderr.flush()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a1e8abc4f6b4c23125fd45106f1b3409f}{APP\_LOAD\_ERROR}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.exception(\textcolor{stringliteral}{"{}Exception\ in\ worker\ process"{}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ worker.booted:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_accd5e248dda69f49deceb32a8506f3d6}{WORKER\_BOOT\_ERROR}})}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ sys.exit(-\/1)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.info(\textcolor{stringliteral}{"{}Worker\ exiting\ (pid:\ \%s)"{}},\ worker.pid)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker.tmp.close()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.worker\_exit(self,\ worker)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_aae8f7c72b68bf5c7b38232caa37e5347}{log}}.warning(\textcolor{stringliteral}{"{}Exception\ during\ worker\ exit:\(\backslash\)n\%s"{}},}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ traceback.format\_exc())}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00631}00631\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00632}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a013d31a94ff3839c7d148e646ffbba72}{00632}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a013d31a94ff3839c7d148e646ffbba72}{spawn\_workers}}(self):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00634}00634\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Spawn\ new\ workers\ as\ needed.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00635}00635\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00636}00636\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ is\ where\ a\ worker\ process\ leaves\ the\ main\ loop}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00637}00637\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ the\ master\ process.}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00638}00638\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00639}00639\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ \_\ \textcolor{keywordflow}{in}\ range(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a13d77597d982aa0feec0c85609cb39cf}{num\_workers}}\ -\/\ len(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}})):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_ad319e6177cd75b61e9bb7c13bcfe5101}{spawn\_worker}}()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ time.sleep(0.1\ *\ random.random())}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00643}00643\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00644}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{00644}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a21e6d12ef81fc6cd0c59087ad7dbfc48}{kill\_workers}}(self,\ sig):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00646}00646\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Kill\ all\ workers\ with\ the\ signal\ \`{}sig\`{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00647}00647\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :attr\ sig:\ \`{}signal.SIG*\`{}\ value}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00648}00648\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ worker\_pids\ =\ list(self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.keys())}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ pid\ \textcolor{keywordflow}{in}\ worker\_pids:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{kill\_worker}}(pid,\ sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00652}00652\ }
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00653}\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{00653}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_afa3a1e568a9b0554febbb343364c4b63}{kill\_worker}}(self,\ pid,\ sig):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00655}00655\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Kill\ a\ worker}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00656}00656\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00657}00657\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :attr\ pid:\ int,\ worker\ pid}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00658}00658\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :attr\ sig:\ \`{}signal.SIG*\`{}\ value}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00659}00659\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ os.kill(pid,\ sig)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ e.errno\ ==\ errno.ESRCH:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker\ =\ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a646a40e23c5f71992c4c73fa8934f293}{WORKERS}}.pop(pid)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ worker.tmp.close()}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classgunicorn_1_1arbiter_1_1_arbiter_a402e2c3a390ef861e135f441ba0e9ff5}{cfg}}.worker\_exit(self,\ worker)}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (KeyError,\ OSError):}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{arbiter_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+
+\end{DoxyCode}

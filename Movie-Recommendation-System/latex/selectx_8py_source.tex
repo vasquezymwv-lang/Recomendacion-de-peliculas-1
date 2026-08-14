@@ -1,0 +1,302 @@
+\doxysection{selectx.\+py}
+\hypertarget{selectx_8py_source}{}\label{selectx_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/\_lib/pyprima/common/selectx.py@{venv/lib/python3.13/site-\/packages/scipy/\_lib/pyprima/common/selectx.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00001}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx}{00001}}\ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00002}00002\ \textcolor{stringliteral}{This\ module\ provides\ subroutines\ that\ ensure\ the\ returned\ X\ is\ optimal\ among\ all\ the\ calculated}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00003}00003\ \textcolor{stringliteral}{points\ in\ the\ sense\ that\ no\ other\ point\ achieves\ both\ lower\ function\ value\ and\ lower\ constraint}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00004}00004\ \textcolor{stringliteral}{violation\ at\ the\ same\ time.\ This\ module\ is\ needed\ only\ in\ the\ constrained\ case.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00005}00005\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00006}00006\ \textcolor{stringliteral}{Translated\ from\ Zaikun\ Zhang's\ modern-\/Fortran\ reference\ implementation\ in\ PRIMA.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00007}00007\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00008}00008\ \textcolor{stringliteral}{Dedicated\ to\ late\ Professor\ M.\ J.\ D.\ Powell\ FRS\ (1936-\/-\/2015).}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00009}00009\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00010}00010\ \textcolor{stringliteral}{Python\ translation\ by\ Nickolai\ Belakovski.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00011}00011\ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00013}00013\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00014}00014\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacenumpy_1_1typing}{numpy.typing}}\ \textcolor{keyword}{as}\ npt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00015}00015\ \textcolor{keyword}{from}\ .consts\ \textcolor{keyword}{import}\ DEBUGGING,\ EPS,\ CONSTRMAX,\ REALMAX,\ FUNCMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00016}00016\ \textcolor{keyword}{from}\ .present\ \textcolor{keyword}{import}\ present}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00018}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{00018}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(f1:\ float,\ c1:\ float,\ f2:\ float,\ c2:\ float,\ ctol:\ float)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00019}00019\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00020}00020\ \textcolor{stringliteral}{\ \ \ \ This\ function\ compares\ whether\ FC1\ =\ (F1,\ C1)\ is\ (strictly)\ better\ than\ FC2\ =\ (F2,\ C2),\ which}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00021}00021\ \textcolor{stringliteral}{\ \ \ \ basically\ means\ that\ (F1\ <\ F2\ and\ C1\ <=\ C2)\ or\ (F1\ <=\ F2\ and\ C1\ <\ C2).}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00022}00022\ \textcolor{stringliteral}{\ \ \ \ It\ takes\ care\ of\ the\ cases\ where\ some\ of\ these\ values\ are\ NaN\ or\ Inf,\ even\ though\ some\ cases}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ should\ never\ happen\ due\ to\ the\ moderated\ extreme\ barrier.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ At\ return,\ BETTER\ =\ TRUE\ if\ and\ only\ if\ (F1,\ C1)\ is\ better\ than\ (F2,\ C2).}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ Here,\ C\ means\ constraint\ violation,\ which\ is\ a\ nonnegative\ number.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00028}00028\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00029}00029\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00030}00030\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan([f1,\ c1])\ |\ np.isposinf([f2,\ c2]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan([f2,\ c2])\ |\ np.isposinf([f2,\ c2]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ c1\ >=\ 0\ \textcolor{keywordflow}{and}\ c2\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ ctol\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00035}00035\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00036}00036\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ starts\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00037}00037\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00039}00039\ \ \ \ \ is\_better\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00040}00040\ \ \ \ \ \textcolor{comment}{\#\ Even\ though\ NaN/+Inf\ should\ not\ occur\ in\ FC1\ or\ FC2\ due\ to\ the\ moderated\ extreme\ barrier,\ for}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00041}00041\ \ \ \ \ \textcolor{comment}{\#\ security\ and\ robustness,\ the\ code\ below\ does\ not\ make\ this\ assumption.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00042}00042\ \ \ \ \ is\_better\ =\ is\_better\ \textcolor{keywordflow}{or}\ (any(np.isnan([f1,\ c1])\ |\ np.isposinf([f1,\ c1]))\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ any(np.isnan([f2,\ c2])\ |\ np.isposinf([f2,\ c2])))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00044}00044\ \ \ \ \ is\_better\ =\ is\_better\ \textcolor{keywordflow}{or}\ (f1\ <\ f2\ \textcolor{keywordflow}{and}\ c1\ <=\ c2)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00045}00045\ \ \ \ \ is\_better\ =\ is\_better\ \textcolor{keywordflow}{or}\ (f1\ <=\ f2\ \textcolor{keywordflow}{and}\ c1\ <\ c2)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00047}00047\ \ \ \ \ \textcolor{comment}{\#\ If\ C1\ <=\ CTOL\ and\ C2\ is\ significantly\ larger/worse\ than\ CTOL,\ i.e.,\ C2\ >\ MAX(CTOL,CREF),}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00048}00048\ \ \ \ \ \textcolor{comment}{\#\ then\ FC1\ is\ better\ than\ FC2\ as\ long\ as\ F1\ <\ REALMAX.\ Normally\ CREF\ >=\ CTOL\ so\ MAX(CTOL,\ CREF)}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00049}00049\ \ \ \ \ \textcolor{comment}{\#\ is\ indeed\ CREF.\ However,\ this\ may\ not\ be\ true\ if\ CTOL\ >\ 1E-\/1*CONSTRMAX.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00050}00050\ \ \ \ \ cref\ =\ 10\ *\ max(EPS,\ min(ctol,\ 1.0E-\/2\ *\ CONSTRMAX))\ \ \textcolor{comment}{\#\ The\ MIN\ avoids\ overflow.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00051}00051\ \ \ \ \ is\_better\ =\ is\_better\ \textcolor{keywordflow}{or}\ (f1\ <\ REALMAX\ \textcolor{keywordflow}{and}\ c1\ <=\ ctol\ \textcolor{keywordflow}{and}\ (c2\ >\ max(ctol,\ cref)\ \textcolor{keywordflow}{or}\ np.isnan(c2)))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00053}00053\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00054}00054\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00055}00055\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00057}00057\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00058}00058\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (is\_better\ \textcolor{keywordflow}{and}\ f1\ >=\ f2\ \textcolor{keywordflow}{and}\ c1\ >=\ c2)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ is\_better\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ (f1\ <=\ f2\ \textcolor{keywordflow}{and}\ c1\ <\ c2)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ is\_better\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ (f1\ <\ f2\ \textcolor{keywordflow}{and}\ c1\ <=\ c2)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00063}00063\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_better}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00066}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a70edcb426a99232d26fd6b97364c2960}{00066}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a70edcb426a99232d26fd6b97364c2960}{savefilt}}(cstrv,\ ctol,\ cweight,\ f,\ x,\ nfilt,\ cfilt,\ ffilt,\ xfilt,\ constr=None,\ confilt=None):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00067}00067\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ This\ subroutine\ saves\ X,\ F,\ and\ CSTRV\ in\ XFILT,\ FFILT,\ and\ CFILT\ (and\ CONSTR\ in\ CONFILT}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ if\ they\ are\ present),\ unless\ a\ vector\ in\ XFILT[:,\ :NFILT]\ is\ better\ than\ X.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ If\ X\ is\ better\ than\ some\ vectors\ in\ XFILT[:,\ :NFILT]\ then\ these\ vectors\ will\ be}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ removed.\ If\ X\ is\ not\ better\ than\ any\ of\ XFILT[:,\ :NFILT],\ but\ NFILT\ ==\ MAXFILT,}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ then\ we\ remove\ a\ column\ from\ XFILT\ according\ to\ the\ merit\ function}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ PHI\ =\ FFILT\ +\ CWEIGHT\ *\ max(CFILT\ -\/\ CTOL,\ 0)}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ N.B.:}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ 1.\ Only\ XFILT[:,\ :NFILT]\ and\ FFILT[:,\ :NFILT]\ etc\ contains\ valid\ information,}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ while\ XFILT[:,\ NFILT+1:MAXFILT]\ and\ FFILT[:,\ NFILT+1:MAXFILT]\ etc\ are\ not}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ initialized\ yet.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ 2.\ We\ decide\ whether\ and\ X\ is\ better\ than\ another\ by\ the\ ISBETTER\ function}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00081}00081\ \ \ \ \ \textcolor{comment}{\#\ Sizes}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00082}00082\ \ \ \ \ \textcolor{keywordflow}{if}\ present(constr):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ num\_constraints\ =\ len(constr)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00084}00084\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ num\_constraints\ =\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00086}00086\ \ \ \ \ num\_vars\ =\ len(x)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00087}00087\ \ \ \ \ maxfilt\ =\ len(ffilt)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00089}00089\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00090}00090\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ the\ size\ of\ X.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ num\_vars\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ CWEIGHT\ and\ CTOL}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ cweight\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ ctol\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ NFILT}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nfilt\ >=\ 0\ \textcolor{keywordflow}{and}\ nfilt\ <=\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ the\ sizes\ of\ XFILT,\ FFILT,\ CFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ maxfilt\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(xfilt,\ 0)\ ==\ num\_vars\ \textcolor{keywordflow}{and}\ np.size(xfilt,\ 1)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(cfilt)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ the\ values\ of\ XFILT,\ FFILT,\ CFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (np.isnan(xfilt[:,\ :nfilt])).any()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan(ffilt[:nfilt])\ |\ np.isposinf(ffilt[:nfilt]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(cfilt[:nfilt]\ <\ 0\ |\ np.isnan(cfilt[:nfilt])\ |\ np.isposinf(cfilt[:nfilt]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ the\ values\ of\ X,\ F,\ CSTRV.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ X\ does\ not\ contain\ NaN\ if\ X0\ does\ not\ and\ the\ trust-\/region/geometry\ steps\ are\ proper.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan(x))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ F\ cannot\ be\ NaN/+Inf\ due\ to\ the\ moderated\ extreme\ barrier.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (np.isnan(f)\ |\ np.isposinf(f))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ CSTRV\ cannot\ be\ NaN/+Inf\ due\ to\ the\ moderated\ extreme\ barrier.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (cstrv\ <\ 0\ |\ np.isnan(cstrv)\ |\ np.isposinf(cstrv))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ CONSTR\ and\ CONFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ present(constr)\ ==\ present(confilt)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ present(constr):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ CONSTR\ cannot\ contain\ NaN/-\/Inf\ due\ to\ the\ moderated\ extreme\ barrier.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan(constr)\ |\ np.isneginf(constr))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(confilt,\ 0)\ ==\ num\_constraints\ \textcolor{keywordflow}{and}\ np.size(confilt,\ 1)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (np.isnan(confilt[:,\ :nfilt])\ |\ np.isneginf(confilt[:,\ :nfilt])).any()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00120}00120\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00121}00121\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00122}00122\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ starts\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00123}00123\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00125}00125\ \ \ \ \ \textcolor{comment}{\#\ Return\ immediately\ if\ any\ column\ of\ XFILT\ is\ better\ than\ X.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00126}00126\ \ \ \ \ \textcolor{keywordflow}{if}\ any((\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(ffilt\_i,\ cfilt\_i,\ f,\ cstrv,\ ctol)\ \textcolor{keywordflow}{for}\ ffilt\_i,\ cfilt\_i\ \textcolor{keywordflow}{in}\ zip(ffilt[:nfilt],\ cfilt[:nfilt])))\ \textcolor{keywordflow}{or}\ \(\backslash\)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ any(np.logical\_and(ffilt[:nfilt]\ <=\ f,\ cfilt[:nfilt]\ <=\ cstrv)):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ nfilt,\ cfilt,\ ffilt,\ xfilt,\ confilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00130}00130\ \ \ \ \ \textcolor{comment}{\#\ Decide\ which\ columns\ of\ XFILT\ to\ keep.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00131}00131\ \ \ \ \ keep\ =\ np.logical\_not([\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(f,\ cstrv,\ ffilt\_i,\ cfilt\_i,\ ctol)\ \textcolor{keywordflow}{for}\ ffilt\_i,\ cfilt\_i\ \textcolor{keywordflow}{in}\ zip(ffilt[:nfilt],\ cfilt[:nfilt])])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00133}00133\ \ \ \ \ \textcolor{comment}{\#\ If\ NFILT\ ==\ MAXFILT\ and\ X\ is\ not\ better\ than\ any\ column\ of\ XFILT,\ then\ we\ remove\ the\ worst\ column}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00134}00134\ \ \ \ \ \textcolor{comment}{\#\ of\ XFILT\ according\ to\ the\ merit\ function\ PHI\ =\ FFILT\ +\ CWEIGHT\ *\ MAX(CFILT\ -\/\ CTOL,\ ZERO).}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00135}00135\ \ \ \ \ \textcolor{keywordflow}{if}\ sum(keep)\ ==\ maxfilt:\ \ \textcolor{comment}{\#\ In\ this\ case,\ NFILT\ =\ SIZE(KEEP)\ =\ COUNT(KEEP)\ =\ MAXFILT\ >\ 0.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ cfilt\_shifted\ =\ np.maximum(cfilt\ -\/\ ctol,\ 0)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cweight\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ ffilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ np.isposinf(cweight):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ cfilt\_shifted}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ should\ not\ use\ CFILT\ here;\ if\ MAX(CFILT\_SHIFTED)\ is\ attained\ at\ multiple\ indices,\ then}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ will\ check\ FFILT\ to\ exhaust\ the\ remaining\ degree\ of\ freedom.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ np.maximum(ffilt,\ -\/REALMAX)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ np.nan\_to\_num(phi,\ nan=-\/REALMAX)\ \ \textcolor{comment}{\#\ Replace\ NaN\ with\ -\/REALMAX\ and\ +/-\/\ inf\ with\ large\ numbers}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ +=\ cweight\ *\ cfilt\_shifted}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ select\ X\ to\ maximize\ PHI.\ In\ case\ there\ are\ multiple\ maximizers,\ we\ take\ the\ one\ with\ the}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ largest\ CSTRV\_SHIFTED;\ if\ there\ are\ more\ than\ one\ choices,\ we\ take\ the\ one\ with\ the\ largest\ F;}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ there\ are\ several\ candidates,\ we\ take\ the\ one\ with\ the\ largest\ CSTRV;\ if\ the\ last\ comparison}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ still\ leads\ to\ more\ than\ one\ possibilities,\ then\ they\ are\ equally\ bad\ and\ we\ choose\ the\ first.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 1.\ This\ process\ is\ the\ opposite\ of\ selecting\ KOPT\ in\ SELECTX.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 2.\ In\ finite-\/precision\ arithmetic,\ PHI\_1\ ==\ PHI\_2\ and\ CSTRV\_SHIFTED\_1\ ==\ CSTRV\_SHIFTED\_2\ do}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ ensure\ that\ F\_1\ ==\ F\_2!}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ phimax\ =\ max(phi)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ cref\ =\ max(cfilt\_shifted[phi\ >=\ phimax])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ fref\ =\ max(ffilt[cfilt\_shifted\ >=\ cref])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ kworst\ =\ np.ma.array(cfilt,\ mask=(ffilt\ >\ fref)).argmax()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kworst\ <\ 0\ \textcolor{keywordflow}{or}\ kworst\ >=\ len(keep):\ \ \textcolor{comment}{\#\ \ For\ security.\ Should\ not\ happen.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ kworst\ =\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ keep[kworst]\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00163}00163\ \ \ \ \ \textcolor{comment}{\#\ Keep\ the\ good\ xfilt\ values\ and\ remove\ all\ the\ ones\ that\ are\ strictly\ worse\ than\ the\ new\ x.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00164}00164\ \ \ \ \ nfilt\ =\ sum(keep)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00165}00165\ \ \ \ \ index\_to\_keep\ =\ np.where(keep)[0]}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00166}00166\ \ \ \ \ xfilt[:,\ :nfilt]\ =\ xfilt[:,\ index\_to\_keep]}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00167}00167\ \ \ \ \ ffilt[:nfilt]\ =\ ffilt[index\_to\_keep]}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00168}00168\ \ \ \ \ cfilt[:nfilt]\ =\ cfilt[index\_to\_keep]}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00169}00169\ \ \ \ \ \textcolor{keywordflow}{if}\ confilt\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ constr\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ confilt[:,\ :nfilt]\ =\ confilt[:,\ index\_to\_keep]}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00172}00172\ \ \ \ \ \textcolor{comment}{\#\ Once\ we\ have\ removed\ all\ the\ vectors\ that\ are\ strictly\ worse\ than\ x,}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00173}00173\ \ \ \ \ \textcolor{comment}{\#\ we\ add\ x\ to\ the\ filter.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00174}00174\ \ \ \ \ xfilt[:,\ nfilt]\ =\ x}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00175}00175\ \ \ \ \ ffilt[nfilt]\ =\ f}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00176}00176\ \ \ \ \ cfilt[nfilt]\ =\ cstrv}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00177}00177\ \ \ \ \ \textcolor{keywordflow}{if}\ confilt\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ constr\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ confilt[:,\ nfilt]\ =\ constr}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00179}00179\ \ \ \ \ nfilt\ +=\ 1\ \ \textcolor{comment}{\#\ In\ Python\ we\ need\ to\ increment\ the\ index\ afterwards}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00181}00181\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00182}00182\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00183}00183\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00185}00185\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00186}00186\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ NFILT\ and\ the\ sizes\ of\ XFILT,\ FFILT,\ CFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nfilt\ >=\ 1\ \textcolor{keywordflow}{and}\ nfilt\ <=\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(xfilt,\ 0)\ ==\ num\_vars\ \textcolor{keywordflow}{and}\ np.size(xfilt,\ 1)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(ffilt)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(cfilt)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ the\ values\ of\ XFILT,\ FFILT,\ CFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (np.isnan(xfilt[:,\ :nfilt])).any()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan(ffilt[:nfilt])\ |\ np.isposinf(ffilt[:nfilt]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(cfilt[:nfilt]\ <\ 0\ |\ np.isnan(cfilt[:nfilt])\ |\ np.isposinf(cfilt[:nfilt]))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ that\ no\ point\ in\ the\ filter\ is\ better\ than\ X,\ and\ X\ is\ better\ than\ no\ point.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any([\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(ffilt\_i,\ cfilt\_i,\ f,\ cstrv,\ ctol)\ \textcolor{keywordflow}{for}\ ffilt\_i,\ cfilt\_i\ \textcolor{keywordflow}{in}\ zip(ffilt[:nfilt],\ cfilt[:nfilt])])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any([\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(f,\ cstrv,\ ffilt\_i,\ cfilt\_i,\ ctol)\ \textcolor{keywordflow}{for}\ ffilt\_i,\ cfilt\_i\ \textcolor{keywordflow}{in}\ zip(ffilt[:nfilt],\ cfilt[:nfilt])])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ CONFILT.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ present(confilt):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(confilt,\ 0)\ ==\ num\_constraints\ \textcolor{keywordflow}{and}\ np.size(confilt,\ 1)\ ==\ maxfilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ (np.isnan(confilt[:,\ :nfilt])\ |\ np.isneginf(confilt[:,\ :nfilt])).any()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00204}00204\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00205}00205\ \ \ \ \ \textcolor{keywordflow}{return}\ nfilt,\ cfilt,\ ffilt,\ xfilt,\ confilt}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00208}\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a316edcb9d2edcaedcdae8faca155e102}{00208}}\ \textcolor{keyword}{def\ }selectx(fhist:\ npt.NDArray,\ chist:\ npt.NDArray,\ cweight:\ float,\ ctol:\ float):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00209}00209\ \ \ \ \ \textcolor{stringliteral}{'''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ This\ subroutine\ selects\ X\ according\ to\ FHIST\ and\ CHIST,\ which\ represents\ (a\ part\ of)\ history}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ of\ F\ and\ CSTRV.\ Normally,\ FHIST\ and\ CHIST\ are\ not\ the\ full\ history\ but\ only\ a\ filter,\ e.g.\ ffilt}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ and\ CFILT\ generated\ by\ SAVEFILT.\ However,\ we\ name\ them\ as\ FHIST\ and\ CHIST\ because\ the\ [F,\ CSTRV]}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00213}00213\ \textcolor{stringliteral}{\ \ \ \ in\ a\ filter\ should\ not\ dominate\ each\ other,\ but\ this\ subroutine\ does\ NOT\ assume\ such\ a\ property.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ N.B.:\ CTOL\ is\ the\ tolerance\ of\ the\ constraint\ violation\ (CSTRV).\ A\ point\ is\ considered\ feasible\ if}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ its\ constraint\ violation\ is\ at\ most\ CTOL.\ Not\ that\ CTOL\ is\ absolute,\ not\ relative.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ '''}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00217}00217\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00218}00218\ \ \ \ \ \textcolor{comment}{\#\ Sizes}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00219}00219\ \ \ \ \ nhist\ =\ len(fhist)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00220}00220\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00221}00221\ \ \ \ \ \textcolor{comment}{\#\ Preconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00222}00222\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nhist\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ np.size(chist)\ ==\ nhist}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(np.isnan(fhist)\ |\ np.isposinf(fhist))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any(chist\ <\ 0\ |\ np.isnan(chist)\ |\ np.isposinf(chist))}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ cweight\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ ctol\ >=\ 0}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00229}00229\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00230}00230\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00231}00231\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ starts\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00232}00232\ \ \ \ \ \textcolor{comment}{\#====================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00234}00234\ \ \ \ \ \textcolor{comment}{\#\ We\ select\ X\ among\ the\ points\ with\ F\ <\ FREF\ and\ CSTRV\ <\ CREF.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00235}00235\ \ \ \ \ \textcolor{comment}{\#\ Do\ NOT\ use\ F\ <=\ FREF,\ because\ F\ ==\ FREF\ (FUNCMAX\ or\ REALMAX)\ may\ mean\ F\ ==\ INF\ in\ practice!}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00236}00236\ \ \ \ \ \textcolor{keywordflow}{if}\ any(np.logical\_and(fhist\ <\ FUNCMAX,\ chist\ <\ CONSTRMAX)):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ fref\ =\ FUNCMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ cref\ =\ CONSTRMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00239}00239\ \ \ \ \ \textcolor{keywordflow}{elif}\ any(np.logical\_and(fhist\ <\ REALMAX,\ chist\ <\ CONSTRMAX)):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ fref\ =\ REALMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ cref\ =\ CONSTRMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00242}00242\ \ \ \ \ \textcolor{keywordflow}{elif}\ any(np.logical\_and(fhist\ <\ FUNCMAX,\ chist\ <\ REALMAX)):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ fref\ =\ FUNCMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ cref\ =\ REALMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00245}00245\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ fref\ =\ REALMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ cref\ =\ REALMAX}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00249}00249\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ any(np.logical\_and(fhist\ <\ fref,\ chist\ <\ cref)):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ kopt\ =\ nhist\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00251}00251\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Shift\ the\ constraint\ violations\ by\ ctol,\ so\ that\ cstrv\ <=\ ctol\ is\ regarded\ as\ no\ violation.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ chist\_shifted\ =\ np.maximum(chist\ -\/\ ctol,\ 0)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cmin\ is\ the\ minimal\ shift\ constraint\ violation\ attained\ in\ the\ history.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ cmin\ =\ np.min(chist\_shifted[fhist\ <\ fref])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ consider\ only\ the\ points\ whose\ shifted\ constraint\ violations\ are\ at\ most\ the\ cref\ below.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:\ Without\ taking\ np.maximum(EPS,\ .),\ cref\ would\ be\ 0\ if\ cmin\ =\ 0.\ In\ that\ case,\ asking\ for}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cstrv\_shift\ <\ cref\ would\ be\ WRONG!}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ cref\ =\ np.maximum(EPS,\ 2*cmin)}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ use\ the\ following\ phi\ as\ our\ merit\ function\ to\ select\ X.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cweight\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ fhist}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ np.isposinf(cweight):}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ chist\_shifted}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ should\ not\ use\ chist\ here;\ if\ np.minimum(chist\_shifted)\ is\ attained\ at\ multiple\ indices,\ then}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ will\ check\ fhist\ to\ exhaust\ the\ remaining\ degree\ of\ freedom.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ phi\ =\ np.maximum(fhist,\ -\/REALMAX)\ +\ cweight\ *\ chist\_shifted}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ np.maximum(fhist,\ -\/REALMAX)\ makes\ sure\ that\ phi\ will\ not\ contain\ NaN\ (unless\ there\ is\ a\ bug).}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00270}00270\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ select\ X\ to\ minimize\ phi\ subject\ to\ f\ <\ fref\ and\ cstrv\_shift\ <=\ cref\ (see\ the\ comments}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ above\ for\ the\ reason\ of\ taking\ "{}<"{}\ and\ "{}<="{}\ in\ these\ two\ constraints).\ In\ case\ there\ are}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ multiple\ minimizers,\ we\ take\ the\ one\ with\ the\ least\ cstrv\_shift;\ if\ there\ is\ more\ than\ one}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ choice,\ we\ take\ the\ one\ with\ the\ least\ f;\ if\ there\ are\ several\ candidates,\ we\ take\ the\ one}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ with\ the\ least\ cstrv;\ if\ the\ last\ comparison\ still\ leads\ to\ more\ than\ one\ possibility,\ then}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ they\ are\ equally\ good\ and\ we\ choose\ the\ first.}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ N.B.:}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 1.\ This\ process\ is\ the\ opposite\ of\ selecting\ kworst\ in\ savefilt}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 2.\ In\ finite-\/precision\ arithmetic,\ phi\_2\ ==\ phi\_2\ and\ cstrv\_shift\_1\ ==\ cstrv\_shifted\_2\ do}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ ensure\ thatn\ f\_1\ ==\ f\_2!}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ phimin\ =\ np.min(phi[np.logical\_and(fhist\ <\ fref,\ chist\_shifted\ <=\ cref)])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ cref\ =\ np.min(chist\_shifted[np.logical\_and(fhist\ <\ fref,\ phi\ <=\ phimin)])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ fref\ =\ np.min(fhist[chist\_shifted\ <=\ cref])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Can't\ use\ argmin\ here\ because\ using\ it\ with\ a\ mask\ throws\ off\ the\ index}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ kopt\ =\ np.ma.array(chist,\ mask=(fhist\ >\ fref)).argmin()}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00287}00287\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00288}00288\ \ \ \ \ \textcolor{comment}{\#\ Calculation\ ends\ \#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00289}00289\ \ \ \ \ \textcolor{comment}{\#==================\#}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00291}00291\ \ \ \ \ \textcolor{comment}{\#\ Postconditions}}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00292}00292\ \ \ \ \ \textcolor{keywordflow}{if}\ DEBUGGING:}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ kopt\ >=\ 0\ \textcolor{keywordflow}{and}\ kopt\ <\ nhist}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \textcolor{keywordflow}{not}\ any([\doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1pyprima_1_1common_1_1selectx_a797b00d85e12fdadb3dc59a3e3688d63}{isbetter}}(fhisti,\ chisti,\ fhist[kopt],\ chist[kopt],\ ctol)\ \textcolor{keywordflow}{for}\ fhisti,\ chisti\ \textcolor{keywordflow}{in}\ zip(fhist[:nhist],\ chist[:nhist])])}
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00295}00295\ }
+\DoxyCodeLine{\Hypertarget{selectx_8py_source_l00296}00296\ \ \ \ \ \textcolor{keywordflow}{return}\ kopt}
+
+\end{DoxyCode}

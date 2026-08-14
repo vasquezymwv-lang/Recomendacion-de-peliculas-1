@@ -1,0 +1,340 @@
+\doxysection{lock.\+py}
+\hypertarget{redis_2asyncio_2lock_8py_source}{}\label{redis_2asyncio_2lock_8py_source}\index{venv/lib/python3.13/site-\/packages/redis/asyncio/lock.py@{venv/lib/python3.13/site-\/packages/redis/asyncio/lock.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00001}00001\ \textcolor{keyword}{import}\ asyncio}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00002}00002\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00003}00003\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00004}00004\ \textcolor{keyword}{import}\ uuid}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00005}00005\ \textcolor{keyword}{from}\ types\ \textcolor{keyword}{import}\ SimpleNamespace}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00006}00006\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TYPE\_CHECKING,\ Awaitable,\ Optional,\ Union}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1exceptions}{redis.exceptions}}\ \textcolor{keyword}{import}\ LockError,\ LockNotOwnedError}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1typing}{redis.typing}}\ \textcolor{keyword}{import}\ Number}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00011}00011\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00012}00012\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1asyncio}{redis.asyncio}}\ \textcolor{keyword}{import}\ Redis,\ RedisCluster}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00014}00014\ logger\ =\ logging.getLogger(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00017}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock}{00017}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock}{Lock}}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00018}00018\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00019}00019\ \textcolor{stringliteral}{\ \ \ \ A\ shared,\ distributed\ Lock.\ Using\ Redis\ for\ locking\ allows\ the\ Lock}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00020}00020\ \textcolor{stringliteral}{\ \ \ \ to\ be\ shared\ across\ processes\ and/or\ machines.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00021}00021\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00022}00022\ \textcolor{stringliteral}{\ \ \ \ It's\ left\ to\ the\ user\ to\ resolve\ deadlock\ issues\ and\ make\ sure}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ multiple\ clients\ play\ nicely\ together.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00026}00026\ \ \ \ \ lua\_release\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00027}00027\ \ \ \ \ lua\_extend\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00028}00028\ \ \ \ \ lua\_reacquire\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00030}00030\ \ \ \ \ \textcolor{comment}{\#\ KEYS[1]\ -\/\ lock\ name}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00031}00031\ \ \ \ \ \textcolor{comment}{\#\ ARGV[1]\ -\/\ token}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00032}00032\ \ \ \ \ \textcolor{comment}{\#\ return\ 1\ if\ the\ lock\ was\ released,\ otherwise\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00033}00033\ \ \ \ \ LUA\_RELEASE\_SCRIPT\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ token\ =\ redis.call('get',\ KEYS[1])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ not\ token\ or\ token\ \string~=\ ARGV[1]\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ redis.call('del',\ KEYS[1])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ return\ 1}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00042}00042\ \ \ \ \ \textcolor{comment}{\#\ KEYS[1]\ -\/\ lock\ name}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00043}00043\ \ \ \ \ \textcolor{comment}{\#\ ARGV[1]\ -\/\ token}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00044}00044\ \ \ \ \ \textcolor{comment}{\#\ ARGV[2]\ -\/\ additional\ milliseconds}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00045}00045\ \ \ \ \ \textcolor{comment}{\#\ ARGV[3]\ -\/\ "{}0"{}\ if\ the\ additional\ time\ should\ be\ added\ to\ the\ lock's}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00046}00046\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ existing\ ttl\ or\ "{}1"{}\ if\ the\ existing\ ttl\ should\ be\ replaced}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00047}00047\ \ \ \ \ \textcolor{comment}{\#\ return\ 1\ if\ the\ locks\ time\ was\ extended,\ otherwise\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00048}00048\ \ \ \ \ LUA\_EXTEND\_SCRIPT\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ token\ =\ redis.call('get',\ KEYS[1])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ not\ token\ or\ token\ \string~=\ ARGV[1]\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ expiration\ =\ redis.call('pttl',\ KEYS[1])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ not\ expiration\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ expiration\ =\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ expiration\ <\ 0\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00060}00060\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ newttl\ =\ ARGV[2]}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00062}00062\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ ARGV[3]\ ==\ "{}0"{}\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ newttl\ =\ ARGV[2]\ +\ expiration}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00064}00064\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ redis.call('pexpire',\ KEYS[1],\ newttl)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ return\ 1}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00069}00069\ \ \ \ \ \textcolor{comment}{\#\ KEYS[1]\ -\/\ lock\ name}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00070}00070\ \ \ \ \ \textcolor{comment}{\#\ ARGV[1]\ -\/\ token}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00071}00071\ \ \ \ \ \textcolor{comment}{\#\ ARGV[2]\ -\/\ milliseconds}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00072}00072\ \ \ \ \ \textcolor{comment}{\#\ return\ 1\ if\ the\ locks\ time\ was\ reacquired,\ otherwise\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00073}00073\ \ \ \ \ LUA\_REACQUIRE\_SCRIPT\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ token\ =\ redis.call('get',\ KEYS[1])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ not\ token\ or\ token\ \string~=\ ARGV[1]\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ 0}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ redis.call('pexpire',\ KEYS[1],\ ARGV[2])}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ return\ 1}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00082}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a83e285ba293dc5e14dd54f5be2c838f8}{00082}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a83e285ba293dc5e14dd54f5be2c838f8}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ redis:\ Union[\textcolor{stringliteral}{"{}Redis"{}},\ \textcolor{stringliteral}{"{}RedisCluster"{}}],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ name:\ Union[str,\ bytes,\ memoryview],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ sleep:\ float\ =\ 0.1,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ blocking:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ blocking\_timeout:\ Optional[Number]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ thread\_local:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ raise\_on\_release\_error:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00092}00092\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Create\ a\ new\ Lock\ instance\ named\ \`{}\`{}name\`{}\`{}\ using\ the\ Redis\ client}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ supplied\ by\ \`{}\`{}redis\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00096}00096\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}timeout\`{}\`{}\ indicates\ a\ maximum\ life\ for\ the\ lock\ in\ seconds.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ By\ default,\ it\ will\ remain\ locked\ until\ release()\ is\ called.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}timeout\`{}\`{}\ can\ be\ specified\ as\ a\ float\ or\ integer,\ both\ representing}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ number\ of\ seconds\ to\ wait.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00101}00101\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}sleep\`{}\`{}\ indicates\ the\ amount\ of\ time\ to\ sleep\ in\ seconds\ per\ loop}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ iteration\ when\ the\ lock\ is\ in\ blocking\ mode\ and\ another\ client\ is}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ currently\ holding\ the\ lock.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00105}00105\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}blocking\`{}\`{}\ indicates\ whether\ calling\ \`{}\`{}acquire\`{}\`{}\ should\ block\ until}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ lock\ has\ been\ acquired\ or\ to\ fail\ immediately,\ causing\ \`{}\`{}acquire\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ return\ False\ and\ the\ lock\ not\ being\ acquired.\ Defaults\ to\ True.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00109}00109\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ this\ value\ can\ be\ overridden\ by\ passing\ a\ \`{}\`{}blocking\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ argument\ to\ \`{}\`{}acquire\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00111}00111\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}blocking\_timeout\`{}\`{}\ indicates\ the\ maximum\ amount\ of\ time\ in\ seconds\ to}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ spend\ trying\ to\ acquire\ the\ lock.\ A\ value\ of\ \`{}\`{}None\`{}\`{}\ indicates}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ continue\ trying\ forever.\ \`{}\`{}blocking\_timeout\`{}\`{}\ can\ be\ specified\ as\ a}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ float\ or\ integer,\ both\ representing\ the\ number\ of\ seconds\ to\ wait.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00116}00116\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}thread\_local\`{}\`{}\ indicates\ whether\ the\ lock\ token\ is\ placed\ in}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ thread-\/local\ storage.\ By\ default,\ the\ token\ is\ placed\ in\ thread\ local}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ storage\ so\ that\ a\ thread\ only\ sees\ its\ token,\ not\ a\ token\ set\ by}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ another\ thread.\ Consider\ the\ following\ timeline:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00121}00121\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ time:\ 0,\ thread-\/1\ acquires\ \`{}my-\/lock\`{},\ with\ a\ timeout\ of\ 5\ seconds.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ thread-\/1\ sets\ the\ token\ to\ "{}abc"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ time:\ 1,\ thread-\/2\ blocks\ trying\ to\ acquire\ \`{}my-\/lock\`{}\ using\ the}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ Lock\ instance.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ time:\ 5,\ thread-\/1\ has\ not\ yet\ completed.\ redis\ expires\ the\ lock}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00128}00128\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ time:\ 5,\ thread-\/2\ acquired\ \`{}my-\/lock\`{}\ now\ that\ it's\ available.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00129}00129\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ thread-\/2\ sets\ the\ token\ to\ "{}xyz"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00130}00130\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ time:\ 6,\ thread-\/1\ finishes\ its\ work\ and\ calls\ release().\ if\ the}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ token\ is\ *not*\ stored\ in\ thread\ local\ storage,\ then}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ thread-\/1\ would\ see\ the\ token\ value\ as\ "{}xyz"{}\ and\ would\ be}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00133}00133\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ able\ to\ successfully\ release\ the\ thread-\/2's\ lock.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00134}00134\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00135}00135\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}raise\_on\_release\_error\`{}\`{}\ indicates\ whether\ to\ raise\ an\ exception\ when}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00136}00136\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ lock\ is\ no\ longer\ owned\ when\ exiting\ the\ context\ manager.\ By\ default,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00137}00137\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ this\ is\ True,\ meaning\ an\ exception\ will\ be\ raised.\ If\ False,\ the\ warning}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00138}00138\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ will\ be\ logged\ and\ the\ exception\ will\ be\ suppressed.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00139}00139\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ some\ use\ cases\ it's\ necessary\ to\ disable\ thread\ local\ storage.\ For}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00141}00141\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ example,\ if\ you\ have\ code\ where\ one\ thread\ acquires\ a\ lock\ and\ passes}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ that\ lock\ instance\ to\ a\ worker\ thread\ to\ release\ later.\ If\ thread}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ local\ storage\ isn't\ disabled\ in\ this\ case,\ the\ worker\ thread\ won't\ see}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ token\ set\ by\ the\ thread\ that\ acquired\ the\ lock.\ Our\ assumption}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ that\ these\ cases\ aren't\ common\ and\ as\ such\ default\ to\ using}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ thread\ local\ storage.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}\ =\ redis}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}}\ =\ name}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}\ =\ timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_aead6a63081b1a3159274fbe49f642b55}{sleep}}\ =\ sleep}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ab712461b8590d033a89b5f10d3e32753}{blocking}}\ =\ blocking}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a8a02fd8e6133d331bbf256bd19dc786f}{blocking\_timeout}}\ =\ blocking\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ac87ec054594f6bc1481527bd5d0bcd96}{thread\_local}}\ =\ bool(thread\_local)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}\ =\ threading.local()\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ac87ec054594f6bc1481527bd5d0bcd96}{thread\_local}}\ \textcolor{keywordflow}{else}\ SimpleNamespace()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_aefba5393de32a691c68064f1633e8160}{raise\_on\_release\_error}}\ =\ raise\_on\_release\_error}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a0b97c6da6eb9d886e8b6ea9736944772}{register\_scripts}}()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00160}00160\ \ \ \ \ \textcolor{keyword}{def\ }register\_scripts(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ cls\ =\ self.\_\_class\_\_}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ client\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2476445e83e967a4594d625be741b875}{lua\_release}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2476445e83e967a4594d625be741b875}{lua\_release}}\ =\ client.register\_script(cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2aa31ac922b462a8f2c1a309634c6b85}{LUA\_RELEASE\_SCRIPT}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a6c0df20989bbbb1f4892a80312015e2d}{lua\_extend}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a6c0df20989bbbb1f4892a80312015e2d}{lua\_extend}}\ =\ client.register\_script(cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a9a18706485f4dacd6bb053e0c65bf161}{LUA\_EXTEND\_SCRIPT}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a41f16f9e22e5576bb43e857eabe6d865}{lua\_reacquire}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a41f16f9e22e5576bb43e857eabe6d865}{lua\_reacquire}}\ =\ client.register\_script(cls.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a689e5b5f39cc4caf8cf218b87ad0b895}{LUA\_REACQUIRE\_SCRIPT}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00169}00169\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00170}00170\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aenter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a0a8e1e80084cbfa92c7dfbd9bc8d6c07}{acquire}}():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(\textcolor{stringliteral}{"{}Unable\ to\ acquire\ lock\ within\ the\ time\ specified"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00175}00175\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aexit\_\_(self,\ exc\_type,\ exc\_value,\ traceback):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a9d223aebbfd7a695925e46f094b6d476}{release}}()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LockError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_aefba5393de32a691c68064f1633e8160}{raise\_on\_release\_error}}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ logger.warning(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Lock\ was\ unlocked\ or\ no\ longer\ owned\ when\ exiting\ context\ manager."{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00185}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a0a8e1e80084cbfa92c7dfbd9bc8d6c07}{00185}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a0a8e1e80084cbfa92c7dfbd9bc8d6c07}{acquire}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ blocking:\ Optional[bool]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ blocking\_timeout:\ Optional[Number]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ token:\ Optional[Union[str,\ bytes]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00190}00190\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ Redis\ to\ hold\ a\ shared,\ distributed\ lock\ named\ \`{}\`{}name\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns\ True\ once\ the\ lock\ is\ acquired.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00194}00194\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ \`{}\`{}blocking\`{}\`{}\ is\ False,\ always\ return\ immediately.\ If\ the\ lock}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ was\ acquired,\ return\ True,\ otherwise\ return\ False.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00197}00197\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}blocking\_timeout\`{}\`{}\ specifies\ the\ maximum\ number\ of\ seconds\ to}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ wait\ trying\ to\ acquire\ the\ lock.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00200}00200\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}token\`{}\`{}\ specifies\ the\ token\ value\ to\ be\ used.\ If\ provided,\ token}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ be\ a\ bytes\ object\ or\ a\ string\ that\ can\ be\ encoded\ to\ a\ bytes}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00203}00203\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ object\ with\ the\ default\ encoding.\ If\ a\ token\ isn't\ specified,\ a\ UUID}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ will\ be\ generated.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ sleep\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_aead6a63081b1a3159274fbe49f642b55}{sleep}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ token\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ uuid.uuid1().hex.encode()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoder\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.connection\_pool.get\_encoder()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cluster}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoder\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.get\_encoder()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ encoder.encode(token)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ blocking\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ blocking\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ab712461b8590d033a89b5f10d3e32753}{blocking}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ blocking\_timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ blocking\_timeout\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a8a02fd8e6133d331bbf256bd19dc786f}{blocking\_timeout}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ stop\_trying\_at\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ blocking\_timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ stop\_trying\_at\ =\ asyncio.get\_running\_loop().time()\ +\ blocking\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a90e0b872779a85b8ccc00d4c3023ef5d}{do\_acquire}}(token):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ =\ token}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ blocking:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ next\_try\_at\ =\ asyncio.get\_running\_loop().time()\ +\ sleep}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stop\_trying\_at\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ next\_try\_at\ >\ stop\_trying\_at:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ await\ asyncio.sleep(sleep)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00234}00234\ \ \ \ \ \textcolor{keyword}{async\ def\ }do\_acquire(self,\ token:\ Union[str,\ bytes])\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ convert\ to\ milliseconds}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ timeout\ =\ int(self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}\ *\ 1000)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ timeout\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.set(self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}},\ token,\ nx=\textcolor{keyword}{True},\ px=timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00244}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7a0ca1897ce19f1533e2b530a04d2743}{00244}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7a0ca1897ce19f1533e2b530a04d2743}{locked}}(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns\ True\ if\ this\ key\ is\ locked\ by\ any\ process,\ otherwise\ False.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.get(self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}})\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00250}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_abf5c20a9e1bc7a23d946aa210bbbdfb3}{00250}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_abf5c20a9e1bc7a23d946aa210bbbdfb3}{owned}}(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns\ True\ if\ this\ key\ is\ locked\ by\ this\ lock,\ otherwise\ False.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ stored\_token\ =\ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.get(self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ need\ to\ always\ compare\ bytes\ to\ bytes}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ this\ can\ be\ simplified\ when\ the\ context\ manager\ is\ finished}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stored\_token\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ isinstance(stored\_token,\ bytes):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoder\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.connection\_pool.get\_encoder()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cluster}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoder\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}.get\_encoder()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ stored\_token\ =\ encoder.encode(stored\_token)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ stored\_token\ ==\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00266}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a9d223aebbfd7a695925e46f094b6d476}{00266}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a9d223aebbfd7a695925e46f094b6d476}{release}}(self)\ -\/>\ Awaitable[None]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Releases\ the\ already\ acquired\ lock"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ expected\_token\ =\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ expected\_token\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cannot\ release\ a\ lock\ that's\ not\ owned\ or\ is\ already\ unlocked."{}},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lock\_name=self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a208c9f8ca4e63b60c147c57dff69ffa6}{do\_release}}(expected\_token)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00277}00277\ \ \ \ \ \textcolor{keyword}{async\ def\ }do\_release(self,\ expected\_token:\ bytes)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ bool(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2476445e83e967a4594d625be741b875}{lua\_release}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ keys=[self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}}],\ args=[expected\_token],\ client=self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_not_owned_error}{LockNotOwnedError}}(\textcolor{stringliteral}{"{}Cannot\ release\ a\ lock\ that's\ no\ longer\ owned"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00284}00284\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00285}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a8fb7bad0f5ce7bd1a96528320b796a37}{00285}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a8fb7bad0f5ce7bd1a96528320b796a37}{extend}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ self,\ additional\_time:\ Number,\ replace\_ttl:\ bool\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00287}00287\ \ \ \ \ )\ -\/>\ Awaitable[bool]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Adds\ more\ time\ to\ an\ already\ acquired\ lock.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00290}00290\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}additional\_time\`{}\`{}\ can\ be\ specified\ as\ an\ integer\ or\ a\ float,\ both}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ representing\ the\ number\ of\ seconds\ to\ add.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00293}00293\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}replace\_ttl\`{}\`{}\ if\ False\ (the\ default),\ add\ \`{}additional\_time\`{}\ to}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00295}00295\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ lock's\ existing\ ttl.\ If\ True,\ replace\ the\ lock's\ ttl\ with}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}additional\_time\`{}.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(\textcolor{stringliteral}{"{}Cannot\ extend\ an\ unlocked\ lock"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(\textcolor{stringliteral}{"{}Cannot\ extend\ a\ lock\ with\ no\ timeout"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a64cf99687eda4b6cbc5dd5ec56bf92c7}{do\_extend}}(additional\_time,\ replace\_ttl)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00303}00303\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00304}00304\ \ \ \ \ \textcolor{keyword}{async\ def\ }do\_extend(self,\ additional\_time,\ replace\_ttl)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ additional\_time\ =\ int(additional\_time\ *\ 1000)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ bool(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a6c0df20989bbbb1f4892a80312015e2d}{lua\_extend}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ keys=[self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}}],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args=[self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token,\ additional\_time,\ replace\_ttl\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}1"{}}\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}0"{}}],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ client=self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_not_owned_error}{LockNotOwnedError}}(\textcolor{stringliteral}{"{}Cannot\ extend\ a\ lock\ that's\ no\ longer\ owned"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00316}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_acf6fedd2560b7d63a3bc3dbc756f20bb}{00316}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_acf6fedd2560b7d63a3bc3dbc756f20bb}{reacquire}}(self)\ -\/>\ Awaitable[bool]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Resets\ a\ TTL\ of\ an\ already\ acquired\ lock\ back\ to\ a\ timeout\ value.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(\textcolor{stringliteral}{"{}Cannot\ reacquire\ an\ unlocked\ lock"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_error}{LockError}}(\textcolor{stringliteral}{"{}Cannot\ reacquire\ a\ lock\ with\ no\ timeout"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a25b7d211d83e4c48b041c020b1f4cdff}{do\_reacquire}}()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00326}00326\ \ \ \ \ \textcolor{keyword}{async\ def\ }do\_reacquire(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ timeout\ =\ int(self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a7daf2949c58a5e299764733679eb9593}{timeout}}\ *\ 1000)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ bool(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a41f16f9e22e5576bb43e857eabe6d865}{lua\_reacquire}}(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ keys=[self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a2e9c04247ac2545bbf91a3db5f12a925}{name}}],\ args=[self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_a03bb7e7d067a936bec2d0d6da0f7f616}{local}}.token,\ timeout],\ client=self.\doxymbox{\hyperlink{classredis_1_1asyncio_1_1lock_1_1_lock_ae202ede68e1e2ed56726e4f10bdd3c5c}{redis}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1exceptions_1_1_lock_not_owned_error}{LockNotOwnedError}}(\textcolor{stringliteral}{"{}Cannot\ reacquire\ a\ lock\ that's\ no\ longer\ owned"{}})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2lock_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+
+\end{DoxyCode}

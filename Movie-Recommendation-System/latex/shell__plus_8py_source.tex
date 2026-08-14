@@ -1,0 +1,707 @@
+\doxysection{shell\+\_\+plus.\+py}
+\hypertarget{shell__plus_8py_source}{}\label{shell__plus_8py_source}\index{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/shell\_plus.py@{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/shell\_plus.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00001}00001\ \textcolor{comment}{\#\ -\/*-\/\ coding:\ utf-\/8\ -\/*-\/}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00002}00002\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00003}00003\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00004}00004\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00005}00005\ \textcolor{keyword}{import}\ traceback}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00006}00006\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connections}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1base}{django.core.management.base}}\ \textcolor{keyword}{import}\ BaseCommand,\ CommandError}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ OrderedSet}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1shells}{django\_extensions.management.shells}}\ \textcolor{keyword}{import}\ import\_objects}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1utils}{django\_extensions.management.utils}}\ \textcolor{keyword}{import}\ signalcommand}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1debug__cursor}{django\_extensions.management.debug\_cursor}}\ \textcolor{keyword}{import}\ monkey\_patch\_cursordebugwrapper}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00018}00018\ \textcolor{keyword}{def\ }use\_vi\_mode():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00019}00019\ \ \ \ \ editor\ =\ os.environ.get(\textcolor{stringliteral}{"{}EDITOR"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00020}00020\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ editor:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00021}00021\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00022}00022\ \ \ \ \ editor\ =\ os.path.basename(editor)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00023}00023\ \ \ \ \ \textcolor{keywordflow}{return}\ editor.startswith(\textcolor{stringliteral}{"{}vi"{}})\ \textcolor{keywordflow}{or}\ editor.endswith(\textcolor{stringliteral}{"{}vim"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00026}00026\ \textcolor{keyword}{def\ }shell\_runner(flags,\ name,\ help=None):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00027}00027\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ Decorates\ methods\ with\ information\ about\ the\ application\ they\ are\ starting}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00029}00029\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ :param\ flags:\ The\ flags\ used\ to\ start\ this\ runner\ via\ the\ ArgumentParser.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ :param\ name:\ The\ name\ of\ this\ runner\ for\ the\ help\ text\ for\ the\ ArgumentParser.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00032}00032\ \textcolor{stringliteral}{\ \ \ \ :param\ help:\ The\ optional\ help\ for\ the\ ArgumentParser\ if\ the\ dynamically\ generated\ help\ is\ not\ sufficient.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}\ \ \textcolor{comment}{\#\ noqa:\ E501}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{def\ }decorator(fn):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ fn.runner\_flags\ =\ flags}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ fn.runner\_name\ =\ name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ fn.runner\_help\ =\ help}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fn}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00042}00042\ \ \ \ \ \textcolor{keywordflow}{return}\ decorator}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00045}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command}{00045}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00046}00046\ \ \ \ \ help\ =\ \textcolor{stringliteral}{"{}Like\ the\ 'shell'\ command\ but\ autoloads\ the\ models\ of\ all\ installed\ Django\ apps."{}}\ \ \textcolor{comment}{\#\ noqa:\ E501}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00047}00047\ \ \ \ \ extra\_args\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00048}00048\ \ \ \ \ tests\_mode\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00050}00050\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a41b1b7505c226ba5a62c5d9e5890a2d8}{runners}}\ =\ [}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ member}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ member\ \textcolor{keywordflow}{in}\ inspect.getmembers(self)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(member,\ \textcolor{stringliteral}{"{}runner\_flags"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00058}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a62319b247e41b01b3b56258c19745836}{00058}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a62319b247e41b01b3b56258c19745836}{add\_arguments}}(self,\ parser):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a62319b247e41b01b3b56258c19745836}{add\_arguments}}(parser)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ group\ =\ parser.add\_mutually\_exclusive\_group()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ runner\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a41b1b7505c226ba5a62c5d9e5890a2d8}{runners}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ runner.runner\_help:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ help\ =\ runner.runner\_help}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ help\ =\ \textcolor{stringliteral}{"{}Tells\ Django\ to\ use\ \%s."{}}\ \%\ runner.runner\_name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ group.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ *runner.runner\_flags,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_const"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}runner"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ const=runner,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ help=help,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00075}00075\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/connection-\/file"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}connection\_file"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Specifies\ the\ connection\ file\ to\ use\ if\ using\ the\ -\/-\/kernel\ option"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/startup"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}no\_startup"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}When\ using\ plain\ Python,\ ignore\ the\ PYTHONSTARTUP\ environment\ "{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}variable\ and\ \string~/.pythonrc.py\ script."{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/use-\/pythonrc"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_pythonrc"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}When\ using\ plain\ Python,\ load\ the\ PYTHONSTARTUP\ environment\ variable\ "{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}and\ \string~/.pythonrc.py\ script."{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/print-\/sql"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Print\ SQL\ queries\ as\ they're\ executed"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/truncate-\/sql"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ type=int,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Truncate\ SQL\ queries\ to\ a\ number\ of\ characters."{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/print-\/sql-\/location"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Show\ location\ in\ code\ where\ SQL\ query\ generated\ from"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/dont-\/load"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}dont\_load"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Ignore\ autoloading\ of\ some\ apps/models.\ Can\ be\ used\ several\ times."{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/quiet-\/load"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}quiet\_load"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ display\ loaded\ models\ messages"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/vi"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ default=use\_vi\_mode(),}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}vi\_mode"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Load\ Vi\ key\ bindings\ (for\ -\/-\/ptpython\ and\ -\/-\/ptipython)"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/browser"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}no\_browser"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Don't\ open\ the\ notebook\ in\ a\ browser\ after\ startup."{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/c"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/command"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Instead\ of\ opening\ an\ interactive\ shell,\ "{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}run\ a\ command\ as\ Django\ and\ exit."{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00157}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aae7b3612dc39bf50d568d0b1cefcfef7}{00157}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aae7b3612dc39bf50d568d0b1cefcfef7}{run\_from\_argv}}(self,\ argv):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}-\/-\/"{}}\ \textcolor{keywordflow}{in}\ argv[2:]:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ idx\ =\ argv.index(\textcolor{stringliteral}{"{}-\/-\/"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}\ =\ argv[idx\ +\ 1\ :]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ argv\ =\ argv[:idx]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aae7b3612dc39bf50d568d0b1cefcfef7}{run\_from\_argv}}(argv)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00164}00164\ \ \ \ \ \textcolor{keyword}{def\ }get\_ipython\_arguments(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ ipython\_args\ =\ \textcolor{stringliteral}{"{}IPYTHON\_ARGUMENTS"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ arguments\ =\ getattr(settings,\ ipython\_args,\ [])}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ arguments:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ arguments\ =\ os.environ.get(ipython\_args,\ \textcolor{stringliteral}{"{}"{}}).split()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ arguments}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00171}00171\ \ \ \ \ \textcolor{keyword}{def\ }get\_notebook\_arguments(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ notebook\_args\ =\ \textcolor{stringliteral}{"{}NOTEBOOK\_ARGUMENTS"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ arguments\ =\ getattr(settings,\ notebook\_args,\ [])}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ arguments:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ arguments\ =\ os.environ.get(notebook\_args,\ \textcolor{stringliteral}{"{}"{}}).split()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ arguments}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00177}00177\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00178}00178\ \ \ \ \ \textcolor{keyword}{def\ }get\_imported\_objects(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ imported\_objects\ =\ import\_objects(options,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0879e81dff8d64cc4842756eddb939a8}{tests\_mode}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ save\ imported\ objects\ so\ we\ can\ run\ tests\ against\ it\ later}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a4e4b1998706a2a7e12c0dd9df6d73715}{tests\_imported\_objects}}\ =\ imported\_objects}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ imported\_objects}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00185}00185\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/kernel"{}],\ name="{}IPython\ Kernel"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{def\ }get\_kernel(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython\ \textcolor{keyword}{import}\ release}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00189}00189\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ release.version\_info[0]\ <\ 2:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.ERROR(\textcolor{stringliteral}{"{}-\/-\/kernel\ requires\ at\ least\ IPython\ version\ 2.0"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython\ \textcolor{keyword}{import}\ start\_kernel}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00198}00198\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_kernel():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ dict(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ argv=[],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user\_ns=imported\_objects,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ connection\_file\ =\ options[\textcolor{stringliteral}{"{}connection\_file"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ connection\_file:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}connection\_file"{}}]\ =\ connection\_file}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ start\_kernel(**kwargs)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_kernel}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00211}00211\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00212}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_acb8456c18cb3e31484226ac35ff441a1}{00212}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_acb8456c18cb3e31484226ac35ff441a1}{load\_base\_kernel\_spec}}(self,\ app):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Finds\ and\ returns\ the\ base\ Python\ kernelspec\ to\ extend\ from."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ ksm\ =\ app.kernel\_spec\_manager}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ try\_spec\_names\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ settings,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}NOTEBOOK\_KERNEL\_SPEC\_NAMES"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ [}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}python3"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}python"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ ],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(try\_spec\_names,\ str):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ try\_spec\_names\ =\ [try\_spec\_names]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ ks\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ spec\_name\ \textcolor{keywordflow}{in}\ try\_spec\_names:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ks\ =\ ksm.get\_kernel\_spec(spec\_name)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ ks:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}No\ notebook\ (Python)\ kernel\ specs\ found.\ Tried\ \%r"{}}\ \%\ try\_spec\_names}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ks}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00241}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0d935aa98d2edc57229b28aec9fc6a7b}{00241}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0d935aa98d2edc57229b28aec9fc6a7b}{generate\_kernel\_specs}}(self,\ app,\ ipython\_arguments):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Generate\ an\ IPython\ >=\ 3.0\ kernelspec\ that\ loads\ django\ extensions"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ ks\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_acb8456c18cb3e31484226ac35ff441a1}{load\_base\_kernel\_spec}}(app)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ ks.argv.extend(ipython\_arguments)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ ks.display\_name\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ settings,\ \textcolor{stringliteral}{"{}IPYTHON\_KERNEL\_DISPLAY\_NAME"{}},\ \textcolor{stringliteral}{"{}Django\ Shell-\/Plus"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ manage\_py\_dir,\ manage\_py\ =\ os.path.split(os.path.realpath(sys.argv[0]))}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ manage\_py\ ==\ \textcolor{stringliteral}{"{}manage.py"{}}\ \textcolor{keywordflow}{and}\ os.path.isdir(manage\_py\_dir):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ pythonpath\ =\ ks.env.get(\textcolor{stringliteral}{"{}PYTHONPATH"{}},\ os.environ.get(\textcolor{stringliteral}{"{}PYTHONPATH"{}},\ \textcolor{stringliteral}{"{}"{}}))}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ pythonpath\ =\ pythonpath.split(os.pathsep)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ manage\_py\_dir\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ pythonpath:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pythonpath.append(manage\_py\_dir)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00255}00255\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ ks.env[\textcolor{stringliteral}{"{}PYTHONPATH"{}}]\ =\ os.pathsep.join(filter(\textcolor{keywordtype}{None},\ pythonpath))}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\textcolor{stringliteral}{"{}django\_extensions"{}}:\ ks\}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00259}00259\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00260}00260\ \ \ \ \ \textcolor{keyword}{def\ }run\_notebookapp(self,\ app\_init,\ options,\ use\_kernel\_specs=True,\ history=True):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ no\_browser\ =\ options[\textcolor{stringliteral}{"{}no\_browser"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ another\ '-\/-\/'\ is\ found\ split\ the\ arguments\ notebook,\ ipython}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}-\/-\/"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ idx\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}.index(\textcolor{stringliteral}{"{}-\/-\/"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}[:idx]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}[idx\ +\ 1\ :]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ otherwise\ pass\ the\ arguments\ to\ the\ notebook}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments\ =\ []}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a7c48bcdc1cbc672a6e4e851ceee504a8}{get\_notebook\_arguments}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a4dbe2b1f6d4c58d25fd40edb11e10423}{get\_ipython\_arguments}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Treat\ IPYTHON\_ARGUMENTS\ from\ settings}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}django\_extensions.management.notebook\_extension"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ ipython\_arguments:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments.extend(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [\textcolor{stringliteral}{"{}-\/-\/ext"{}},\ \textcolor{stringliteral}{"{}django\_extensions.management.notebook\_extension"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00282}00282\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Treat\ NOTEBOOK\_ARGUMENTS\ from\ settings}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ no\_browser\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}-\/-\/no-\/browser"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ notebook\_arguments:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments.append(\textcolor{stringliteral}{"{}-\/-\/no-\/browser"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}-\/-\/notebook-\/dir"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ notebook\_arguments\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ any(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ e.startswith(\textcolor{stringliteral}{"{}-\/-\/notebook-\/dir="{}})\ \textcolor{keywordflow}{for}\ e\ \textcolor{keywordflow}{in}\ notebook\_arguments}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments.extend([\textcolor{stringliteral}{"{}-\/-\/notebook-\/dir"{}},\ \textcolor{stringliteral}{"{}."{}}])}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ IPython\ <\ 3\ passes\ through\ kernel\ args\ from\ notebook\ CLI}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ use\_kernel\_specs:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ notebook\_arguments.extend(ipython\_arguments)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00294}00294\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ disable\ history\ if\ not\ already\ configured\ in\ some\ other\ way}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ history\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ any(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ arg.startswith(\textcolor{stringliteral}{"{}-\/-\/HistoryManager"{}})\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ ipython\_arguments}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments.append(\textcolor{stringliteral}{"{}-\/-\/HistoryManager.enabled=False"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(app\_init):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ app\ =\ app\_init}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Initialize\ should\ be\ a\ callable\ not\ an\ app\ instance"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ DeprecationWarning,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ app.initialize(notebook\_arguments)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ app\ =\ app\_init(notebook\_arguments)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ IPython\ >=\ 3\ uses\ kernelspecs\ to\ specify\ kernel\ CLI\ args}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ use\_kernel\_specs:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ ksm\ =\ app.kernel\_spec\_manager}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ kid,\ ks\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0d935aa98d2edc57229b28aec9fc6a7b}{generate\_kernel\_specs}}(app,\ ipython\_arguments).items():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ roots\ =\ [os.path.dirname(ks.resource\_dir),\ ksm.user\_kernel\_dir]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ root\ \textcolor{keywordflow}{in}\ roots:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kernel\_dir\ =\ os.path.join(root,\ kid)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.exists(kernel\_dir):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.makedirs(kernel\_dir)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(os.path.join(kernel\_dir,\ \textcolor{stringliteral}{"{}kernel.json"{}}),\ \textcolor{stringliteral}{"{}w"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f.write(ks.to\_json())}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Could\ not\ write\ kernel\ \%r\ in\ directories\ \%r"{}}\ \%\ (kid,\ roots)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ app.start()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00334}00334\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/notebook"{}],\ name="{}IPython\ Notebook"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00335}00335\ \ \ \ \ \textcolor{keyword}{def\ }get\_notebook(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython\ \textcolor{keyword}{import}\ release}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ notebook.notebookapp\ \textcolor{keyword}{import}\ NotebookApp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ release.version\_info[0]\ >=\ 7:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython.html.notebookapp\ \textcolor{keyword}{import}\ NotebookApp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ release.version\_info[0]\ >=\ 3:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython.frontend.html.notebook\ \textcolor{keyword}{import}\ notebookapp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ NotebookApp\ =\ notebookapp.NotebookApp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00356}00356\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ use\_kernel\_specs\ =\ release.version\_info[0]\ >=\ 3}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }app\_init(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ app\ =\ NotebookApp.instance()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ app.initialize(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ app}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_notebook():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a4ad2ad5d057c0cd6188b26b8f464c78d}{run\_notebookapp}}(app\_init,\ options,\ use\_kernel\_specs)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_notebook}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00368}00368\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00369}00369\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/lab"{}],\ name="{}JupyterLab\ Notebook"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00370}00370\ \ \ \ \ \textcolor{keyword}{def\ }get\_jupyterlab(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ jupyterlab.labapp\ \textcolor{keyword}{import}\ LabApp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00375}00375\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\ for\ JupyterLab\ 3.0}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ notebook.notebookapp\ \textcolor{keyword}{import}\ NotebookApp}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ NotebookApp\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ NotebookApp\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ issubclass(LabApp,\ NotebookApp):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ app\_init\ =\ LabApp.initialize\_server}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00385}00385\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }app\_init(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\ =\ LabApp.instance()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app.initialize(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ app}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_jupyterlab():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a4ad2ad5d057c0cd6188b26b8f464c78d}{run\_notebookapp}}(app\_init,\ options,\ history=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_jupyterlab}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00396}00396\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/plain"{}],\ name="{}plain\ Python"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00397}00397\ \ \ \ \ \textcolor{keyword}{def\ }get\_plain(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Using\ normal\ Python\ shell}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ code}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00400}00400\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ up\ a\ dictionary\ to\ serve\ as\ the\ environment\ for\ the\ shell.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00403}00403\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ use\_pythonrc\ =\ options[\textcolor{stringliteral}{"{}use\_pythonrc"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ no\_startup\ =\ options[\textcolor{stringliteral}{"{}no\_startup"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ want\ to\ honor\ both\ \$PYTHONSTARTUP\ and\ .pythonrc.py,\ so\ follow\ system}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ conventions\ and\ get\ \$PYTHONSTARTUP\ first\ then\ .pythonrc.py.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ use\_pythonrc\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ no\_startup:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ pythonrc\ \textcolor{keywordflow}{in}\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_ordered_set}{OrderedSet}}(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [os.environ.get(\textcolor{stringliteral}{"{}PYTHONSTARTUP"{}}),\ os.path.expanduser(\textcolor{stringliteral}{"{}\string~/.pythonrc.py"{}})]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ pythonrc:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.isfile(pythonrc):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(pythonrc)\ \textcolor{keyword}{as}\ handle:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pythonrc\_code\ =\ handle.read()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Match\ the\ behavior\ of\ the\ cpython\ shell\ where\ an\ error\ in}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ PYTHONSTARTUP\ prints\ an\ exception\ and\ continues.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exec(compile(pythonrc\_code,\ pythonrc,\ \textcolor{stringliteral}{"{}exec"{}}),\ imported\_objects)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ traceback.print\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0879e81dff8d64cc4842756eddb939a8}{tests\_mode}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ By\ default,\ this\ will\ set\ up\ readline\ to\ do\ tab\ completion\ and\ to\ read\ and}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ write\ history\ to\ the\ .python\_history\ file,\ but\ this\ can\ be\ overridden\ by}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \$PYTHONSTARTUP\ or\ \string~/.pythonrc.py.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ hook\ =\ sys.\_\_interactivehook\_\_}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Match\ the\ behavior\ of\ the\ cpython\ shell\ where\ a\ missing}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sys.\_\_interactivehook\_\_\ is\ ignored.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hook()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Match\ the\ behavior\ of\ the\ cpython\ shell\ where\ an\ error\ in}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sys.\_\_interactivehook\_\_\ prints\ a\ warning\ and\ the\ exception}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ continues.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Failed\ calling\ sys.\_\_interactivehook\_\_"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ traceback.print\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Try\ activating\ rlcompleter,\ because\ it's\ handy.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ readline}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ don't\ have\ to\ wrap\ the\ following\ import\ in\ a\ 'try',\ because}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ already\ know\ 'readline'\ was\ imported\ successfully.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ rlcompleter}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ readline.set\_completer(rlcompleter.Completer(imported\_objects).complete)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Enable\ tab\ completion\ on\ systems\ using\ libedit\ (e.g.\ macOS).}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ These\ lines\ are\ copied\ from\ Lib/site.py\ on\ Python\ 3.4.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ readline\_doc\ =\ getattr(readline,\ \textcolor{stringliteral}{"{}\_\_doc\_\_"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ readline\_doc\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}libedit"{}}\ \textcolor{keywordflow}{in}\ readline\_doc:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ readline.parse\_and\_bind(\textcolor{stringliteral}{"{}bind\ \string^I\ rl\_complete"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ readline.parse\_and\_bind(\textcolor{stringliteral}{"{}tab:complete"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_plain():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ code.interact(local=imported\_objects)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_plain}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00471}00471\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/bpython"{}],\ name="{}BPython"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00472}00472\ \ \ \ \ \textcolor{keyword}{def\ }get\_bpython(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ bpython\ \textcolor{keyword}{import}\ embed}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00477}00477\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_bpython():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}args"{}}]\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ embed(imported\_objects,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_bpython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00487}00487\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/ipython"{}],\ name="{}IPython"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00488}00488\ \ \ \ \ \textcolor{keyword}{def\ }get\_ipython(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython\ \textcolor{keyword}{import}\ start\_ipython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00491}00491\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_ipython():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ipython\_arguments\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a1aed185b6de3842810ce94ba720dfe19}{extra\_args}}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a4dbe2b1f6d4c58d25fd40edb11e10423}{get\_ipython\_arguments}}(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ options}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ start\_ipython(argv=ipython\_arguments,\ user\_ns=imported\_objects)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_ipython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ str\_exc\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ IPython\ <\ 0.11}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Explicitly\ pass\ an\ empty\ list\ as\ arguments,\ because\ otherwise}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ IPython\ would\ use\ sys.argv\ from\ this\ script.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Notebook\ not\ supported\ for\ IPython\ <\ 0.11.}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ IPython.Shell\ \textcolor{keyword}{import}\ IPShell}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str\_exc\ +\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}\ +\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_ipython():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shell\ =\ IPShell(argv=[],\ user\_ns=imported\_objects)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shell.mainloop()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00515}00515\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_ipython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00517}00517\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00518}00518\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/ptpython"{}],\ name="{}PTPython"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00519}00519\ \ \ \ \ \textcolor{keyword}{def\ }get\_ptpython(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ ptpython.repl\ \textcolor{keyword}{import}\ embed,\ run\_config}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:\ \ \textcolor{comment}{\#\ prompt\_toolkit\ <\ v0.27}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ prompt\_toolkit.contrib.repl\ \textcolor{keyword}{import}\ embed,\ run\_config}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tb}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00528}00528\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_ptpython():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ history\_filename\ =\ os.path.expanduser(\textcolor{stringliteral}{"{}\string~/.ptpython\_history"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ embed(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ globals=imported\_objects,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ history\_filename=history\_filename,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vi\_mode=options[\textcolor{stringliteral}{"{}vi\_mode"{}}],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ configure=run\_config,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00538}00538\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_ptpython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00540}00540\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00541}00541\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/ptipython"{}],\ name="{}PT-\/IPython"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00542}00542\ \ \ \ \ \textcolor{keyword}{def\ }get\_ptipython(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ ptpython.repl\ \textcolor{keyword}{import}\ run\_config}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ ptpython.ipython\ \textcolor{keyword}{import}\ embed}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:\ \ \textcolor{comment}{\#\ prompt\_toolkit\ <\ v0.27}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ prompt\_toolkit.contrib.repl\ \textcolor{keyword}{import}\ run\_config}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ prompt\_toolkit.contrib.ipython\ \textcolor{keyword}{import}\ embed}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tb}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00553}00553\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_ptipython():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ history\_filename\ =\ os.path.expanduser(\textcolor{stringliteral}{"{}\string~/.ptpython\_history"{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ embed(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user\_ns=imported\_objects,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ history\_filename=history\_filename,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ vi\_mode=options[\textcolor{stringliteral}{"{}vi\_mode"{}}],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ configure=run\_config,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_ptipython}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00565}00565\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00566}00566\ \ \ \ \ \textcolor{preprocessor}{@shell\_runner(flags=["{}-\/-\/idle"{}],\ name="{}Idle"{})}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00567}00567\ \ \ \ \ \textcolor{keyword}{def\ }get\_idle(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ idlelib.pyshell\ \textcolor{keyword}{import}\ main}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00569}00569\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }run\_idle():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ sys.argv\ =\ [}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.argv[0],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/c"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00575}00575\ \textcolor{stringliteral}{from\ django\_extensions.management\ import\ shells}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00576}00576\ \textcolor{stringliteral}{from\ django.core.management.color\ import\ no\_style}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00577}00577\ \textcolor{stringliteral}{for\ k,\ m\ in\ shells.import\_objects(\{\},\ no\_style()).items():}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00578}00578\ \textcolor{stringliteral}{\ \ \ \ globals()[k]\ =\ m}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00579}00579\ \textcolor{stringliteral}{"{}"{}"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ main()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ run\_idle}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00584}00584\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00585}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aab85482bc4db8f798571c49091acde50}{00585}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aab85482bc4db8f798571c49091acde50}{set\_application\_name}}(self,\ options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00587}00587\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Set\ the\ application\_name\ on\ PostgreSQL\ connection}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00588}00588\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00589}00589\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ the\ fallback\_application\_name\ to\ let\ the\ user\ override}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ it\ with\ PGAPPNAME\ env\ variable}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00591}00591\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00592}00592\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ https://www.postgresql.org/docs/current/libpq-\/connect.html\#LIBPQ-\/PARAMKEYWORDS}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00593}00593\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}\ \ \textcolor{comment}{\#\ noqa:\ E501}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ supported\_backends\ =\ (}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}django.db.backends.postgresql"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}django.db.backends.postgresql\_psycopg2"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ opt\_name\ =\ \textcolor{stringliteral}{"{}fallback\_application\_name"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ default\_app\_name\ =\ \textcolor{stringliteral}{"{}django\_shell"{}}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ dbs\ =\ getattr(settings,\ \textcolor{stringliteral}{"{}DATABASES"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00601}00601\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ connection\ \textcolor{keywordflow}{in}\ connections.all():}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ alias\ =\ connection.alias}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ mro\ =\ inspect.getmro(connection.\_\_class\_\_)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(klass.\_\_module\_\_.startswith(supported\_backends)\ \textcolor{keywordflow}{for}\ klass\ \textcolor{keywordflow}{in}\ mro):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}OPTIONS"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ dbs[alias]\ \textcolor{keywordflow}{or}\ opt\_name\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ dbs[alias][\textcolor{stringliteral}{"{}OPTIONS"{}}]:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dbs[alias].setdefault(\textcolor{stringliteral}{"{}OPTIONS"{}},\ \{\}).update(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{opt\_name:\ default\_app\_name\}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00611}00611\ \ \ \ \ \textcolor{preprocessor}{@signalcommand}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00612}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_adb4ec6a5201ab64fb6bd5e0c4432f1be}{00612}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_adb4ec6a5201ab64fb6bd5e0c4432f1be}{handle}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ verbosity\ =\ options[\textcolor{stringliteral}{"{}verbosity"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ get\_runner\ =\ options[\textcolor{stringliteral}{"{}runner"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ print\_sql\ =\ getattr(settings,\ \textcolor{stringliteral}{"{}SHELL\_PLUS\_PRINT\_SQL"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ runner\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ runner\_name\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ truncate\ =\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}truncate\_sql"{}}]\ ==\ 0\ \textcolor{keywordflow}{else}\ options[\textcolor{stringliteral}{"{}truncate\_sql"{}}]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00619}00619\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ monkey\_patch\_cursordebugwrapper(}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ print\_sql=options[\textcolor{stringliteral}{"{}print\_sql"{}}]\ \textcolor{keywordflow}{or}\ print\_sql,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ truncate=truncate,}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ print\_sql\_location=options[\textcolor{stringliteral}{"{}print\_sql\_location"{}}],}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ confprefix=\textcolor{stringliteral}{"{}SHELL\_PLUS"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ SETTINGS\_SHELL\_PLUS\ =\ getattr(settings,\ \textcolor{stringliteral}{"{}SHELL\_PLUS"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00627}00627\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }get\_runner\_by\_flag(flag):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ runner\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a41b1b7505c226ba5a62c5d9e5890a2d8}{runners}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flag\ \textcolor{keywordflow}{in}\ runner.runner\_flags:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ runner}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00633}00633\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_aab85482bc4db8f798571c49091acde50}{set\_application\_name}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00635}00635\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ get\_runner\ \textcolor{keywordflow}{and}\ SETTINGS\_SHELL\_PLUS:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ get\_runner\ =\ get\_runner\_by\_flag(\textcolor{stringliteral}{"{}-\/-\/\%s"{}}\ \%\ SETTINGS\_SHELL\_PLUS)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ get\_runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\_name\ =\ SETTINGS\_SHELL\_PLUS}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00641}00641\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ get\_runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\ =\ get\_runner(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\_name\ =\ get\_runner.runner\_name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00646}00646\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }try\_runner(get\_runner):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\_name\ =\ get\_runner.runner\_name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbosity\ >\ 2:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(\textcolor{stringliteral}{"{}Trying:\ \%s"{}}\ \%\ runner\_name))}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\ =\ get\_runner(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callable(runner):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbosity\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_ad6d1595308e72c47dffa375715cbad81}{style}}.NOTICE(\textcolor{stringliteral}{"{}Using:\ \%s"{}}\ \%\ runner\_name))}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ runner}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00658}00658\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tried\_runners\ =\ set()}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00660}00660\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ try\ the\ runners\ that\ are\ least\ unexpected\ (normal\ shell\ runners)}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ preferred\_runners\ =\ [}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ptipython"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ptpython"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}bpython"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ipython"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}plain"{}},}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ flag\_suffix\ \textcolor{keywordflow}{in}\ preferred\_runners:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ get\_runner\ =\ get\_runner\_by\_flag(\textcolor{stringliteral}{"{}-\/-\/\%s"{}}\ \%\ flag\_suffix)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tried\_runners.add(get\_runner)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\ =\ try\_runner(get\_runner)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\_name\ =\ get\_runner.runner\_name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00676}00676\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ try\ any\ remaining\ runners\ if\ needed}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ get\_runner\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a41b1b7505c226ba5a62c5d9e5890a2d8}{runners}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ get\_runner\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ tried\_runners:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\ =\ try\_runner(get\_runner)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ runner\_name\ =\ get\_runner.runner\_name}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00685}00685\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(runner):}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ runner:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(runner)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ runner\_name:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}No\ shell\ runner\ could\ be\ found."{}})}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}Could\ not\ load\ shell\ runner:\ '\%s'."{}}\ \%\ runner\_name)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00692}00692\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_a0879e81dff8d64cc4842756eddb939a8}{tests\_mode}}:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 130}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00695}00695\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}command"{}}]:}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ imported\_objects\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1shell__plus_1_1_command_ab6d80c1444916b01dfd5b2b1b4c03a5f}{get\_imported\_objects}}(options)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exec(options[\textcolor{stringliteral}{"{}command"{}}],\ imported\_objects)}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00700}00700\ }
+\DoxyCodeLine{\Hypertarget{shell__plus_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ runner()}
+
+\end{DoxyCode}

@@ -1,0 +1,1177 @@
+\doxysection{asyn.\+py}
+\hypertarget{asyn_8py_source}{}\label{asyn_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/asyn.py@{venv/lib/python3.13/site-\/packages/fsspec/asyn.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00001}00001\ \textcolor{keyword}{import}\ asyncio}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00002}00002\ \textcolor{keyword}{import}\ asyncio.events}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00003}00003\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00004}00004\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00005}00005\ \textcolor{keyword}{import}\ io}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00006}00006\ \textcolor{keyword}{import}\ numbers}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00007}00007\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00008}00008\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00009}00009\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Iterable}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00011}00011\ \textcolor{keyword}{from}\ glob\ \textcolor{keyword}{import}\ has\_magic}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00012}00012\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TYPE\_CHECKING}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00014}00014\ \textcolor{keyword}{from}\ .callbacks\ \textcolor{keyword}{import}\ DEFAULT\_CALLBACK}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00015}00015\ \textcolor{keyword}{from}\ .exceptions\ \textcolor{keyword}{import}\ FSTimeoutError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00016}00016\ \textcolor{keyword}{from}\ .implementations.local\ \textcolor{keyword}{import}\ LocalFileSystem,\ make\_path\_posix,\ trailing\_sep}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00017}00017\ \textcolor{keyword}{from}\ .spec\ \textcolor{keyword}{import}\ AbstractBufferedFile,\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00018}00018\ \textcolor{keyword}{from}\ .utils\ \textcolor{keyword}{import}\ glob\_translate,\ is\_exception,\ other\_paths}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00020}00020\ private\ =\ re.compile(\textcolor{stringliteral}{"{}\_[\string^\_]"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00021}00021\ iothread\ =\ [\textcolor{keywordtype}{None}]\ \ \textcolor{comment}{\#\ dedicated\ fsspec\ IO\ thread}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00022}00022\ loop\ =\ [\textcolor{keywordtype}{None}]\ \ \textcolor{comment}{\#\ global\ event\ loop\ for\ any\ non-\/async\ instance}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00023}00023\ \_lock\ =\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ global\ lock\ placeholder}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00024}00024\ get\_running\_loop\ =\ asyncio.get\_running\_loop}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00027}00027\ \textcolor{keyword}{def\ }get\_lock():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00028}00028\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Allocate\ or\ return\ a\ threading\ lock.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00029}00029\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ The\ lock\ is\ allocated\ on\ first\ use\ to\ allow\ setting\ one\ lock\ per\ forked\ process.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{global}\ \_lock}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00033}00033\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ \_lock:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ \_lock\ =\ threading.Lock()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00035}00035\ \ \ \ \ \textcolor{keywordflow}{return}\ \_lock}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00038}00038\ \textcolor{keyword}{def\ }reset\_lock():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00039}00039\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Reset\ the\ global\ lock.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00040}00040\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ This\ should\ be\ called\ only\ on\ the\ init\ of\ a\ forked\ process\ to\ reset\ the\ lock\ to}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ None,\ enabling\ the\ new\ forked\ process\ to\ get\ a\ new\ lock.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00044}00044\ \ \ \ \ \textcolor{keyword}{global}\ \_lock}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00046}00046\ \ \ \ \ iothread[0]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00047}00047\ \ \ \ \ loop[0]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00048}00048\ \ \ \ \ \_lock\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00051}00051\ \textcolor{keyword}{async\ def\ }\_runner(event,\ coro,\ result,\ timeout=None):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00052}00052\ \ \ \ \ timeout\ =\ timeout\ \textcolor{keywordflow}{if}\ timeout\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ convert\ 0\ or\ 0.0\ to\ None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00053}00053\ \ \ \ \ \textcolor{keywordflow}{if}\ timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ coro\ =\ asyncio.wait\_for(coro,\ timeout=timeout)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00055}00055\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ result[0]\ =\ await\ coro}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00057}00057\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ ex:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ result[0]\ =\ ex}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00059}00059\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ event.set()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00063}00063\ \textcolor{keyword}{def\ }sync(loop,\ func,\ *args,\ timeout=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00064}00064\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ Make\ loop\ run\ coroutine\ until\ it\ returns.\ Runs\ in\ other\ thread}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00066}00066\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ >>>\ fsspec.asyn.sync(fsspec.asyn.get\_loop(),\ func,\ *args,}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,\ **kwargs)}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00072}00072\ \ \ \ \ timeout\ =\ timeout\ \textcolor{keywordflow}{if}\ timeout\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ convert\ 0\ or\ 0.0\ to\ None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00073}00073\ \ \ \ \ \textcolor{comment}{\#\ NB:\ if\ the\ loop\ is\ not\ running\ *yet*,\ it\ is\ OK\ to\ submit\ work}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00074}00074\ \ \ \ \ \textcolor{comment}{\#\ and\ we\ will\ wait\ for\ it}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00075}00075\ \ \ \ \ \textcolor{keywordflow}{if}\ loop\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ loop.is\_closed():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Loop\ is\ not\ running"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00077}00077\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ loop0\ =\ asyncio.events.get\_running\_loop()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ loop0\ \textcolor{keywordflow}{is}\ loop:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError(\textcolor{stringliteral}{"{}Calling\ sync()\ from\ within\ a\ running\ loop"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00081}00081\ \ \ \ \ \textcolor{keywordflow}{except}\ NotImplementedError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00083}00083\ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00085}00085\ \ \ \ \ coro\ =\ func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00086}00086\ \ \ \ \ result\ =\ [\textcolor{keywordtype}{None}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00087}00087\ \ \ \ \ event\ =\ threading.Event()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00088}00088\ \ \ \ \ asyncio.run\_coroutine\_threadsafe(\_runner(event,\ coro,\ result,\ timeout),\ loop)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00089}00089\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ this\ loops\ allows\ thread\ to\ get\ interrupted}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ event.wait(1):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ timeout\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ timeout\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FSTimeoutError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00098}00098\ \ \ \ \ return\_result\ =\ result[0]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00099}00099\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(return\_result,\ asyncio.TimeoutError):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ suppress\ asyncio.TimeoutError,\ raise\ FSTimeoutError}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FSTimeoutError\ \textcolor{keyword}{from}\ return\_result}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00102}00102\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(return\_result,\ BaseException):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ return\_result}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00104}00104\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ return\_result}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00108}00108\ \textcolor{keyword}{def\ }sync\_wrapper(func,\ obj=None):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00109}00109\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Given\ a\ function,\ make\ so\ can\ be\ called\ in\ blocking\ contexts}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00110}00110\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ Leave\ obj=None\ if\ defining\ within\ a\ class.\ Pass\ the\ instance\ if\ attaching}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ as\ an\ attribute\ of\ the\ instance.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00114}00114\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00115}00115\ \ \ \ \ \textcolor{preprocessor}{@functools.wraps(func)}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00116}00116\ \ \ \ \ \textcolor{keyword}{def\ }wrapper(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ self\ =\ obj\ \textcolor{keywordflow}{or}\ args[0]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sync(self.loop,\ func,\ *args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00120}00120\ \ \ \ \ \textcolor{keywordflow}{return}\ wrapper}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00123}00123\ \textcolor{keyword}{def\ }async\_gen\_wrapper(func,\ obj=None):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00124}00124\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Given\ a\ async\ generator,\ make\ so\ can\ be\ called\ in\ blocking\ contexts"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00126}00126\ \ \ \ \ \textcolor{preprocessor}{@functools.wraps(func)}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00127}00127\ \ \ \ \ \textcolor{keyword}{def\ }wrapper(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ self\ =\ obj\ \textcolor{keywordflow}{or}\ args[0]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ gen\ =\ func(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ sync(self.loop,\ gen.\_\_anext\_\_)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ StopAsyncIteration:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00136}00136\ \ \ \ \ \textcolor{keywordflow}{return}\ wrapper}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00139}00139\ \textcolor{keyword}{def\ }get\_loop():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00140}00140\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ or\ return\ the\ default\ fsspec\ IO\ loop}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00141}00141\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ The\ loop\ will\ be\ running\ on\ a\ separate\ thread.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00144}00144\ \ \ \ \ \textcolor{keywordflow}{if}\ loop[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ get\_lock():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ repeat\ the\ check\ just\ in\ case\ the\ loop\ got\ filled\ between\ the}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ previous\ two\ calls\ from\ another\ thread}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ loop[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loop[0]\ =\ asyncio.new\_event\_loop()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ th\ =\ threading.Thread(target=loop[0].run\_forever,\ name=\textcolor{stringliteral}{"{}fsspecIO"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ th.daemon\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ th.start()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ iothread[0]\ =\ th}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00154}00154\ \ \ \ \ \textcolor{keywordflow}{return}\ loop[0]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00157}00157\ \textcolor{keyword}{def\ }reset\_after\_fork():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00158}00158\ \ \ \ \ \textcolor{keyword}{global}\ lock}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00159}00159\ \ \ \ \ loop[0]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00160}00160\ \ \ \ \ iothread[0]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00161}00161\ \ \ \ \ lock\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00164}00164\ \textcolor{keywordflow}{if}\ hasattr(os,\ \textcolor{stringliteral}{"{}register\_at\_fork"{}}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00165}00165\ \ \ \ \ \textcolor{comment}{\#\ should\ be\ posix;\ this\ will\ do\ nothing\ for\ spawn\ or\ forkserver\ subprocesses}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00166}00166\ \ \ \ \ os.register\_at\_fork(after\_in\_child=reset\_after\_fork)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00169}00169\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00170}00170\ \ \ \ \ \textcolor{keyword}{import}\ resource}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00172}00172\ \ \ \ \ ResourceError\ =\ resource.error}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00173}00173\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00174}00174\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ resource}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00176}00176\ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ resource\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ ResourceError\ =\ OSError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00179}00179\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ ResourceError\ =\ getattr(resource,\ \textcolor{stringliteral}{"{}error"{}},\ OSError)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00181}00181\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00182}00182\ \_DEFAULT\_BATCH\_SIZE\ =\ 128}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00183}00183\ \_NOFILES\_DEFAULT\_BATCH\_SIZE\ =\ 1280}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00186}00186\ \textcolor{keyword}{def\ }\_get\_batch\_size(nofiles=False):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00187}00187\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1config}{fsspec.config}}\ \textcolor{keyword}{import}\ conf}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00188}00188\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00189}00189\ \ \ \ \ \textcolor{keywordflow}{if}\ nofiles:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}nofiles\_gather\_batch\_size"{}}\ \textcolor{keywordflow}{in}\ conf:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ conf[\textcolor{stringliteral}{"{}nofiles\_gather\_batch\_size"{}}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00192}00192\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}gather\_batch\_size"{}}\ \textcolor{keywordflow}{in}\ conf:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ conf[\textcolor{stringliteral}{"{}gather\_batch\_size"{}}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00195}00195\ \ \ \ \ \textcolor{keywordflow}{if}\ nofiles:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_NOFILES\_DEFAULT\_BATCH\_SIZE}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00197}00197\ \ \ \ \ \textcolor{keywordflow}{if}\ resource\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_DEFAULT\_BATCH\_SIZE}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00200}00200\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ soft\_limit,\ \_\ =\ resource.getrlimit(resource.RLIMIT\_NOFILE)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00202}00202\ \ \ \ \ \textcolor{keywordflow}{except}\ (ImportError,\ ValueError,\ ResourceError):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_DEFAULT\_BATCH\_SIZE}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00204}00204\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00205}00205\ \ \ \ \ \textcolor{keywordflow}{if}\ soft\_limit\ ==\ resource.RLIM\_INFINITY:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00207}00207\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ soft\_limit\ //\ 8}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00210}00210\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00211}00211\ \textcolor{keyword}{def\ }running\_async()\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00212}00212\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Being\ executed\ by\ an\ event\ loop?"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00213}00213\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ asyncio.get\_running\_loop()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00216}00216\ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00218}00218\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00219}00219\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00220}00220\ \textcolor{keyword}{async\ def\ }\_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00221}00221\ \ \ \ \ coros,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00222}00222\ \ \ \ \ batch\_size=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00223}00223\ \ \ \ \ callback=DEFAULT\_CALLBACK,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00224}00224\ \ \ \ \ timeout=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00225}00225\ \ \ \ \ return\_exceptions=False,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00226}00226\ \ \ \ \ nofiles=False,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00227}00227\ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00228}00228\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Run\ the\ given\ coroutines\ in\ \ chunks.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00229}00229\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00230}00230\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ coros:\ list\ of\ coroutines\ to\ run}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ batch\_size:\ int\ or\ None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ coroutines\ to\ submit/wait\ on\ simultaneously.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ -\/1,\ then\ it\ will\ not\ be\ any\ throttling.\ If}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ None,\ it\ will\ be\ inferred\ from\ \_get\_batch\_size()}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ callback:\ fsspec.callbacks.Callback\ instance}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00238}00238\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Gets\ a\ relative\_update\ when\ each\ coroutine\ completes}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ timeout:\ number\ or\ None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ given,\ each\ coroutine\ times\ out\ after\ this\ time.\ Note\ that,\ since}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ there\ are\ multiple\ batches,\ the\ total\ run\ time\ of\ this\ function\ will\ in}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ general\ be\ longer}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ return\_exceptions:\ bool}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Same\ meaning\ as\ in\ asyncio.gather}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ nofiles:\ bool}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ inferring\ the\ batch\_size,\ does\ this\ operation\ involve\ local\ files?}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ yes,\ you\ normally\ expect\ smaller\ batches.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00250}00250\ \ \ \ \ \textcolor{keywordflow}{if}\ batch\_size\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ batch\_size\ =\ \_get\_batch\_size(nofiles=nofiles)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00253}00253\ \ \ \ \ \textcolor{keywordflow}{if}\ batch\_size\ ==\ -\/1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ batch\_size\ =\ len(coros)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00255}00255\ \ \ \ \ \textcolor{keywordflow}{elif}\ batch\_size\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00258}00258\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_run\_coro(coro,\ i):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ asyncio.wait\_for(coro,\ timeout=timeout),\ i}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ return\_exceptions:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ e,\ i}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ callback.relative\_update(1)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00267}00267\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00268}00268\ \ \ \ \ i\ =\ 0}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00269}00269\ \ \ \ \ n\ =\ len(coros)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00270}00270\ \ \ \ \ results\ =\ [\textcolor{keywordtype}{None}]\ *\ n}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00271}00271\ \ \ \ \ pending\ =\ set()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00273}00273\ \ \ \ \ \textcolor{keywordflow}{while}\ pending\ \textcolor{keywordflow}{or}\ i\ <\ n:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ len(pending)\ <\ batch\_size\ \textcolor{keywordflow}{and}\ i\ <\ n:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ pending.add(asyncio.ensure\_future(\_run\_coro(coros[i],\ i)))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ i\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ pending:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ done,\ pending\ =\ await\ asyncio.wait(pending,\ return\_when=asyncio.FIRST\_COMPLETED)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ first\_exc\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ done:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ task\ =\ done.pop()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result,\ k\ =\ await\ task}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ results[k]\ =\ result}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ first\_exc\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ first\_exc\ =\ exc}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ first\_exc\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ task\ \textcolor{keywordflow}{in}\ pending:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task.cancel()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pending:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ asyncio.gather(*pending,\ return\_exceptions=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ first\_exc}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00299}00299\ \ \ \ \ \textcolor{keywordflow}{return}\ results}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00302}00302\ \textcolor{comment}{\#\ these\ methods\ should\ be\ implemented\ as\ async\ by\ any\ async-\/able\ backend}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00303}00303\ async\_methods\ =\ [}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00304}00304\ \ \ \ \ \textcolor{stringliteral}{"{}\_ls"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00305}00305\ \ \ \ \ \textcolor{stringliteral}{"{}\_cat\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00306}00306\ \ \ \ \ \textcolor{stringliteral}{"{}\_get\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00307}00307\ \ \ \ \ \textcolor{stringliteral}{"{}\_put\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00308}00308\ \ \ \ \ \textcolor{stringliteral}{"{}\_rm\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00309}00309\ \ \ \ \ \textcolor{stringliteral}{"{}\_cp\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00310}00310\ \ \ \ \ \textcolor{stringliteral}{"{}\_pipe\_file"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00311}00311\ \ \ \ \ \textcolor{stringliteral}{"{}\_expand\_path"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00312}00312\ \ \ \ \ \textcolor{stringliteral}{"{}\_info"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00313}00313\ \ \ \ \ \textcolor{stringliteral}{"{}\_isfile"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00314}00314\ \ \ \ \ \textcolor{stringliteral}{"{}\_isdir"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00315}00315\ \ \ \ \ \textcolor{stringliteral}{"{}\_exists"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00316}00316\ \ \ \ \ \textcolor{stringliteral}{"{}\_walk"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00317}00317\ \ \ \ \ \textcolor{stringliteral}{"{}\_glob"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00318}00318\ \ \ \ \ \textcolor{stringliteral}{"{}\_find"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00319}00319\ \ \ \ \ \textcolor{stringliteral}{"{}\_du"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00320}00320\ \ \ \ \ \textcolor{stringliteral}{"{}\_size"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00321}00321\ \ \ \ \ \textcolor{stringliteral}{"{}\_mkdir"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00322}00322\ \ \ \ \ \textcolor{stringliteral}{"{}\_makedirs"{}},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00323}00323\ ]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00324}00324\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00326}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{00326}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{AsyncFileSystem}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system}{AbstractFileSystem}}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00327}00327\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Async\ file\ operations,\ default\ implementations}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00328}00328\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00329}00329\ \textcolor{stringliteral}{\ \ \ \ Passes\ bulk\ operations\ to\ asyncio.gather\ for\ concurrent\ operation.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00330}00330\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ Implementations\ that\ have\ concurrent\ batch\ operations\ and/or\ async\ methods}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ should\ inherit\ from\ this\ class\ instead\ of\ AbstractFileSystem.\ Docstrings\ are}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00333}00333\ \textcolor{stringliteral}{\ \ \ \ copied\ from\ the\ un-\/underscored\ method\ in\ AbstractFileSystem,\ if\ not\ given.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00334}00334\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00336}00336\ \ \ \ \ \textcolor{comment}{\#\ note\ that\ methods\ do\ not\ have\ docstring\ here;\ they\ will\ be\ copied}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00337}00337\ \ \ \ \ \textcolor{comment}{\#\ for\ \_*\ methods\ and\ inferred\ for\ overridden\ methods.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00339}00339\ \ \ \ \ async\_impl\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00340}00340\ \ \ \ \ mirror\_sync\_methods\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00341}00341\ \ \ \ \ disable\_throttling\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00342}00342\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00343}00343\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *args,\ asynchronous=False,\ loop=None,\ batch\_size=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7403cd9a11d1eeeb6a30f61c6b96a2ad}{asynchronous}}\ =\ asynchronous}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{\_pid}}\ =\ os.getpid()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ asynchronous:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a3a0f2c74b3efa5d5da62cd054ed1a9d7}{\_loop}}\ =\ loop\ \textcolor{keywordflow}{or}\ get\_loop()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a3a0f2c74b3efa5d5da62cd054ed1a9d7}{\_loop}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}\ =\ batch\_size}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00353}00353\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00354}00354\ \ \ \ \ \textcolor{keyword}{def\ }loop(self):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{\_pid}}\ !=\ os.getpid():}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}This\ class\ is\ not\ fork-\/safe"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a3a0f2c74b3efa5d5da62cd054ed1a9d7}{\_loop}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00359}00359\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_rm\_file(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ inspect.iscoroutinefunction(self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{\_rm}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ type(self).\_rm\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ AsyncFileSystem.\_rm}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system}{\_rm}}(path,\ recursive=\textcolor{keyword}{False},\ batch\_size=1,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00367}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aa37b1466a85ed6bde7f89773eb4cb75e}{00367}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_rm(self,\ path,\ recursive=False,\ batch\_size=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ implement\ on\_error}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ path\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}(path,\ recursive=recursive)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ [self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a69259088cc16821cd7b6e509871deaa2}{\_rm\_file}}(p,\ **kwargs)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ reversed(path)],}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ batch\_size=batch\_size,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ nofiles=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00377}00377\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_cp\_file(self,\ path1,\ path2,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00379}00379\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00380}00380\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_mv\_file(self,\ path1,\ path2):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aaeeae2876a217aac6c9923e8beeeead6}{\_cp\_file}}(path1,\ path2)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a69259088cc16821cd7b6e509871deaa2}{\_rm\_file}}(path1)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00384}00384\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_copy(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ path1,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ path2,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ recursive=False,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ on\_error=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ maxdepth=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ batch\_size=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00393}00393\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ recursive:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ on\_error\ =\ \textcolor{stringliteral}{"{}ignore"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ on\_error\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ on\_error\ =\ \textcolor{stringliteral}{"{}raise"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path1,\ list)\ \textcolor{keywordflow}{and}\ isinstance(path2,\ list):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ need\ to\ expand\ paths\ when\ both\ source\ and\ destination}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ provided\ as\ lists}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ paths1\ =\ path1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ paths2\ =\ path2}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_str\ =\ isinstance(path1,\ str)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ paths1\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path1,\ maxdepth=maxdepth,\ recursive=recursive}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\_is\_str\ \textcolor{keywordflow}{and}\ (\textcolor{keywordflow}{not}\ recursive\ \textcolor{keywordflow}{or}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Non-\/recursive\ glob\ does\ not\ copy\ directories}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ paths1\ =\ [}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths1\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (trailing\_sep(p)\ \textcolor{keywordflow}{or}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aace14087529910855e9ffc6a7202b9a8}{\_isdir}}(p))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ paths1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_file\ =\ len(paths1)\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ dest\_is\_dir\ =\ isinstance(path2,\ str)\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ trailing\_sep(path2)\ \textcolor{keywordflow}{or}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aace14087529910855e9ffc6a7202b9a8}{\_isdir}}(path2)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ exists\ =\ source\_is\_str\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (has\_magic(path1)\ \textcolor{keywordflow}{and}\ source\_is\_file)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ (\textcolor{keywordflow}{not}\ has\_magic(path1)\ \textcolor{keywordflow}{and}\ dest\_is\_dir\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ trailing\_sep(path1))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ paths2\ =\ other\_paths(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ paths1,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path2,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exists=exists,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flatten=\textcolor{keywordflow}{not}\ source\_is\_str,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ coros\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aaeeae2876a217aac6c9923e8beeeead6}{\_cp\_file}}(p1,\ p2,\ **kwargs)\ \textcolor{keywordflow}{for}\ p1,\ p2\ \textcolor{keywordflow}{in}\ zip(paths1,\ paths2)]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ result\ =\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ coros,\ batch\_size=batch\_size,\ return\_exceptions=\textcolor{keyword}{True},\ nofiles=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00438}00438\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ ex\ \textcolor{keywordflow}{in}\ filter(is\_exception,\ result):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ ==\ \textcolor{stringliteral}{"{}ignore"{}}\ \textcolor{keywordflow}{and}\ isinstance(ex,\ FileNotFoundError):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ex}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00443}00443\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00444}00444\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_pipe\_file(self,\ path,\ value,\ mode="{}overwrite"{},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00447}00447\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_pipe(self,\ path,\ value=None,\ batch\_size=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path,\ str):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ \{path:\ value\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ [self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a352f5c2b66f66003a1d2d87d761685fd}{\_pipe\_file}}(k,\ v,\ **kwargs)\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ path.items()],}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ batch\_size=batch\_size,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ nofiles=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00457}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a045d0a9a72db782a9fb041f8884cd8c5}{00457}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a045d0a9a72db782a9fb041f8884cd8c5}{\_process\_limits}}(self,\ url,\ start,\ end):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Helper\ for\ "{}Range"{}-\/based\ \_cat\_file"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ size\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ suff\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ start\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ start\ is\ negative\ and\ end\ None,\ end\ is\ the\ "{}suffix\ length"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ -\/start}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ suff\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ size\ \textcolor{keywordflow}{or}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(url))[\textcolor{stringliteral}{"{}size"{}}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ size\ +\ start}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ start\ =\ 0}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ suff:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ end\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ size\ \textcolor{keywordflow}{or}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(url))[\textcolor{stringliteral}{"{}size"{}}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ size\ +\ end}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ end\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ end\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(end,\ numbers.Integral):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ end\ -\/=\ 1\ \ \textcolor{comment}{\#\ bytes\ range\ is\ inclusive}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}bytes=\{start\}-\/\{end\}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00483}00483\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_cat\_file(self,\ path,\ start=None,\ end=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00486}00486\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_cat(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ self,\ path,\ recursive=False,\ on\_error="{}raise"{},\ batch\_size=None,\ **kwargs}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00488}00488\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ paths\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}(path,\ recursive=recursive)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ coros\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a3fc7f7f10a2f5c55a06312be4f76a9f0}{\_cat\_file}}(path,\ **kwargs)\ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ out\ =\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ coros,\ batch\_size=batch\_size,\ nofiles=\textcolor{keyword}{True},\ return\_exceptions=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ ==\ \textcolor{stringliteral}{"{}raise"{}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ ex\ =\ next(filter(is\_exception,\ out),\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ex:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ex}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ len(paths)\ >\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ isinstance(path,\ list)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ paths[0]\ !=\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ k:\ v}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ zip(paths,\ out)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ !=\ \textcolor{stringliteral}{"{}omit"{}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ is\_exception(v)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out[0]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00512}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aefb3ea6d72cf06a932775da228cd185e}{00512}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aefb3ea6d72cf06a932775da228cd185e}{\_cat\_ranges}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ paths,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ starts,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ ends,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ max\_gap=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ batch\_size=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ on\_error="{}return"{},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00521}00521\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Get\ the\ contents\ of\ byte\ ranges\ from\ one\ or\ more\ files}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00523}00523\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00524}00524\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00525}00525\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00526}00526\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ paths:\ list}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00527}00527\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ A\ list\ of\ of\ filepaths\ on\ this\ filesystems}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00528}00528\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ starts,\ ends:\ int\ or\ list}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00529}00529\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Bytes\ limits\ of\ the\ read.\ If\ using\ a\ single\ int,\ the\ same\ value\ will\ be}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00530}00530\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ used\ to\ read\ all\ the\ specified\ files.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00531}00531\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ on\_error:\ "{}return"{}\ or\ "{}raise"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00532}00532\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ "{}return"{}\ (default),\ any\ per-\/range\ exception\ is\ placed\ in\ the\ output}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00533}00533\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ list\ at\ the\ corresponding\ position.\ Otherwise\ the\ first\ such\ exception}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00534}00534\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ is\ raised.\ Matches\ \`{}\`{}AbstractFileSystem.cat\_ranges\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00535}00535\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ max\_gap\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ use\ utils.merge\_offset\_ranges}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(paths,\ list):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(starts,\ Iterable):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ starts\ =\ [starts]\ *\ len(paths)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(ends,\ Iterable):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ ends\ =\ [ends]\ *\ len(paths)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(starts)\ !=\ len(paths)\ \textcolor{keywordflow}{or}\ len(ends)\ !=\ len(paths):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ coros\ =\ [}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a3fc7f7f10a2f5c55a06312be4f76a9f0}{\_cat\_file}}(p,\ start=s,\ end=e,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p,\ s,\ e\ \textcolor{keywordflow}{in}\ zip(paths,\ starts,\ ends)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ out\ =\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ coros,\ batch\_size=batch\_size,\ nofiles=\textcolor{keyword}{True},\ return\_exceptions=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ !=\ \textcolor{stringliteral}{"{}return"{}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ ex\ =\ next(filter(is\_exception,\ out),\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ex\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ex}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00560}00560\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00561}00561\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_put\_file(self,\ lpath,\ rpath,\ mode="{}overwrite"{},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00564}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a9fe4a396645c472bfb70c066d29d3907}{00564}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a9fe4a396645c472bfb70c066d29d3907}{\_put}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ lpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ rpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ recursive=False,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ callback=DEFAULT\_CALLBACK,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ batch\_size=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ maxdepth=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00573}00573\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Copy\ file(s)\ from\ local.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00575}00575\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00576}00576\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Copies\ a\ specific\ file\ or\ tree\ of\ files\ (if\ recursive=True).\ If\ rpath}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00577}00577\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ends\ with\ a\ "{}/"{},\ it\ will\ be\ assumed\ to\ be\ a\ directory,\ and\ target\ files}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00578}00578\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ will\ go\ within.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00579}00579\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00580}00580\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ put\_file\ method\ will\ be\ called\ concurrently\ on\ a\ batch\ of\ files.\ The}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00581}00581\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ batch\_size\ option\ can\ configure\ the\ amount\ of\ futures\ that\ can\ be\ executed}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00582}00582\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ at\ the\ same\ time.\ If\ it\ is\ -\/1,\ then\ all\ the\ files\ will\ be\ uploaded\ concurrently.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00583}00583\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ can\ be\ set\ for\ this\ instance\ by\ passing\ "{}batch\_size"{}\ in\ the}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00584}00584\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ constructor,\ or\ for\ all\ instances\ by\ setting\ the\ "{}gather\_batch\_size"{}\ key}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00585}00585\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ in\ \`{}\`{}fsspec.config.conf\`{}\`{},\ falling\ back\ to\ 1/8th\ of\ the\ system\ limit\ .}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00586}00586\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(lpath,\ list)\ \textcolor{keywordflow}{and}\ isinstance(rpath,\ list):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ need\ to\ expand\ paths\ when\ both\ source\ and\ destination}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ provided\ as\ lists}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ rpaths\ =\ rpath}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ lpaths\ =\ lpath}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_str\ =\ isinstance(lpath,\ str)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\_is\_str:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lpath\ =\ make\_path\_posix(lpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ fs\ =\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{LocalFileSystem}}()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ lpaths\ =\ fs.expand\_path(lpath,\ recursive=recursive,\ maxdepth=maxdepth)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\_is\_str\ \textcolor{keywordflow}{and}\ (\textcolor{keywordflow}{not}\ recursive\ \textcolor{keywordflow}{or}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Non-\/recursive\ glob\ does\ not\ copy\ directories}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lpaths\ =\ [p\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ lpaths\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (trailing\_sep(p)\ \textcolor{keywordflow}{or}\ fs.isdir(p))]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ lpaths:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00603}00603\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_file\ =\ len(lpaths)\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ dest\_is\_dir\ =\ isinstance(rpath,\ str)\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ trailing\_sep(rpath)\ \textcolor{keywordflow}{or}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aace14087529910855e9ffc6a7202b9a8}{\_isdir}}(rpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00608}00608\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ rpath\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(rpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ exists\ =\ source\_is\_str\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (has\_magic(lpath)\ \textcolor{keywordflow}{and}\ source\_is\_file)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ (\textcolor{keywordflow}{not}\ has\_magic(lpath)\ \textcolor{keywordflow}{and}\ dest\_is\_dir\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ trailing\_sep(lpath))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ rpaths\ =\ other\_paths(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lpaths,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exists=exists,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flatten=\textcolor{keywordflow}{not}\ source\_is\_str,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00620}00620\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ is\_dir\ =\ \{l:\ os.path.isdir(l)\ \textcolor{keywordflow}{for}\ l\ \textcolor{keywordflow}{in}\ lpaths\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ rdirs\ =\ [r\ \textcolor{keywordflow}{for}\ l,\ r\ \textcolor{keywordflow}{in}\ zip(lpaths,\ rpaths)\ \textcolor{keywordflow}{if}\ is\_dir[l]]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ file\_pairs\ =\ [(l,\ r)\ \textcolor{keywordflow}{for}\ l,\ r\ \textcolor{keywordflow}{in}\ zip(lpaths,\ rpaths)\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_dir[l]]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00624}00624\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ await\ asyncio.gather(*[self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a74ab00f155da105dcb44b0de16c94f97}{\_makedirs}}(d,\ exist\_ok=\textcolor{keyword}{True})\ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ rdirs])}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00627}00627\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ coros\ =\ []}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ callback.set\_size(len(file\_pairs))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ lfile,\ rfile\ \textcolor{keywordflow}{in}\ file\_pairs:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ put\_file\ =\ callback.branch\_coro(self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_ad653c80aa2169a5b2c0521e11ea01b40}{\_put\_file}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ coros.append(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a81a6dab1343ec873f2324f15bc1cbedc}{put\_file}}(lfile,\ rfile,\ **kwargs))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00633}00633\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ coros,\ batch\_size=batch\_size,\ callback=callback}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00638}00638\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_get\_file(self,\ rpath,\ lpath,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00640}00640\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00641}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aae3e7f176b70851398dea8e4abe52b35}{00641}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aae3e7f176b70851398dea8e4abe52b35}{\_get}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ rpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ lpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ recursive=False,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ callback=DEFAULT\_CALLBACK,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ maxdepth=None,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00649}00649\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Copy\ file(s)\ to\ local.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00651}00651\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00652}00652\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Copies\ a\ specific\ file\ or\ tree\ of\ files\ (if\ recursive=True).\ If\ lpath}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00653}00653\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ends\ with\ a\ "{}/"{},\ it\ will\ be\ assumed\ to\ be\ a\ directory,\ and\ target\ files}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00654}00654\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ will\ go\ within.\ Can\ submit\ a\ list\ of\ paths,\ which\ may\ be\ glob-\/patterns}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00655}00655\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ will\ be\ expanded.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00656}00656\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00657}00657\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ get\_file\ method\ will\ be\ called\ concurrently\ on\ a\ batch\ of\ files.\ The}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00658}00658\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ batch\_size\ option\ can\ configure\ the\ amount\ of\ futures\ that\ can\ be\ executed}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00659}00659\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ at\ the\ same\ time.\ If\ it\ is\ -\/1,\ then\ all\ the\ files\ will\ be\ uploaded\ concurrently.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00660}00660\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ can\ be\ set\ for\ this\ instance\ by\ passing\ "{}batch\_size"{}\ in\ the}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00661}00661\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ constructor,\ or\ for\ all\ instances\ by\ setting\ the\ "{}gather\_batch\_size"{}\ key}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00662}00662\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ in\ \`{}\`{}fsspec.config.conf\`{}\`{},\ falling\ back\ to\ 1/8th\ of\ the\ system\ limit\ .}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00663}00663\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(lpath,\ list)\ \textcolor{keywordflow}{and}\ isinstance(rpath,\ list):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ need\ to\ expand\ paths\ when\ both\ source\ and\ destination}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ provided\ as\ lists}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ rpaths\ =\ rpath}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ lpaths\ =\ lpath}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_str\ =\ isinstance(rpath,\ str)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ First\ check\ for\ rpath\ trailing\ slash\ as\ \_strip\_protocol\ removes\ it.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ source\_not\_trailing\_sep\ =\ source\_is\_str\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ trailing\_sep(rpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ rpath\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(rpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ rpaths\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rpath,\ recursive=recursive,\ maxdepth=maxdepth}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ source\_is\_str\ \textcolor{keywordflow}{and}\ (\textcolor{keywordflow}{not}\ recursive\ \textcolor{keywordflow}{or}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Non-\/recursive\ glob\ does\ not\ copy\ directories}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rpaths\ =\ [}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ rpaths\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (trailing\_sep(p)\ \textcolor{keywordflow}{or}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aace14087529910855e9ffc6a7202b9a8}{\_isdir}}(p))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ rpaths:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00684}00684\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ lpath\ =\ make\_path\_posix(lpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ source\_is\_file\ =\ len(rpaths)\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ dest\_is\_dir\ =\ isinstance(lpath,\ str)\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ trailing\_sep(lpath)\ \textcolor{keywordflow}{or}\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{LocalFileSystem}}().\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a1bbaca88c5b5bc566feaa72d81d9cfe9}{isdir}}(lpath)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00690}00690\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ exists\ =\ source\_is\_str\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (has\_magic(rpath)\ \textcolor{keywordflow}{and}\ source\_is\_file)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ (\textcolor{keywordflow}{not}\ has\_magic(rpath)\ \textcolor{keywordflow}{and}\ dest\_is\_dir\ \textcolor{keywordflow}{and}\ source\_not\_trailing\_sep)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ lpaths\ =\ other\_paths(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rpaths,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lpath,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exists=exists,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flatten=\textcolor{keywordflow}{not}\ source\_is\_str,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00701}00701\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ [os.makedirs(os.path.dirname(lp),\ exist\_ok=\textcolor{keyword}{True})\ \textcolor{keywordflow}{for}\ lp\ \textcolor{keywordflow}{in}\ lpaths]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ batch\_size\ =\ kwargs.pop(\textcolor{stringliteral}{"{}batch\_size"{}},\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00704}00704\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ coros\ =\ []}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ callback.set\_size(len(lpaths))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ lpath,\ rpath\ \textcolor{keywordflow}{in}\ zip(lpaths,\ rpaths):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ get\_file\ =\ callback.branch\_coro(self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a2edf7cdbde0088a9521cc25be7fd899f}{\_get\_file}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ coros.append(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_abea57a816a645c8f7a9322c22ae8e0e1}{get\_file}}(rpath,\ lpath,\ **kwargs))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ coros,\ batch\_size=batch\_size,\ callback=callback}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00713}00713\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00714}00714\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_isfile(self,\ path):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path))[\textcolor{stringliteral}{"{}type"{}}]\ ==\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}:\ \ \textcolor{comment}{\#\ noqa:\ E722}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00719}00719\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00720}00720\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_isdir(self,\ path):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path))[\textcolor{stringliteral}{"{}type"{}}]\ ==\ \textcolor{stringliteral}{"{}directory"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00724}00724\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00725}00725\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00726}00726\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_size(self,\ path):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path)).\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4b5ea78c880b7d9fc761bf9211e88afc}{get}}(\textcolor{stringliteral}{"{}size"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00728}00728\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00729}00729\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_sizes(self,\ paths,\ batch\_size=None):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ batch\_size\ =\ batch\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a91f96b1a85458496a429a766369e3c8f}{batch\_size}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ await\ \_run\_coros\_in\_chunks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \ \ \ \ [self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a64aac0a0c19b7a8eaa30fe4c5a3e2aae}{\_size}}(p)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths],\ batch\_size=batch\_size}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00734}00734\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00735}00735\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_exists(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ FileNotFoundError:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00741}00741\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00742}00742\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_info(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00744}00744\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00745}00745\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_ls(self,\ path,\ detail=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00747}00747\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00748}00748\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_walk(self,\ path,\ maxdepth=None,\ topdown=True,\ on\_error="{}omit"{},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ maxdepth\ <\ 1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}maxdepth\ must\ be\ at\ least\ 1"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00751}00751\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ full\_dirs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ dirs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ files\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00756}00756\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ detail\ =\ kwargs.pop(\textcolor{stringliteral}{"{}detail"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ listing\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a0f247e72ffbfb752ccf82c4c3068ff4e}{\_ls}}(path,\ detail=\textcolor{keyword}{True},\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (FileNotFoundError,\ OSError)\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_error\ ==\ \textcolor{stringliteral}{"{}raise"{}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ callable(on\_error):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ on\_error(e)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ path,\ \{\},\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ path,\ [],\ []}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00770}00770\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ info\ \textcolor{keywordflow}{in}\ listing:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ each\ info\ name\ must\ be\ at\ least\ [path]/part\ ,\ but\ here}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ check\ also\ for\ names\ like\ [path]/part/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ pathname\ =\ info[\textcolor{stringliteral}{"{}name"{}}].rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ name\ =\ pathname.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[-\/1]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ info[\textcolor{stringliteral}{"{}type"{}}]\ ==\ \textcolor{stringliteral}{"{}directory"{}}\ \textcolor{keywordflow}{and}\ pathname\ !=\ path:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ do\ not\ include\ "{}self"{}\ path}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ full\_dirs[name]\ =\ pathname}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirs[name]\ =\ info}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ pathname\ ==\ path:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ file-\/like\ with\ same\ name\ as\ give\ path}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00782}00782\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ files[\textcolor{stringliteral}{"{}"{}}]\ =\ info}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ files[name]\ =\ info}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00785}00785\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ \ \ \ \ dirs\ =\ list(dirs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ \ \ \ \ files\ =\ list(files)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00789}00789\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ topdown:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Yield\ before\ recursion\ if\ walking\ top\ down}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ path,\ dirs,\ files}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00793}00793\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \ \ \ \ maxdepth\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ <\ 1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ topdown:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ path,\ dirs,\ files}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00800}00800\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ dirs:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{async}\ \textcolor{keywordflow}{for}\ \_\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a8d42212512842be53890954165cc92c6}{\_walk}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ full\_dirs[d],}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ maxdepth=maxdepth,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00805}00805\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ detail=detail,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ topdown=topdown,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \_}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00810}00810\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ topdown:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00812}00812\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Yield\ after\ recursion\ if\ walking\ bottom\ up}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ path,\ dirs,\ files}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00814}00814\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00815}00815\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_glob(self,\ path,\ maxdepth=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ maxdepth\ <\ 1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}maxdepth\ must\ be\ at\ least\ 1"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00818}00818\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00820}00820\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ seps\ =\ (os.path.sep,\ os.path.altsep)\ \textcolor{keywordflow}{if}\ os.path.altsep\ \textcolor{keywordflow}{else}\ (os.path.sep,)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ ends\_with\_sep\ =\ path.endswith(seps)\ \ \textcolor{comment}{\#\ \_strip\_protocol\ strips\ trailing\ slash}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ append\_slash\_to\_dirname\ =\ ends\_with\_sep\ \textcolor{keywordflow}{or}\ path.endswith(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ tuple(sep\ +\ \textcolor{stringliteral}{"{}**"{}}\ \textcolor{keywordflow}{for}\ sep\ \textcolor{keywordflow}{in}\ seps)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00826}00826\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ idx\_star\ =\ path.find(\textcolor{stringliteral}{"{}*"{}})\ \textcolor{keywordflow}{if}\ path.find(\textcolor{stringliteral}{"{}*"{}})\ >=\ 0\ \textcolor{keywordflow}{else}\ len(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ idx\_qmark\ =\ path.find(\textcolor{stringliteral}{"{}?"{}})\ \textcolor{keywordflow}{if}\ path.find(\textcolor{stringliteral}{"{}?"{}})\ >=\ 0\ \textcolor{keywordflow}{else}\ len(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ idx\_brace\ =\ path.find(\textcolor{stringliteral}{"{}["{}})\ \textcolor{keywordflow}{if}\ path.find(\textcolor{stringliteral}{"{}["{}})\ >=\ 0\ \textcolor{keywordflow}{else}\ len(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00830}00830\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ min\_idx\ =\ min(idx\_star,\ idx\_qmark,\ idx\_brace)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00832}00832\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ detail\ =\ kwargs.pop(\textcolor{stringliteral}{"{}detail"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ withdirs\ =\ kwargs.pop(\textcolor{stringliteral}{"{}withdirs"{}},\ \textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00835}00835\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ has\_magic(path):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aab96564780214e31c6f28cea15036c26}{\_exists}}(path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [path]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{path:\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path,\ **kwargs)\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00842}00842\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00843}00843\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00844}00844\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []\ \ \textcolor{comment}{\#\ glob\ of\ non-\/existent\ returns\ empty}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00845}00845\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00846}00846\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00847}00847\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{stringliteral}{"{}/"{}}\ \textcolor{keywordflow}{in}\ path[:min\_idx]:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00848}00848\ \ \ \ \ \ \ \ \ \ \ \ \ first\_wildcard\_idx\ =\ min\_idx}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00849}00849\ \ \ \ \ \ \ \ \ \ \ \ \ min\_idx\ =\ path[:min\_idx].rindex(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00850}00850\ \ \ \ \ \ \ \ \ \ \ \ \ root\ =\ path[}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00851}00851\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ :\ min\_idx\ +\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00852}00852\ \ \ \ \ \ \ \ \ \ \ \ \ ]\ \ \textcolor{comment}{\#\ everything\ up\ to\ the\ last\ /\ before\ the\ first\ wildcard}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ =\ path[}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ min\_idx\ +\ 1\ :\ first\_wildcard\_idx}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ \ \ \ \ ]\ \ \textcolor{comment}{\#\ stem\ between\ last\ "{}/"{}\ and\ first\ wildcard}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ \ \ \ \ depth\ =\ path[min\_idx\ +\ 1\ :].count(\textcolor{stringliteral}{"{}/"{}})\ +\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00858}00858\ \ \ \ \ \ \ \ \ \ \ \ \ root\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00859}00859\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ =\ path[:min\_idx]\ \ \textcolor{comment}{\#\ stem\ up\ to\ the\ first\ wildcard}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00860}00860\ \ \ \ \ \ \ \ \ \ \ \ \ depth\ =\ path[min\_idx\ +\ 1\ :].count(\textcolor{stringliteral}{"{}/"{}})\ +\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00861}00861\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00862}00862\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}**"{}}\ \textcolor{keywordflow}{in}\ path:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00863}00863\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00864}00864\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ idx\_double\_stars\ =\ path.find(\textcolor{stringliteral}{"{}**"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ depth\_double\_stars\ =\ path[idx\_double\_stars:].count(\textcolor{stringliteral}{"{}/"{}})\ +\ 1}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00866}00866\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ depth\ =\ depth\ -\/\ depth\_double\_stars\ +\ maxdepth}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ depth\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00869}00869\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Pass\ the\ filename\ stem\ as\ prefix=\ so\ backends\ that\ support\ it\ such\ as}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ gcsfs,\ s3fs\ and\ adlfs\ can\ filter\ server-\/side\ up\ to\ the\ first\ wildcard.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ prefix:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00873}00873\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}prefix"{}}]\ =\ prefix}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ allpaths\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a13a94673a52afa0d911fc0d54db5c313}{\_find}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ \ \ \ \ root,\ maxdepth=depth,\ withdirs=withdirs,\ detail=\textcolor{keyword}{True},\ **kwargs}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00877}00877\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ pattern\ =\ glob\_translate(path\ +\ (\textcolor{stringliteral}{"{}/"{}}\ \textcolor{keywordflow}{if}\ ends\_with\_sep\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ pattern\ =\ re.compile(pattern)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00880}00880\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00881}00881\ \ \ \ \ \ \ \ \ out\ =\ \{}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ \ \ \ \ p:\ info}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00883}00883\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p,\ info\ \textcolor{keywordflow}{in}\ sorted(allpaths.items())}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00884}00884\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pattern.match(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00885}00885\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ +\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00886}00886\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ append\_slash\_to\_dirname\ \textcolor{keywordflow}{and}\ info[\textcolor{stringliteral}{"{}type"{}}]\ ==\ \textcolor{stringliteral}{"{}directory"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00887}00887\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ p}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00888}00888\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00889}00889\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00890}00890\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00891}00891\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00892}00892\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00894}00894\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ list(out)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00895}00895\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00896}00896\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_du(self,\ path,\ total=True,\ maxdepth=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ sizes\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ async\ for?}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a13a94673a52afa0d911fc0d54db5c313}{\_find}}(path,\ maxdepth=maxdepth,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ \ \ \ \ info\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(f)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \ \ \ \ sizes[info[\textcolor{stringliteral}{"{}name"{}}]]\ =\ info[\textcolor{stringliteral}{"{}size"{}}]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00902}00902\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ total:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00903}00903\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sum(sizes.values())}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00905}00905\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sizes}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00906}00906\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00907}00907\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_find(self,\ path,\ maxdepth=None,\ withdirs=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00908}00908\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00909}00909\ \ \ \ \ \ \ \ \ out\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00910}00910\ \ \ \ \ \ \ \ \ detail\ =\ kwargs.pop(\textcolor{stringliteral}{"{}detail"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00911}00911\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00912}00912\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Add\ the\ root\ directory\ if\ withdirs\ is\ requested}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00913}00913\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ is\ needed\ for\ posix\ glob\ compliance}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ withdirs\ \textcolor{keywordflow}{and}\ path\ !=\ \textcolor{stringliteral}{"{}"{}}\ \textcolor{keywordflow}{and}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aace14087529910855e9ffc6a7202b9a8}{\_isdir}}(path):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ \ \ \ \ out[path]\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a4348249520d03ea181984e4224f13b3d}{\_info}}(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00916}00916\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00917}00917\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ async\ for?}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00918}00918\ \ \ \ \ \ \ \ \ \textcolor{keyword}{async}\ \textcolor{keywordflow}{for}\ \_,\ dirs,\ files\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a8d42212512842be53890954165cc92c6}{\_walk}}(path,\ maxdepth,\ detail=\textcolor{keyword}{True},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ withdirs:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00920}00920\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ files.update(dirs)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ \ \ \ \ out.update(\{info[\textcolor{stringliteral}{"{}name"{}}]:\ info\ \textcolor{keywordflow}{for}\ name,\ info\ \textcolor{keywordflow}{in}\ files.items()\})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00922}00922\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ out\ \textcolor{keywordflow}{and}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a41a985c2ef1f6bbaed90e9e77f14ab61}{\_isfile}}(path)):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ walk\ works\ on\ directories,\ but\ find\ should\ also\ return\ [path]}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ when\ path\ happens\ to\ be\ a\ file}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ \ \ \ \ out[path]\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ names\ =\ sorted(out)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00927}00927\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ detail:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00928}00928\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ names}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00930}00930\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{name:\ out[name]\ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ names\}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00931}00931\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00932}00932\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_expand\_path(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ self,\ path,\ recursive=False,\ maxdepth=None,\ assume\_literal=False}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00934}00934\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ maxdepth\ <\ 1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}maxdepth\ must\ be\ at\ least\ 1"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00937}00937\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path,\ str):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}([path],\ recursive,\ maxdepth)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ set()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ [self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a8d5cf60bb8a07c75db522d04cbcae6e7}{\_strip\_protocol}}(p)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ path]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ path:\ \ \textcolor{comment}{\#\ can\ gather\ here}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00944}00944\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ assume\_literal\ \textcolor{keywordflow}{and}\ has\_magic(p):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00945}00945\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ bit\ =\ set(await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7c27ac289370a197dc8fda86d061b036}{\_glob}}(p,\ maxdepth=maxdepth))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00946}00946\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ |=\ bit}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00947}00947\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ recursive:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00948}00948\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ glob\ call\ above\ expanded\ one\ depth\ so\ if\ maxdepth\ is\ defined}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00949}00949\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ then\ decrement\ it\ in\ expand\_path\ call\ below.\ If\ it\ is\ zero}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00950}00950\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ after\ decrementing\ then\ avoid\ expand\_path\ call.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00951}00951\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ maxdepth\ <=\ 1:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00952}00952\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00953}00953\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ |=\ set(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00954}00954\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a7b8247a28d83e8bb9034755a22ffd22d}{\_expand\_path}}(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00955}00955\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ list(bit),}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00956}00956\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ recursive=recursive,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00957}00957\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ maxdepth=maxdepth\ -\/\ 1\ \textcolor{keywordflow}{if}\ maxdepth\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00958}00958\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ assume\_literal=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00959}00959\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00960}00960\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00961}00961\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00962}00962\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ recursive:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00963}00963\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rec\ =\ set(await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_a13a94673a52afa0d911fc0d54db5c313}{\_find}}(p,\ maxdepth=maxdepth,\ withdirs=\textcolor{keyword}{True}))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00964}00964\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ |=\ rec}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00965}00965\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ out\ \textcolor{keywordflow}{and}\ (recursive\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}\ \textcolor{keywordflow}{or}\ (await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_async_file_system_aab96564780214e31c6f28cea15036c26}{\_exists}}(p))):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00966}00966\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ should\ only\ check\ once,\ for\ the\ root}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00967}00967\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out.add(p)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00968}00968\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ out:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00969}00969\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileNotFoundError(path)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00970}00970\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(out)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00971}00971\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00972}00972\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_mkdir(self,\ path,\ create\_parents=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00973}00973\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}\ \ \textcolor{comment}{\#\ not\ necessary\ to\ implement,\ may\ not\ have\ directories}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00974}00974\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00975}00975\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_makedirs(self,\ path,\ exist\_ok=False):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00976}00976\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}\ \ \textcolor{comment}{\#\ not\ necessary\ to\ implement,\ may\ not\ have\ directories}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00977}00977\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00978}00978\ \ \ \ \ \textcolor{keyword}{async\ def\ }open\_async(self,\ path,\ mode="{}rb"{},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}b"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ mode\ \textcolor{keywordflow}{or}\ kwargs.get(\textcolor{stringliteral}{"{}compression"{}}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00981}00981\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00982}00982\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00983}00983\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00984}00984\ \textcolor{keyword}{def\ }mirror\_sync\_methods(obj):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00985}00985\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Populate\ sync\ and\ async\ methods\ for\ obj}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00986}00986\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00987}00987\ \textcolor{stringliteral}{\ \ \ \ For\ each\ method\ will\ create\ a\ sync\ version\ if\ the\ name\ refers\ to\ an\ async\ method}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00988}00988\ \textcolor{stringliteral}{\ \ \ \ (coroutine)\ and\ there\ is\ no\ override\ in\ the\ child\ class;\ will\ create\ an\ async}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00989}00989\ \textcolor{stringliteral}{\ \ \ \ method\ for\ the\ corresponding\ sync\ method\ if\ there\ is\ no\ implementation.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00990}00990\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00991}00991\ \textcolor{stringliteral}{\ \ \ \ Uses\ the\ methods\ specified\ in}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00992}00992\ \textcolor{stringliteral}{\ \ \ \ -\/\ async\_methods:\ the\ set\ that\ an\ implementation\ is\ expected\ to\ provide}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00993}00993\ \textcolor{stringliteral}{\ \ \ \ -\/\ default\_async\_methods:\ that\ can\ be\ derived\ from\ their\ sync\ version\ in}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00994}00994\ \textcolor{stringliteral}{\ \ \ \ \ \ AbstractFileSystem}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00995}00995\ \textcolor{stringliteral}{\ \ \ \ -\/\ AsyncFileSystem:\ async-\/specific\ default\ coroutines}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00996}00996\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00997}00997\ \ \ \ \ \textcolor{keyword}{from}\ fsspec\ \textcolor{keyword}{import}\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00998}00998\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l00999}00999\ \ \ \ \ \textcolor{keywordflow}{for}\ method\ \textcolor{keywordflow}{in}\ set(async\_methods\ +\ dir(AsyncFileSystem)):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01000}01000\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ method.startswith(\textcolor{stringliteral}{"{}\_"{}}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01001}01001\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01002}01002\ \ \ \ \ \ \ \ \ smethod\ =\ method[1:]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01003}01003\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ private.match(method):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01004}01004\ \ \ \ \ \ \ \ \ \ \ \ \ isco\ =\ inspect.iscoroutinefunction(getattr(obj,\ method,\ \textcolor{keywordtype}{None}))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01005}01005\ \ \ \ \ \ \ \ \ \ \ \ \ unsync\ =\ getattr(getattr(obj,\ smethod,\ \textcolor{keyword}{False}),\ \textcolor{stringliteral}{"{}\_\_func\_\_"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01006}01006\ \ \ \ \ \ \ \ \ \ \ \ \ is\_default\ =\ unsync\ \textcolor{keywordflow}{is}\ getattr(AbstractFileSystem,\ smethod,\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01007}01007\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isco\ \textcolor{keywordflow}{and}\ is\_default:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01008}01008\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mth\ =\ sync\_wrapper(getattr(obj,\ method),\ obj=obj)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01009}01009\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ inspect.isasyncgenfunction(getattr(obj,\ method,\ \textcolor{keywordtype}{None}))\ \textcolor{keywordflow}{and}\ is\_default:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01010}01010\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mth\ =\ async\_gen\_wrapper(getattr(obj,\ method),\ obj=obj)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01011}01011\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01012}01012\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01013}01013\ \ \ \ \ \ \ \ \ \ \ \ \ setattr(obj,\ smethod,\ mth)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01014}01014\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ mth.\_\_doc\_\_:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01015}01015\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mth.\_\_doc\_\_\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01016}01016\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(AbstractFileSystem,\ smethod,\ \textcolor{keywordtype}{None}),\ \textcolor{stringliteral}{"{}\_\_doc\_\_"{}},\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01017}01017\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01018}01018\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01019}01019\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01020}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_f_s_spec_coroutine_cancel}{01020}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_f_s_spec_coroutine_cancel}{FSSpecCoroutineCancel}}(Exception):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01021}01021\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01022}01022\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01023}01023\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01024}01024\ \textcolor{keyword}{def\ }\_dump\_running\_tasks(}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01025}01025\ \ \ \ \ printout=True,\ cancel=True,\ exc=FSSpecCoroutineCancel,\ with\_task=False}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01026}01026\ ):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01027}01027\ \ \ \ \ \textcolor{keyword}{import}\ traceback}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01028}01028\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01029}01029\ \ \ \ \ tasks\ =\ [t\ \textcolor{keywordflow}{for}\ t\ \textcolor{keywordflow}{in}\ asyncio.tasks.all\_tasks(loop[0])\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ t.done()]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01030}01030\ \ \ \ \ \textcolor{keywordflow}{if}\ printout:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01031}01031\ \ \ \ \ \ \ \ \ [task.print\_stack()\ \textcolor{keywordflow}{for}\ task\ \textcolor{keywordflow}{in}\ tasks]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01032}01032\ \ \ \ \ out\ =\ [}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01033}01033\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01034}01034\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}locals"{}}:\ task.\_coro.cr\_frame.f\_locals,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01035}01035\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}file"{}}:\ task.\_coro.cr\_frame.f\_code.co\_filename,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01036}01036\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}firstline"{}}:\ task.\_coro.cr\_frame.f\_code.co\_firstlineno,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01037}01037\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}linelo"{}}:\ task.\_coro.cr\_frame.f\_lineno,}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01038}01038\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}stack"{}}:\ traceback.format\_stack(task.\_coro.cr\_frame),}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01039}01039\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}task"{}}:\ task\ \textcolor{keywordflow}{if}\ with\_task\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01040}01040\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01041}01041\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ task\ \textcolor{keywordflow}{in}\ tasks}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01042}01042\ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01043}01043\ \ \ \ \ \textcolor{keywordflow}{if}\ cancel:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01044}01044\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ t\ \textcolor{keywordflow}{in}\ tasks:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01045}01045\ \ \ \ \ \ \ \ \ \ \ \ \ cbs\ =\ t.\_callbacks}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01046}01046\ \ \ \ \ \ \ \ \ \ \ \ \ t.cancel()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01047}01047\ \ \ \ \ \ \ \ \ \ \ \ \ asyncio.futures.Future.set\_exception(t,\ exc)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01048}01048\ \ \ \ \ \ \ \ \ \ \ \ \ asyncio.futures.Future.cancel(t)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01049}01049\ \ \ \ \ \ \ \ \ \ \ \ \ [cb[0](t)\ \textcolor{keywordflow}{for}\ cb\ \textcolor{keywordflow}{in}\ cbs]\ \ \textcolor{comment}{\#\ cancels\ any\ dependent\ concurrent.futures}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01050}01050\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01051}01051\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t.\_coro.throw(exc)\ \ \textcolor{comment}{\#\ exits\ coro,\ unless\ explicitly\ handled}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01052}01052\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ exc:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01053}01053\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01054}01054\ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01055}01055\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01056}01056\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01057}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{01057}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{AbstractAsyncStreamedFile}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file}{AbstractBufferedFile}}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01058}01058\ \ \ \ \ \textcolor{comment}{\#\ no\ read\ buffering,\ and\ always\ auto-\/commit}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01059}01059\ \ \ \ \ \textcolor{comment}{\#\ TODO:\ readahead\ might\ still\ be\ useful\ here,\ but\ needs\ async\ version}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01060}01060\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01061}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a9eec855db0a4ba9fbca04d9df26bcce4}{01061}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a9eec855db0a4ba9fbca04d9df26bcce4}{read}}(self,\ length=-\/1):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01062}01062\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01063}01063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ data\ from\ cache,\ or\ fetch\ pieces\ as\ necessary}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01064}01064\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01065}01065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01066}01066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01067}01067\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ length:\ int\ (-\/1)}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01068}01068\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Number\ of\ bytes\ to\ read;\ if\ <0,\ all\ remaining\ bytes.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01069}01069\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01070}01070\ \ \ \ \ \ \ \ \ length\ =\ -\/1\ \textcolor{keywordflow}{if}\ length\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ int(length)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01071}01071\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{mode}}\ !=\ \textcolor{stringliteral}{"{}rb"{}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01072}01072\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}File\ not\ in\ read\ mode"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01073}01073\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ length\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01074}01074\ \ \ \ \ \ \ \ \ \ \ \ \ length\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_ac622243b6ec6164e9c37d8e6a7bbbc27}{size}}\ -\/\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a1a09a4376e205336fca428c73ca6c401}{loc}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01075}01075\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01076}01076\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}I/O\ operation\ on\ closed\ file."{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01077}01077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ length\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01078}01078\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ don't\ even\ bother\ calling\ fetch}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01079}01079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01080}01080\ \ \ \ \ \ \ \ \ out\ =\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af0422232a3f2d0e258842e813bbb8d83}{\_fetch\_range}}(self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a1a09a4376e205336fca428c73ca6c401}{loc}},\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a1a09a4376e205336fca428c73ca6c401}{loc}}\ +\ length)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01081}01081\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a1a09a4376e205336fca428c73ca6c401}{loc}}\ +=\ len(out)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01082}01082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01083}01083\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01084}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a75d5190ed3f16dd436e3dccb62744150}{01084}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a75d5190ed3f16dd436e3dccb62744150}{write}}(self,\ data):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01085}01085\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01086}01086\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Write\ data\ to\ buffer.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01087}01087\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01088}01088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Buffer\ only\ sent\ on\ flush()\ or\ if\ buffer\ is\ greater\ than}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01089}01089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ or\ equal\ to\ blocksize.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01090}01090\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01091}01091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01092}01092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01093}01093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ data:\ bytes}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01094}01094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Set\ of\ bytes\ to\ be\ written.}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01095}01095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01096}01096\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{mode}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}wb"{}},\ \textcolor{stringliteral}{"{}ab"{}}\}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01097}01097\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}File\ not\ in\ write\ mode"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01098}01098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01099}01099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}I/O\ operation\ on\ closed\ file."{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01100}01100\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{forced}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01101}01101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}This\ file\ has\ been\ force-\/flushed,\ can\ only\ close"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01102}01102\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{buffer}}.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a75d5190ed3f16dd436e3dccb62744150}{write}}(data)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01103}01103\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a1a09a4376e205336fca428c73ca6c401}{loc}}\ +=\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01104}01104\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{buffer}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a46dce4a6ddba88790f28109bbae1dee9}{tell}}()\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01105}01105\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af07a80959ceac4477373442a413f6f2d}{flush}}()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01106}01106\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01107}01107\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01108}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_acb8554ed694ad1425a69abbaeca0ced0}{01108}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_acb8554ed694ad1425a69abbaeca0ced0}{close}}(self):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01109}01109\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Close\ file}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01110}01110\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01111}01111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Finalizes\ writes,\ discards\ cache}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01112}01112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01113}01113\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(self,\ \textcolor{stringliteral}{"{}\_unclosable"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01114}01114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01115}01115\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01116}01116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01117}01117\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{mode}}\ ==\ \textcolor{stringliteral}{"{}rb"{}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01118}01118\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{cache}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01119}01119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01120}01120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{forced}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01121}01121\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af07a80959ceac4477373442a413f6f2d}{flush}}(force=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01122}01122\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01123}01123\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01124}01124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.invalidate\_cache(self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{path}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01125}01125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.invalidate\_cache(self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_parent(self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{path}}))}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01126}01126\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01127}01127\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01128}01128\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01129}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af07a80959ceac4477373442a413f6f2d}{01129}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af07a80959ceac4477373442a413f6f2d}{flush}}(self,\ force=False):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01130}01130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01131}01131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Flush\ on\ closed\ file"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01132}01132\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ force\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{forced}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01133}01133\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Force\ flush\ cannot\ be\ called\ more\ than\ once"{}})}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01134}01134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ force:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01135}01135\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{forced}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01136}01136\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01137}01137\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{mode}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}wb"{}},\ \textcolor{stringliteral}{"{}ab"{}}\}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01138}01138\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ no-\/op\ to\ flush\ on\ read-\/mode}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01139}01139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01140}01140\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01141}01141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ force\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{buffer}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a46dce4a6ddba88790f28109bbae1dee9}{tell}}()\ <\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{blocksize}}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01142}01142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Defer\ write\ on\ small\ block}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01143}01143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01144}01144\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01145}01145\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{offset}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01146}01146\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Initialize\ a\ multipart\ upload}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01147}01147\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{offset}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01148}01148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01149}01149\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a6dc6903d100fec3aaf3840a5fec4f134}{\_initiate\_upload}}()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01150}01150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01151}01151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{closed}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01152}01152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01153}01153\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01154}01154\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_abb1fbcd0dfce5c7a3d0dfdf40e6215f1}{\_upload\_chunk}}(final=force)\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01155}01155\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{offset}}\ +=\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{buffer}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a70317676eee3ada3ebbcdd502b43e839}{seek}}(0,\ 2)}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01156}01156\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file}{buffer}}\ =\ io.BytesIO()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01157}01157\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01158}01158\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aenter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01159}01159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01160}01160\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01161}01161\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_aexit\_\_(self,\ exc\_type,\ exc\_val,\ exc\_tb):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01162}01162\ \ \ \ \ \ \ \ \ await\ self.\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_acb8554ed694ad1425a69abbaeca0ced0}{close}}()}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01163}01163\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01164}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af0422232a3f2d0e258842e813bbb8d83}{01164}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_af0422232a3f2d0e258842e813bbb8d83}{\_fetch\_range}}(self,\ start,\ end):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01165}01165\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01166}01166\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01167}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a6dc6903d100fec3aaf3840a5fec4f134}{01167}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_a6dc6903d100fec3aaf3840a5fec4f134}{\_initiate\_upload}}(self):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01168}01168\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01169}01169\ }
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01170}\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_abb1fbcd0dfce5c7a3d0dfdf40e6215f1}{01170}}\ \ \ \ \ \textcolor{keyword}{async\ def\ }\doxymbox{\hyperlink{classfsspec_1_1asyn_1_1_abstract_async_streamed_file_abb1fbcd0dfce5c7a3d0dfdf40e6215f1}{\_upload\_chunk}}(self,\ final=False):}
+\DoxyCodeLine{\Hypertarget{asyn_8py_source_l01171}01171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+
+\end{DoxyCode}

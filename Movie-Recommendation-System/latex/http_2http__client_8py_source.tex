@@ -1,0 +1,431 @@
+\doxysection{http\+\_\+client.\+py}
+\hypertarget{http_2http__client_8py_source}{}\label{http_2http__client_8py_source}\index{venv/lib/python3.13/site-\/packages/redis/http/http\_client.py@{venv/lib/python3.13/site-\/packages/redis/http/http\_client.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00003}00003\ \textcolor{keyword}{import}\ base64}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00004}00004\ \textcolor{keyword}{import}\ gzip}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00005}00005\ \textcolor{keyword}{import}\ json}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00006}00006\ \textcolor{keyword}{import}\ ssl}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00007}00007\ \textcolor{keyword}{import}\ zlib}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00008}00008\ \textcolor{keyword}{from}\ dataclasses\ \textcolor{keyword}{import}\ dataclass}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00009}00009\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ Any,\ Dict,\ Mapping,\ Optional,\ Tuple,\ Union}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceurllib_1_1error}{urllib.error}}\ \textcolor{keyword}{import}\ HTTPError,\ URLError}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00011}00011\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ urlencode,\ urljoin}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceurllib_1_1request}{urllib.request}}\ \textcolor{keyword}{import}\ Request,\ urlopen}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00013}00013\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00014}00014\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{"{}HttpClient"{}},\ \textcolor{stringliteral}{"{}HttpResponse"{}},\ \textcolor{stringliteral}{"{}HttpError"{}},\ \textcolor{stringliteral}{"{}DEFAULT\_TIMEOUT"{}}]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1backoff}{redis.backoff}}\ \textcolor{keyword}{import}\ ExponentialWithJitterBackoff}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1retry}{redis.retry}}\ \textcolor{keyword}{import}\ Retry}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1utils}{redis.utils}}\ \textcolor{keyword}{import}\ dummy\_fail}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00020}00020\ DEFAULT\_USER\_AGENT\ =\ \textcolor{stringliteral}{"{}HttpClient/1.0\ (+https://example.invalid)"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00021}00021\ DEFAULT\_TIMEOUT\ =\ 30.0}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00022}00022\ RETRY\_STATUS\_CODES\ =\ \{429,\ 500,\ 502,\ 503,\ 504\}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00025}00025\ \textcolor{preprocessor}{@dataclass}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00026}\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response}{00026}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response}{HttpResponse}}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00027}00027\ \ \ \ \ status:\ int}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00028}00028\ \ \ \ \ headers:\ Dict[str,\ str]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00029}00029\ \ \ \ \ url:\ str}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00030}00030\ \ \ \ \ content:\ bytes}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{def\ }text(self,\ encoding:\ Optional[str]\ =\ \textcolor{keywordtype}{None})\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ enc\ =\ encoding\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response_a3051ffadef6ac79cc8d01fb3a1b5ee76}{\_get\_encoding}}()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.content.decode(enc,\ errors=\textcolor{stringliteral}{"{}replace"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00036}00036\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacejson}{json}}(self)\ -\/>\ Any:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ json.loads(self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response_a90bb380ce27c51e05375c53683496db9}{text}}(encoding=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response_a3051ffadef6ac79cc8d01fb3a1b5ee76}{\_get\_encoding}}()))}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00039}00039\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_encoding(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Try\ to\ infer\ encoding\ from\ headers;\ default\ to\ utf-\/8}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ ctype\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response_a55648522a30abf50b21b7e24a8b17705}{headers}}.get(\textcolor{stringliteral}{"{}content-\/type"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Example:\ application/json;\ charset=utf-\/8}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ part\ \textcolor{keywordflow}{in}\ ctype.split(\textcolor{stringliteral}{"{};"{}}):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ part.strip()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p.lower().startswith(\textcolor{stringliteral}{"{}charset="{}}):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ p.split(\textcolor{stringliteral}{"{}="{}},\ 1)[1].strip()\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}utf-\/8"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}utf-\/8"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00050}\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error}{00050}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error}{HttpError}}(Exception):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00051}00051\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ status:\ int,\ url:\ str,\ message:\ Optional[str]\ =\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error_aa2de47a6d0662ba604a6f3532b13fbb9}{status}}\ =\ status}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error_a1666363b05ba912b0f9ad8684e28bd13}{url}}\ =\ url}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error_afdc20dd5c951cdca92ff460fbd39f209}{message}}\ =\ message\ \textcolor{keywordflow}{or}\ f\textcolor{stringliteral}{"{}HTTP\ \{status\}\ for\ \{url\}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error_afdc20dd5c951cdca92ff460fbd39f209}{message}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00058}\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client}{00058}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client}{HttpClient}}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00059}00059\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00060}00060\ \textcolor{stringliteral}{\ \ \ \ A\ lightweight\ HTTP\ client\ for\ REST\ API\ calls.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00063}\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a2dc1652ba5e357c923c78dbbbc7d4cdb}{00063}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a2dc1652ba5e357c923c78dbbbc7d4cdb}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ base\_url:\ str\ =\ \textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ timeout:\ float\ =\ DEFAULT\_TIMEOUT,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ retry:\ Retry\ =\ \doxymbox{\hyperlink{classredis_1_1retry_1_1_retry}{Retry}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ backoff=\doxymbox{\hyperlink{classredis_1_1backoff_1_1_exponential_with_jitter_backoff}{ExponentialWithJitterBackoff}}(base=1,\ cap=10),\ retries=3}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ verify\_tls:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TLS\ verification\ (server)\ options}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ ca\_file:\ Optional[str]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ ca\_path:\ Optional[str]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ ca\_data:\ Optional[Union[str,\ bytes]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Mutual\ TLS\ (client\ cert)\ options}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ client\_cert\_file:\ Optional[str]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ client\_key\_file:\ Optional[str]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ client\_key\_password:\ Optional[str]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ auth\_basic:\ Optional[Tuple[str,\ str]]\ =\ \textcolor{keywordtype}{None},\ \ \textcolor{comment}{\#\ (username,\ password)}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ user\_agent:\ str\ =\ DEFAULT\_USER\_AGENT,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00082}00082\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Initialize\ a\ new\ HTTP\ client\ instance.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00085}00085\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Args:}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ base\_url:\ Base\ URL\ for\ all\ requests.\ Will\ be\ prefixed\ to\ all\ paths.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ headers:\ Default\ headers\ to\ include\ in\ all\ requests.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ timeout:\ Default\ timeout\ in\ seconds\ for\ requests.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ retry:\ Retry\ configuration\ for\ failed\ requests.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ verify\_tls:\ Whether\ to\ verify\ TLS\ certificates.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ ca\_file:\ Path\ to\ CA\ certificate\ file\ for\ TLS\ verification.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ ca\_path:\ Path\ to\ a\ directory\ containing\ CA\ certificates.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ ca\_data:\ CA\ certificate\ data\ as\ string\ or\ bytes.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ client\_cert\_file:\ Path\ to\ client\ certificate\ for\ mutual\ TLS.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ client\_key\_file:\ Path\ to\ a\ client\ private\ key\ for\ mutual\ TLS.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ client\_key\_password:\ Password\ for\ an\ encrypted\ client\ private\ key.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ auth\_basic:\ Tuple\ of\ (username,\ password)\ for\ HTTP\ basic\ auth.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ user\_agent:\ User-\/Agent\ header\ value\ for\ requests.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00100}00100\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ client\ supports\ both\ regular\ HTTPS\ with\ server\ verification\ and\ mutual\ TLS}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ authentication.\ For\ server\ verification,\ provide\ CA\ certificate\ information\ via}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ca\_file,\ ca\_path\ or\ ca\_data.\ For\ mutual\ TLS,\ additionally\ provide\ a\ client}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ certificate\ and\ key\ via\ client\_cert\_file\ and\ client\_key\_file.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ad56664f7cac7ba41250f39998b636837}{base\_url}}\ =\ (}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ base\_url.rstrip()\ +\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ base\_url\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ base\_url.endswith(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ base\_url}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_aae848c153b29da8b9bee299d8c675af8}{\_default\_headers}}\ =\ \{k.lower():\ v\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ (headers\ \textcolor{keywordflow}{or}\ \{\}).items()\}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_acb5484c2b9b8a5fe606170e2f0e832b0}{timeout}}\ =\ timeout}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a36039f11e37b85b37040bf0da3221a67}{retry}}\ =\ retry}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a36039f11e37b85b37040bf0da3221a67}{retry}}.update\_supported\_errors((HTTPError,\ URLError,\ ssl.SSLError))}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a9000b40839e70009befc49ba453ca0c2}{verify\_tls}}\ =\ verify\_tls}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TLS\ settings}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a5ce6f326a523feca09c8eb793f318d57}{ca\_file}}\ =\ ca\_file}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_aa253d3409bb0941d01382f91f70e30e4}{ca\_path}}\ =\ ca\_path}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a5cdfc74ba754c029f3764122a17745dc}{ca\_data}}\ =\ ca\_data}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae56cc67df76b99f4d77f4a40343f7eb2}{client\_cert\_file}}\ =\ client\_cert\_file}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae752403276cdd6609ac9cb1ea91c0c15}{client\_key\_file}}\ =\ client\_key\_file}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a461f16f81c24c8fe49cd77eb11720f8a}{client\_key\_password}}\ =\ client\_key\_password}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a365172e06d72dbe0612daeadbaf30fa6}{auth\_basic}}\ =\ auth\_basic}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a2864f731ce468457146157ad5397069b}{user\_agent}}\ =\ user\_agent}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00128}00128\ \ \ \ \ \textcolor{comment}{\#\ Public\ JSON-\/centric\ helpers}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00129}00129\ \ \ \ \ \textcolor{keyword}{def\ }get(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00138}00138\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ac8fe36957c150d4db4d690482e3c7473}{\_json\_call}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}GET"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ body=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ expect\_json=expect\_json,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00149}00149\ \ \ \ \ \textcolor{keyword}{def\ }delete(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00158}00158\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ac8fe36957c150d4db4d690482e3c7473}{\_json\_call}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DELETE"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ body=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ expect\_json=expect\_json,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00169}00169\ \ \ \ \ \textcolor{keyword}{def\ }post(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ json\_body:\ Optional[Any]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ data:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00180}00180\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ac8fe36957c150d4db4d690482e3c7473}{\_json\_call}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}POST"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ body=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a77c1ad0cd73c5118b2270fcd272196c7}{\_prepare\_body}}(json\_body=json\_body,\ data=data),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ expect\_json=expect\_json,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00191}00191\ \ \ \ \ \textcolor{keyword}{def\ }put(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ json\_body:\ Optional[Any]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ data:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00202}00202\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ac8fe36957c150d4db4d690482e3c7473}{\_json\_call}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PUT"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ body=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a77c1ad0cd73c5118b2270fcd272196c7}{\_prepare\_body}}(json\_body=json\_body,\ data=data),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ expect\_json=expect\_json,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00212}00212\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00213}00213\ \ \ \ \ \textcolor{keyword}{def\ }patch(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ json\_body:\ Optional[Any]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ data:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00224}00224\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ac8fe36957c150d4db4d690482e3c7473}{\_json\_call}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PATCH"{}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ body=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a77c1ad0cd73c5118b2270fcd272196c7}{\_prepare\_body}}(json\_body=json\_body,\ data=data),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ expect\_json=expect\_json,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00235}00235\ \ \ \ \ \textcolor{comment}{\#\ Low-\/level\ request}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00236}00236\ \ \ \ \ \textcolor{keyword}{def\ }request(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ method:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ body:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00246}00246\ \ \ \ \ )\ -\/>\ HttpResponse:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ url\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a516222c9b85898371fcf5a64d0a470f5}{\_build\_url}}(path,\ params)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ all\_headers\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_aa7be55c339628439867391ae1d2d6de5}{\_prepare\_headers}}(headers,\ body)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ data\ =\ body.encode(\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keywordflow}{if}\ isinstance(body,\ str)\ \textcolor{keywordflow}{else}\ body}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00250}00250\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ req\ =\ Request(url=url,\ method=method.upper(),\ data=data,\ headers=all\_headers)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ context:\ Optional[ssl.SSLContext]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ url.lower().startswith(\textcolor{stringliteral}{"{}https"{}}):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a9000b40839e70009befc49ba453ca0c2}{verify\_tls}}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ provided\ CA\ material\ if\ any;\ fall\ back\ to\ system\ defaults}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context\ =\ ssl.create\_default\_context(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cafile=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a5ce6f326a523feca09c8eb793f318d57}{ca\_file}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ capath=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_aa253d3409bb0941d01382f91f70e30e4}{ca\_path}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cadata=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a5cdfc74ba754c029f3764122a17745dc}{ca\_data}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Load\ client\ certificate\ for\ mTLS\ if\ configured}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae56cc67df76b99f4d77f4a40343f7eb2}{client\_cert\_file}}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_cert\_chain(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ certfile=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae56cc67df76b99f4d77f4a40343f7eb2}{client\_cert\_file}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ keyfile=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae752403276cdd6609ac9cb1ea91c0c15}{client\_key\_file}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ password=self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a461f16f81c24c8fe49cd77eb11720f8a}{client\_key\_password}},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Verification\ disabled}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context\ =\ ssl.create\_default\_context()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.check\_hostname\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.verify\_mode\ =\ ssl.CERT\_NONE}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a36039f11e37b85b37040bf0da3221a67}{retry}}.call\_with\_retry(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{lambda}:\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a1a6a4edc0ba07d65b8274608695e67ff}{\_make\_request}}(req,\ context=context,\ timeout=timeout),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{lambda}\ \_:\ dummy\_fail(),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{lambda}\ error:\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a1e1e01cbd5fb722b2bada1f0b5098cce}{\_is\_retryable\_http\_error}}(error),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ HTTPError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Read\ error\ body,\ build\ response,\ and\ decide\ on\ retry}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ err\_body\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ err\_body\ =\ e.read()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ headers\_map\ =\ \{k.lower():\ v\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ (e.headers\ \textcolor{keywordflow}{or}\ \{\}).items()\}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ err\_body\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae2f5fd51a8600fe7fd81611ad8fd0387}{\_maybe\_decompress}}(err\_body,\ headers\_map)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ status\ =\ getattr(e,\ \textcolor{stringliteral}{"{}code"{}},\ 0)\ \textcolor{keywordflow}{or}\ 0}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ \doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response}{HttpResponse}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ status=status,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers\_map,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=url,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ content=err\_body,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00299}00299\ \ \ \ \ \textcolor{keyword}{def\ }\_make\_request(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ request:\ Request,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ context:\ Optional[ssl.SSLContext]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00304}00304\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ urlopen(request,\ timeout=timeout\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_acb5484c2b9b8a5fe606170e2f0e832b0}{timeout}},\ context=context)\ \textcolor{keyword}{as}\ resp:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ raw\ =\ resp.read()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ headers\_map\ =\ \{k.lower():\ v\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ resp.headers.items()\}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ raw\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ae2f5fd51a8600fe7fd81611ad8fd0387}{\_maybe\_decompress}}(raw,\ headers\_map)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_response}{HttpResponse}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ status=resp.status,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers\_map,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=resp.geturl(),}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ content=raw,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00316}00316\ \ \ \ \ \textcolor{keyword}{def\ }\_is\_retryable\_http\_error(self,\ error:\ Exception)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(error,\ HTTPError):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ad8f1917a5ecf89e765ad4126c4f6521b}{\_should\_retry\_status}}(error.code)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00321}00321\ \ \ \ \ \textcolor{comment}{\#\ Internal\ utilities}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00322}00322\ \ \ \ \ \textcolor{keyword}{def\ }\_json\_call(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ method:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ headers:\ Optional[Mapping[str,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ body:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ expect\_json:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00333}00333\ \ \ \ \ )\ -\/>\ Union[HttpResponse,\ Any]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ resp\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a146c0c5defb6d7de79806b583e019d0d}{request}}(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ method=method,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ path=path,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ params=params,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ headers=headers,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ body=body,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ timeout=timeout,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (200\ <=\ resp.status\ <\ 400):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_error}{HttpError}}(resp.status,\ resp.url,\ resp.text())}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ expect\_json:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ resp.json()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ resp}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00348}00348\ \ \ \ \ \textcolor{keyword}{def\ }\_prepare\_body(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ self,\ json\_body:\ Optional[Any]\ =\ \textcolor{keywordtype}{None},\ data:\ Optional[Union[bytes,\ str]]\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00350}00350\ \ \ \ \ )\ -\/>\ Optional[Union[bytes,\ str]]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ json\_body\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ data\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Provide\ either\ json\_body\ or\ data,\ not\ both."{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ json\_body\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ json.dumps(json\_body,\ ensure\_ascii=\textcolor{keyword}{False},\ separators=(\textcolor{stringliteral}{"{},"{}},\ \textcolor{stringliteral}{"{}:"{}}))}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00356}00356\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00357}00357\ \ \ \ \ \textcolor{keyword}{def\ }\_build\_url(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ path:\ str,}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ params:\ Optional[}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ Mapping[str,\ Union[\textcolor{keywordtype}{None},\ str,\ int,\ float,\ bool,\ list,\ tuple]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ ]\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00363}00363\ \ \ \ \ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ url\ =\ urljoin(self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_ad56664f7cac7ba41250f39998b636837}{base\_url}}\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}},\ path)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ params:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urlencode\ with\ doseq=True\ supports\ list/tuple\ values}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ query\ =\ urlencode(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{k:\ v\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ params.items()\ \textcolor{keywordflow}{if}\ v\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\},\ doseq=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ separator\ =\ \textcolor{stringliteral}{"{}\&"{}}\ \textcolor{keywordflow}{if}\ (\textcolor{stringliteral}{"{}?"{}}\ \textcolor{keywordflow}{in}\ url)\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}?"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ url\ =\ f\textcolor{stringliteral}{"{}\{url\}\{separator\}\{query\}"{}}\ \textcolor{keywordflow}{if}\ query\ \textcolor{keywordflow}{else}\ url}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ url}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00373}00373\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00374}00374\ \ \ \ \ \textcolor{keyword}{def\ }\_prepare\_headers(}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ self,\ headers:\ Optional[Mapping[str,\ str]],\ body:\ Optional[Union[bytes,\ str]]}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00376}00376\ \ \ \ \ )\ -\/>\ Dict[str,\ str]:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Start\ with\ defaults}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ prepared:\ Dict[str,\ str]\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ prepared.update(self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_aae848c153b29da8b9bee299d8c675af8}{\_default\_headers}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00380}00380\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Standard\ defaults\ for\ JSON\ REST\ usage}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ prepared.setdefault(\textcolor{stringliteral}{"{}accept"{}},\ \textcolor{stringliteral}{"{}application/json"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ prepared.setdefault(\textcolor{stringliteral}{"{}user-\/agent"{}},\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a2864f731ce468457146157ad5397069b}{user\_agent}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ will\ send\ gzip\ accept-\/encoding;\ handle\ decompression\ manually}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ prepared.setdefault(\textcolor{stringliteral}{"{}accept-\/encoding"{}},\ \textcolor{stringliteral}{"{}gzip,\ deflate"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00386}00386\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ a\ string\ body\ and\ content-\/type\ not\ specified,\ assume\ JSON}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ body\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ isinstance(body,\ str):}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ prepared.setdefault(\textcolor{stringliteral}{"{}content-\/type"{}},\ \textcolor{stringliteral}{"{}application/json;\ charset=utf-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Basic\ authentication\ if\ provided\ and\ not\ overridden}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a365172e06d72dbe0612daeadbaf30fa6}{auth\_basic}}\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}authorization"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ prepared:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ user,\ pwd\ =\ self.\doxymbox{\hyperlink{classredis_1_1http_1_1http__client_1_1_http_client_a365172e06d72dbe0612daeadbaf30fa6}{auth\_basic}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ base64.b64encode(f\textcolor{stringliteral}{"{}\{user\}:\{pwd\}"{}}.encode(\textcolor{stringliteral}{"{}utf-\/8"{}})).decode(\textcolor{stringliteral}{"{}ascii"{}})}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ prepared[\textcolor{stringliteral}{"{}authorization"{}}]\ =\ f\textcolor{stringliteral}{"{}Basic\ \{token\}"{}}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00396}00396\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Merge\ per-\/call\ headers\ (case-\/insensitive)}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ headers:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ headers.items():}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prepared[k.lower()]\ =\ v}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00401}00401\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urllib\ expects\ header\ keys\ in\ canonical\ capitalization\ sometimes;\ but\ it’s\ tolerant.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We'll\ return\ as\ provided;\ urllib\ will\ handle\ it.}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ prepared}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00406}00406\ \ \ \ \ \textcolor{keyword}{def\ }\_should\_retry\_status(self,\ status:\ int)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ status\ \textcolor{keywordflow}{in}\ RETRY\_STATUS\_CODES}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00408}00408\ }
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00409}00409\ \ \ \ \ \textcolor{keyword}{def\ }\_maybe\_decompress(self,\ content:\ bytes,\ headers:\ Mapping[str,\ str])\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ content:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ content}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ encoding\ =\ (headers.get(\textcolor{stringliteral}{"{}content-\/encoding"{}})\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}}).lower()}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}gzip"{}}\ \textcolor{keywordflow}{in}\ encoding:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ gzip.decompress(content)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}deflate"{}}\ \textcolor{keywordflow}{in}\ encoding:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Try\ raw\ deflate,\ then\ zlib-\/wrapped}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ zlib.decompress(content,\ -\/zlib.MAX\_WBITS)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ zlib.error:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ zlib.decompress(content)}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ decompression\ fails,\ return\ original\ bytes}}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ content}
+\DoxyCodeLine{\Hypertarget{http_2http__client_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ content}
+
+\end{DoxyCode}

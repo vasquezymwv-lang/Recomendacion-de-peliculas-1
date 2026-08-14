@@ -1,0 +1,408 @@
+\doxysection{operations.\+py}
+\hypertarget{db_2backends_2postgresql_2operations_8py_source}{}\label{db_2backends_2postgresql_2operations_8py_source}\index{venv/lib/python3.13/site-\/packages/django/db/backends/postgresql/operations.py@{venv/lib/python3.13/site-\/packages/django/db/backends/postgresql/operations.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00001}00001\ \textcolor{keyword}{import}\ json}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00002}00002\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ lru\_cache,\ partial}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00004}00004\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1base_1_1operations}{django.db.backends.base.operations}}\ \textcolor{keyword}{import}\ BaseDatabaseOperations}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1postgresql_1_1compiler}{django.db.backends.postgresql.compiler}}\ \textcolor{keyword}{import}\ InsertUnnest}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1postgresql_1_1psycopg__any}{django.db.backends.postgresql.psycopg\_any}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00008}00008\ \ \ \ \ Inet,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00009}00009\ \ \ \ \ Jsonb,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00010}00010\ \ \ \ \ errors,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00011}00011\ \ \ \ \ is\_psycopg3,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00012}00012\ \ \ \ \ mogrify,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00013}00013\ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1utils}{django.db.backends.utils}}\ \textcolor{keyword}{import}\ split\_tzname\_delta}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1models_1_1constants}{django.db.models.constants}}\ \textcolor{keyword}{import}\ OnConflict}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1models_1_1functions}{django.db.models.functions}}\ \textcolor{keyword}{import}\ Cast}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00020}00020\ \textcolor{preprocessor}{@lru\_cache}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00021}00021\ \textcolor{keyword}{def\ }get\_json\_dumps(encoder):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00022}00022\ \ \ \ \ \textcolor{keywordflow}{if}\ encoder\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00023}00023\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ json.dumps}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00024}00024\ \ \ \ \ \textcolor{keywordflow}{return}\ partial(json.dumps,\ cls=encoder)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00027}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{00027}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{DatabaseOperations}}(\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations}{BaseDatabaseOperations}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00028}00028\ \ \ \ \ compiler\_module\ =\ \textcolor{stringliteral}{"{}django.db.backends.postgresql.compiler"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00029}00029\ \ \ \ \ cast\_char\_field\_without\_max\_length\ =\ \textcolor{stringliteral}{"{}varchar"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00030}00030\ \ \ \ \ explain\_prefix\ =\ \textcolor{stringliteral}{"{}EXPLAIN"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00031}00031\ \ \ \ \ explain\_options\ =\ frozenset(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ [}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ANALYZE"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BUFFERS"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}COSTS"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}GENERIC\_PLAN"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}MEMORY"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SETTINGS"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SERIALIZE"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SUMMARY"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}TIMING"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}VERBOSE"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}WAL"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00045}00045\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00046}00046\ \ \ \ \ cast\_data\_types\ =\ \{}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}AutoField"{}}:\ \textcolor{stringliteral}{"{}integer"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BigAutoField"{}}:\ \textcolor{stringliteral}{"{}bigint"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SmallAutoField"{}}:\ \textcolor{stringliteral}{"{}smallint"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00050}00050\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00052}00052\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ psycopg.types\ \textcolor{keyword}{import}\ numeric}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ integerfield\_type\_map\ =\ \{}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SmallIntegerField"{}}:\ numeric.Int2,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}IntegerField"{}}:\ numeric.Int4,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BigIntegerField"{}}:\ numeric.Int8,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveSmallIntegerField"{}}:\ numeric.Int2,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveIntegerField"{}}:\ numeric.Int4,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveBigIntegerField"{}}:\ numeric.Int8,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00064}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_ac19c04d8266c98cbe4af1f874a0383ec}{00064}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_ac19c04d8266c98cbe4af1f874a0383ec}{unification\_cast\_sql}}(self,\ output\_field):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ internal\_type\ =\ output\_field.get\_internal\_type()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ internal\_type\ \textcolor{keywordflow}{in}\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}GenericIPAddressField"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}IPAddressField"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}TimeField"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}UUIDField"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ PostgreSQL\ will\ resolve\ a\ union\ as\ type\ 'text'\ if\ input\ types\ are}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'unknown'.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://www.postgresql.org/docs/current/typeconv-\/union-\/case.html}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ These\ fields\ cannot\ be\ implicitly\ cast\ back\ in\ the\ default}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ PostgreSQL\ configuration\ so\ we\ need\ to\ explicitly\ cast\ them.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ must\ also\ remove\ components\ of\ the\ type\ within\ brackets:}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ varchar(255)\ -\/>\ varchar.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}CAST(\%\%s\ AS\ \%s)"{}}\ \%\ output\_field.db\_type(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_a3f8a27447e62c447d94312eb9269f001}{connection}}).split(\textcolor{stringliteral}{"{}("{}})[0]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00084}00084\ \ \ \ \ \textcolor{comment}{\#\ EXTRACT\ format\ cannot\ be\ passed\ in\ parameters.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00085}00085\ \ \ \ \ \_extract\_format\_re\ =\ \_lazy\_re\_compile(\textcolor{stringliteral}{r"{}[A-\/Z\_]+"{}})}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00087}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8376bf4503a8ab56cb70cefff81a9022}{00087}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8376bf4503a8ab56cb70cefff81a9022}{date\_extract\_sql}}(self,\ lookup\_type,\ sql,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://www.postgresql.org/docs/current/functions-\/datetime.html\#FUNCTIONS-\/DATETIME-\/EXTRACT}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lookup\_type\ ==\ \textcolor{stringliteral}{"{}week\_day"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ consistency\ across\ backends,\ we\ return\ Sunday=1,\ Saturday=7.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(DOW\ FROM\ \{sql\})\ +\ 1"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ lookup\_type\ ==\ \textcolor{stringliteral}{"{}iso\_week\_day"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(ISODOW\ FROM\ \{sql\})"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ lookup\_type\ ==\ \textcolor{stringliteral}{"{}iso\_year"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(ISOYEAR\ FROM\ \{sql\})"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ lookup\_type\ =\ lookup\_type.upper()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a75b01129bd4622de9f2c54d4276a2f45}{\_extract\_format\_re}}.fullmatch(lookup\_type):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Invalid\ lookup\ type:\ \{lookup\_type!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(\{lookup\_type\}\ FROM\ \{sql\})"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00102}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_ab6755c800c2677c02e5fb9b34065d124}{00102}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_ab6755c800c2677c02e5fb9b34065d124}{date\_trunc\_sql}}(self,\ lookup\_type,\ sql,\ params,\ tzname=None):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://www.postgresql.org/docs/current/functions-\/datetime.html\#FUNCTIONS-\/DATETIME-\/TRUNC}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}DATE\_TRUNC(\%s,\ \{sql\})"{}},\ (lookup\_type,\ *params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00107}00107\ \ \ \ \ \textcolor{keyword}{def\ }\_prepare\_tzname\_delta(self,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ tzname,\ sign,\ offset\ =\ split\_tzname\_delta(tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ offset:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ sign\ =\ \textcolor{stringliteral}{"{}-\/"{}}\ \textcolor{keywordflow}{if}\ sign\ ==\ \textcolor{stringliteral}{"{}+"{}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}+"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{tzname\}\{sign\}\{offset\}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tzname}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00114}00114\ \ \ \ \ \textcolor{keyword}{def\ }\_convert\_sql\_to\_tz(self,\ sql,\ params,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tzname\ \textcolor{keywordflow}{and}\ settings.USE\_TZ:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ tzname\_param\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a0824efa96e0b55f4f233f80ff04d899f}{\_prepare\_tzname\_delta}}(tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{sql\}\ AT\ TIME\ ZONE\ \%s"{}},\ (*params,\ tzname\_param)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sql,\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00120}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a9dbdffdf7e2ef29d3a31a69d08824b43}{00120}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a9dbdffdf7e2ef29d3a31a69d08824b43}{datetime\_cast\_date\_sql}}(self,\ sql,\ params,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}(\{sql\})::date"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00124}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8ed7a9258afdab85cfe350173437ba85}{00124}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8ed7a9258afdab85cfe350173437ba85}{datetime\_cast\_time\_sql}}(self,\ sql,\ params,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}(\{sql\})::time"{}},\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00128}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a9b16e23bb65602ee26f6362dec5dcf7b}{00128}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a9b16e23bb65602ee26f6362dec5dcf7b}{datetime\_extract\_sql}}(self,\ lookup\_type,\ sql,\ params,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lookup\_type\ ==\ \textcolor{stringliteral}{"{}second"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Truncate\ fractional\ seconds.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(SECOND\ FROM\ DATE\_TRUNC(\%s,\ \{sql\}))"{}},\ (\textcolor{stringliteral}{"{}second"{}},\ *params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_afe8cefda137af0a5dc08486f9622e36c}{date\_extract\_sql}}(lookup\_type,\ sql,\ params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00135}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aa2b2023981c62b00d6610a2209223a9d}{00135}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aa2b2023981c62b00d6610a2209223a9d}{datetime\_trunc\_sql}}(self,\ lookup\_type,\ sql,\ params,\ tzname):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://www.postgresql.org/docs/current/functions-\/datetime.html\#FUNCTIONS-\/DATETIME-\/TRUNC}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}DATE\_TRUNC(\%s,\ \{sql\})"{}},\ (lookup\_type,\ *params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00140}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_af40124189a0c492a75384f4ee02a8c8d}{00140}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_af40124189a0c492a75384f4ee02a8c8d}{time\_extract\_sql}}(self,\ lookup\_type,\ sql,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lookup\_type\ ==\ \textcolor{stringliteral}{"{}second"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Truncate\ fractional\ seconds.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}EXTRACT(SECOND\ FROM\ DATE\_TRUNC(\%s,\ \{sql\}))"{}},\ (\textcolor{stringliteral}{"{}second"{}},\ *params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_afe8cefda137af0a5dc08486f9622e36c}{date\_extract\_sql}}(lookup\_type,\ sql,\ params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00145}00145\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00146}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_afbc3a464bcdbd8dca26148fd15867e08}{00146}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_afbc3a464bcdbd8dca26148fd15867e08}{time\_trunc\_sql}}(self,\ lookup\_type,\ sql,\ params,\ tzname=None):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ sql,\ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a84a20040af762435c529a2bfb176a150}{\_convert\_sql\_to\_tz}}(sql,\ params,\ tzname)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}DATE\_TRUNC(\%s,\ \{sql\})::time"{}},\ (lookup\_type,\ *params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00150}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_afe6a927eedfcc9aee017c624fe9c5811}{00150}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_afe6a927eedfcc9aee017c624fe9c5811}{deferrable\_sql}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\ DEFERRABLE\ INITIALLY\ DEFERRED"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00153}00153\ \ \ \ \ \textcolor{keyword}{def\ }bulk\_insert\_sql(self,\ fields,\ placeholder\_rows):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(placeholder\_rows,\ InsertUnnest):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}SELECT\ *\ FROM\ \{placeholder\_rows\}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().bulk\_insert\_sql(fields,\ placeholder\_rows)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00158}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8d61335df61458dd9f46c3145cfb9932}{00158}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8d61335df61458dd9f46c3145cfb9932}{lookup\_cast}}(self,\ lookup\_type,\ internal\_type=None):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ lookup\ =\ \textcolor{stringliteral}{"{}\%s"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cast\ text\ lookups\ to\ text\ to\ allow\ things\ like\ filter(x\_\_contains=4)}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lookup\_type\ \textcolor{keywordflow}{in}\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iexact"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}contains"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}icontains"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}startswith"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}istartswith"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}endswith"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iendswith"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}regex"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iregex"{}},}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ internal\_type\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}IPAddressField"{}},\ \textcolor{stringliteral}{"{}GenericIPAddressField"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookup\ =\ \textcolor{stringliteral}{"{}HOST(\%s)"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lookup\ =\ \textcolor{stringliteral}{"{}\%s::text"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ UPPER(x)\ for\ case-\/insensitive\ lookups;\ it's\ faster.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lookup\_type\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}iexact"{}},\ \textcolor{stringliteral}{"{}icontains"{}},\ \textcolor{stringliteral}{"{}istartswith"{}},\ \textcolor{stringliteral}{"{}iendswith"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ lookup\ =\ \textcolor{stringliteral}{"{}UPPER(\%s)"{}}\ \%\ lookup}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ lookup}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00183}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a5d25b29489b34bfeb476259f45ca76a7}{00183}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a5d25b29489b34bfeb476259f45ca76a7}{no\_limit\_value}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00186}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a460ccd78079b5e2fb32dafcbf4cdc7eb}{00186}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a460ccd78079b5e2fb32dafcbf4cdc7eb}{prepare\_sql\_script}}(self,\ sql):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [sql]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00188}00188\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00189}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_ab2f9e33071d2c5abb03744171da3b801}{00189}}\ \ \ \ \ \textcolor{keyword}{def\ }quote\_name(self,\ name):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name.startswith(\textcolor{stringliteral}{'"{}'})\ \textcolor{keywordflow}{and}\ name.endswith(\textcolor{stringliteral}{'"{}'}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ name\ \ \textcolor{comment}{\#\ Quoting\ once\ is\ enough.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{'"{}\%s"{}'}\ \%\ name}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00193}00193\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00194}00194\ \ \ \ \ \textcolor{keyword}{def\ }compose\_sql(self,\ sql,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ mogrify(sql,\ params,\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_a3f8a27447e62c447d94312eb9269f001}{connection}})}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00196}00196\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00197}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a918b4bda11030cec8ec681553320fe34}{00197}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a918b4bda11030cec8ec681553320fe34}{set\_time\_zone\_sql}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}SELECT\ set\_config('TimeZone',\ \%s,\ false)"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00200}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a4c98862299771ed8ab95282038068f94}{00200}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a4c98862299771ed8ab95282038068f94}{sql\_flush}}(self,\ style,\ tables,\ *,\ reset\_sequences=False,\ allow\_cascade=False):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ tables:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Perform\ a\ single\ SQL\ 'TRUNCATE\ x,\ y,\ z...;'\ statement.\ It\ allows\ us}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ truncate\ tables\ referenced\ by\ a\ foreign\ key\ in\ any\ other\ table.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ sql\_parts\ =\ [}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}TRUNCATE"{}}),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{},\ "{}}.join(style.SQL\_FIELD(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}}(table))\ \textcolor{keywordflow}{for}\ table\ \textcolor{keywordflow}{in}\ tables),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ reset\_sequences:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ sql\_parts.append(style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}RESTART\ IDENTITY"{}}))}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ allow\_cascade:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ sql\_parts.append(style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}CASCADE"{}}))}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [\textcolor{stringliteral}{"{}\%s;"{}}\ \%\ \textcolor{stringliteral}{"{}\ "{}}.join(sql\_parts)]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00215}00215\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00216}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a6c11171286c316c8a02f617a3bd842dc}{00216}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a6c11171286c316c8a02f617a3bd842dc}{sequence\_reset\_by\_name\_sql}}(self,\ style,\ sequences):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'ALTER\ SEQUENCE\ sequence\_name\ RESTART\ WITH\ 1;'...\ style\ SQL}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ statements\ to\ reset\ sequence\ indices}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ sql\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ sequence\_info\ \textcolor{keywordflow}{in}\ sequences:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ table\_name\ =\ sequence\_info[\textcolor{stringliteral}{"{}table"{}}]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'id'\ will\ be\ the\ case\ if\ it's\ an\ m2m\ using\ an\ autogenerated}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ intermediate\ table\ (see\ BaseDatabaseIntrospection.sequence\_list).}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ column\_name\ =\ sequence\_info[\textcolor{stringliteral}{"{}column"{}}]\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}id"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ sql.append(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ setval(pg\_get\_serial\_sequence('\%s','\%s'),\ 1,\ false);"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}SELECT"{}}),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_TABLE(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}}(table\_name)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_FIELD(column\_name),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sql}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00235}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a78dd8e2491ff03bd3e4b59c0dffadf0a}{00235}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a78dd8e2491ff03bd3e4b59c0dffadf0a}{tablespace\_sql}}(self,\ tablespace,\ inline=False):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ inline:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}USING\ INDEX\ TABLESPACE\ \%s"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}}(tablespace)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}TABLESPACE\ \%s"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}}(tablespace)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00241}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a07e392e4b5751fdcd30e8199522e5e9e}{00241}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a07e392e4b5751fdcd30e8199522e5e9e}{sequence\_reset\_sql}}(self,\ style,\ model\_list):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ models}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ output\ =\ []}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ qn\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ model\_list:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ \`{}coalesce`\ to\ set\ the\ sequence\ for\ each\ model\ to\ the\ max\ pk}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ value\ if\ there\ are\ records,\ or\ 1\ if\ there\ are\ none.\ Set\ the}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}is\_called`\ property\ (the\ third\ argument\ to\ \`{}setval`)\ to\ true\ if}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ there\ are\ records\ (as\ the\ max\ pk\ value\ is\ already\ in\ use),}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ otherwise\ set\ it\ to\ false.\ Use\ pg\_get\_serial\_sequence\ to\ get\ the}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ underlying\ sequence\ name\ from\ the\ table\ name\ and\ column\ name.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ model.\_meta.local\_fields:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(f,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_auto_field}{models.AutoField}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ output.append(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ setval(pg\_get\_serial\_sequence('\%s','\%s'),\ "{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}coalesce(max(\%s),\ 1),\ max(\%s)\ \%s\ null)\ \%s\ \%s;"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}SELECT"{}}),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_TABLE(qn(model.\_meta.db\_table)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_FIELD(f.column),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_FIELD(qn(f.column)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_FIELD(qn(f.column)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}IS\ NOT"{}}),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_KEYWORD(\textcolor{stringliteral}{"{}FROM"{}}),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style.SQL\_TABLE(qn(model.\_meta.db\_table)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ one\ AutoField\ is\ allowed\ per\ model,\ so\ don't\ bother}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ continuing.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ output}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00275}00275\ \ \ \ \ \textcolor{keyword}{def\ }prep\_for\_iexact\_query(self,\ x):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00278}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_adc0b2a0123ac4df5994bf853505afc8e}{00278}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_adc0b2a0123ac4df5994bf853505afc8e}{max\_name\_length}}(self):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ maximum\ length\ of\ an\ identifier.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00281}00281\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ length\ of\ an\ identifier\ is\ 63\ by\ default,\ but\ can\ be}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00283}00283\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ changed\ by\ recompiling\ PostgreSQL\ after\ editing\ the\ NAMEDATALEN}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00284}00284\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ macro\ in\ src/include/pg\_config\_manual.h.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00285}00285\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ implementation\ returns\ 63,\ but\ can\ be\ overridden\ by\ a\ custom}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00287}00287\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ database\ backend\ that\ inherits\ most\ of\ its\ behavior\ from\ this\ one.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 63}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00291}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a15bf17ee6c65f84abafabb1d6088af5f}{00291}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a15bf17ee6c65f84abafabb1d6088af5f}{distinct\_sql}}(self,\ fields,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fields:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ params\ =\ [param\ \textcolor{keywordflow}{for}\ param\_list\ \textcolor{keywordflow}{in}\ params\ \textcolor{keywordflow}{for}\ param\ \textcolor{keywordflow}{in}\ param\_list]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ([\textcolor{stringliteral}{"{}DISTINCT\ ON\ (\%s)"{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(fields)],\ params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [\textcolor{stringliteral}{"{}DISTINCT"{}}],\ []}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00298}00298\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00300}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a28464dc9278bc1e37125021253961b65}{00300}}\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a28464dc9278bc1e37125021253961b65}{last\_executed\_query}}(self,\ cursor,\ sql,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_a3f8a27447e62c447d94312eb9269f001}{connection}}.features.uses\_server\_side\_binding:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a404db112002110a074a19031dbe2b816}{compose\_sql}}(sql,\ params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ errors.DataError:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cursor.\_query\ \textcolor{keywordflow}{and}\ cursor.\_query.query\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cursor.\_query.query.decode()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00311}00311\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00312}00312\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00313}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a28464dc9278bc1e37125021253961b65}{00313}}\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a28464dc9278bc1e37125021253961b65}{last\_executed\_query}}(self,\ cursor,\ sql,\ params):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://www.psycopg.org/docs/cursor.html\#cursor.query}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ query\ attribute\ is\ a\ Psycopg\ extension\ to\ the\ DB\ API\ 2.0.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cursor.query\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cursor.query.decode()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00319}00319\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00320}00320\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00321}00321\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }adapt\_integerfield\_value(self,\ value,\ internal\_type):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ hasattr(value,\ \textcolor{stringliteral}{"{}resolve\_expression"{}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a15e31ffc5094df00bf45fe28f1ab5da7}{integerfield\_type\_map}}[internal\_type](value)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00326}00326\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00327}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aac1a49f46869687495f0d587ab7fc942}{00327}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aac1a49f46869687495f0d587ab7fc942}{adapt\_datefield\_value}}(self,\ value):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00329}00329\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00330}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aefc4c8c7678a8cf4137e568de2291dfb}{00330}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_aefc4c8c7678a8cf4137e568de2291dfb}{adapt\_datetimefield\_value}}(self,\ value):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00333}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8695842d53b5bb2464d6ce0ce285114d}{00333}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a8695842d53b5bb2464d6ce0ce285114d}{adapt\_timefield\_value}}(self,\ value):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00336}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a4241175f880ab5198a4b438f8056d2ba}{00336}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a4241175f880ab5198a4b438f8056d2ba}{adapt\_ipaddressfield\_value}}(self,\ value):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ Inet(value)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00341}00341\ \ \ \ \ \textcolor{keyword}{def\ }adapt\_json\_value(self,\ value,\ encoder):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1psycopg__any_1_1_jsonb}{Jsonb}}(value,\ dumps=get\_json\_dumps(encoder))}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00343}00343\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00344}00344\ \ \ \ \ \textcolor{keyword}{def\ }subtract\_temporals(self,\ internal\_type,\ lhs,\ rhs):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ internal\_type\ ==\ \textcolor{stringliteral}{"{}DateField"{}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ lhs\_sql,\ lhs\_params\ =\ lhs}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ rhs\_sql,\ rhs\_params\ =\ rhs}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ params\ =\ (*lhs\_params,\ *rhs\_params)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}(interval\ '1\ day'\ *\ (\%s\ -\/\ \%s))"{}}\ \%\ (lhs\_sql,\ rhs\_sql),\ params}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().subtract\_temporals(internal\_type,\ lhs,\ rhs)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00352}00352\ \ \ \ \ \textcolor{keyword}{def\ }explain\_query\_prefix(self,\ format=None,\ **options):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ extra\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ serialize\ :=\ options.pop(\textcolor{stringliteral}{"{}serialize"{}},\ \textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ serialize.upper()\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}TEXT"{}},\ \textcolor{stringliteral}{"{}BINARY"{}}\}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ extra[\textcolor{stringliteral}{"{}SERIALIZE"{}}]\ =\ serialize.upper()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Normalize\ options.}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ options\ =\ \{}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name.upper():\ \textcolor{stringliteral}{"{}true"{}}\ \textcolor{keywordflow}{if}\ value\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}false"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ value\ \textcolor{keywordflow}{in}\ options.items()}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ valid\_option\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations_a9d1d41240ce73229ee6c87e121d4070f}{explain\_options}}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ options.pop(valid\_option,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ extra[valid\_option]\ =\ value}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ prefix\ =\ super().explain\_query\_prefix(format,\ **options)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ format:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ extra[\textcolor{stringliteral}{"{}FORMAT"{}}]\ =\ format}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ extra:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ +=\ \textcolor{stringliteral}{"{}\ (\%s)"{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(\textcolor{stringliteral}{"{}\%s\ \%s"{}}\ \%\ i\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ extra.items())}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ prefix}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00373}00373\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00374}00374\ \ \ \ \ \textcolor{keyword}{def\ }on\_conflict\_suffix\_sql(self,\ fields,\ on\_conflict,\ update\_fields,\ unique\_fields):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_conflict\ ==\ OnConflict.IGNORE:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}ON\ CONFLICT\ DO\ NOTHING"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ on\_conflict\ ==\ OnConflict.UPDATE:}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}ON\ CONFLICT(\%s)\ DO\ UPDATE\ SET\ \%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{},\ "{}}.join(map(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}},\ unique\_fields)),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{},\ "{}}.join(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{field\}\ =\ EXCLUDED.\{field\}"{}}}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ map(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1operations_1_1_database_operations}{quote\_name}},\ update\_fields)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().on\_conflict\_suffix\_sql(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ fields,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ on\_conflict,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ update\_fields,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ unique\_fields,}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00394}00394\ \ \ \ \ \textcolor{keyword}{def\ }prepare\_join\_on\_clause(self,\ lhs\_table,\ lhs\_field,\ rhs\_table,\ rhs\_field):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ lhs\_expr,\ rhs\_expr\ =\ super().prepare\_join\_on\_clause(}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ lhs\_table,\ lhs\_field,\ rhs\_table,\ rhs\_field}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lhs\_field.db\_type(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_a3f8a27447e62c447d94312eb9269f001}{connection}})\ !=\ rhs\_field.db\_type(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1operations_1_1_base_database_operations_a3f8a27447e62c447d94312eb9269f001}{connection}}):}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ rhs\_expr\ =\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1functions_1_1comparison_1_1_cast}{Cast}}(rhs\_expr,\ lhs\_field)}
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00401}00401\ }
+\DoxyCodeLine{\Hypertarget{db_2backends_2postgresql_2operations_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ lhs\_expr,\ rhs\_expr}
+
+\end{DoxyCode}

@@ -1,0 +1,1002 @@
+\doxysection{\+\_\+fitpack\+\_\+repro.\+py}
+\hypertarget{__fitpack__repro_8py_source}{}\label{__fitpack__repro_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/interpolate/\_fitpack\_repro.py@{venv/lib/python3.13/site-\/packages/scipy/interpolate/\_fitpack\_repro.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00001}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}\ Replicate\ FITPACK's\ logic\ for\ constructing\ smoothing\ spline\ functions\ and\ curves.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00002}00002\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00003}00003\ \textcolor{stringliteral}{\ \ \ \ Currently\ provides\ analogs\ of\ splrep\ and\ splprep\ python\ routines,\ i.e.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00004}00004\ \textcolor{stringliteral}{\ \ \ \ curfit.f\ and\ parcur.f\ routines\ (the\ drivers\ are\ fpcurf.f\ and\ fppara.f,\ respectively)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00005}00005\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00006}00006\ \textcolor{stringliteral}{\ \ \ \ The\ Fortran\ sources\ are\ from}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00007}00007\ \textcolor{stringliteral}{\ \ \ \ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00008}00008\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00009}00009\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ P.\ Dierckx,\ "{}Algorithms\ for\ smoothing\ data\ with\ periodic\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00010}00010\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parametric\ splines,\ Computer\ Graphics\ and\ Image\ Processing"{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00011}00011\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ 20\ (1982)\ 171-\/184.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00012}00012\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :doi:\`{}10.1016/0146-\/664X(82)90043-\/0\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00013}00013\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ P.\ Dierckx,\ "{}Curve\ and\ surface\ fitting\ with\ splines"{},\ Monographs\ on}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00014}00014\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ Numerical\ Analysis,\ Oxford\ University\ Press,\ 1993.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00015}00015\ \textcolor{stringliteral}{\ \ \ \ ..\ [3]\ P.\ Dierckx,\ "{}An\ algorithm\ for\ smoothing,\ differentiation\ and\ integration}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00016}00016\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ of\ experimental\ data\ using\ spline\ functions"{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00017}00017\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ Journal\ of\ Computational\ and\ Applied\ Mathematics,\ vol.\ I,\ no\ 3,\ p.\ 165\ (1975).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00018}00018\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ https://doi.org/10.1016/0771-\/050X(75)90034-\/0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00019}00019\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00020}00020\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00021}00021\ \textcolor{keyword}{import}\ operator}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00022}00022\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00024}00024\ \textcolor{keyword}{from}\ .\_bsplines\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00025}00025\ \ \ \ \ \_not\_a\_knot,\ make\_interp\_spline,\ BSpline,\ fpcheck,\ \_lsq\_solve\_qr}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00026}00026\ )}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00027}00027\ \textcolor{keyword}{from}\ .\ \textcolor{keyword}{import}\ \_dierckx\ \ \ \ \ \ \textcolor{comment}{\#\ type:\ ignore[attr-\/defined]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00030}00030\ \textcolor{comment}{\#\ \ \ \ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00031}00031\ \textcolor{comment}{\#\ \ \ \ c\ \ part\ 1:\ determination\ of\ the\ number\ of\ knots\ and\ their\ position\ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00032}00032\ \textcolor{comment}{\#\ \ \ \ c\ \ **************************************************************\ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00033}00033\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00034}00034\ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L31}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00037}00037\ \textcolor{comment}{\#\ Hardcoded\ in\ curfit.f}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00038}00038\ TOL\ =\ 0.001}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00039}00039\ MAXIT\ =\ 20}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00042}00042\ \textcolor{keyword}{def\ }\_get\_residuals(x,\ y,\ t,\ k,\ w):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00043}00043\ \ \ \ \ \textcolor{comment}{\#\ FITPACK\ has\ (w*(spl(x)-\/y))**2;\ make\_lsq\_spline\ has\ w*(spl(x)-\/y)**2}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00044}00044\ \ \ \ \ w2\ =\ w**2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00046}00046\ \ \ \ \ \textcolor{comment}{\#\ inline\ the\ relevant\ part\ of}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00047}00047\ \ \ \ \ \textcolor{comment}{\#\ >>>\ spl\ =\ make\_lsq\_spline(x,\ y,\ w=w2,\ t=t,\ k=k)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00048}00048\ \ \ \ \ \textcolor{comment}{\#\ NB:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00049}00049\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ 1.\ y\ is\ assumed\ to\ be\ 2D\ here.\ For\ 1D\ case\ (parametric=False),}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00050}00050\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ the\ call\ must\ have\ been\ preceded\ by\ y\ =\ y[:,\ None]\ (cf\ \_validate\_inputs)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00051}00051\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ 2.\ We\ always\ sum\ the\ squares\ across\ axis=1:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00052}00052\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ *\ For\ 1D\ (parametric=False),\ the\ last\ dimension\ has\ size\ one,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00053}00053\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ so\ the\ summation\ is\ a\ no-\/op.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00054}00054\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ *\ For\ 2D\ (parametric=True),\ the\ summation\ is\ actually\ how\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00055}00055\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ 'residuals'\ are\ defined,\ see\ Eq.\ (42)\ in\ Dierckx1982}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00056}00056\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ (the\ reference\ is\ in\ the\ docstring\ of\ \`{}class\ F`)\ below.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00057}00057\ \ \ \ \ \_,\ \_,\ c\ =\ \_lsq\_solve\_qr(x,\ y,\ t,\ k,\ w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00058}00058\ \ \ \ \ c\ =\ np.ascontiguousarray(c)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00059}00059\ \ \ \ \ spl\ =\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__bsplines_1_1_b_spline}{BSpline}}(t,\ c,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00060}00060\ \ \ \ \ residuals\ =\ \_compute\_residuals(w2,\ spl(x),\ y)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00061}00061\ \ \ \ \ fp\ =\ residuals.sum()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00062}00062\ \ \ \ \ \textcolor{keywordflow}{if}\ np.isnan(fp):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\_iermesg[1])}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00064}00064\ \ \ \ \ \textcolor{keywordflow}{return}\ residuals,\ fp}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00067}00067\ \textcolor{keyword}{def\ }\_compute\_residuals(w2,\ splx,\ y):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00068}00068\ \ \ \ \ delta\ =\ ((splx\ -\/\ y)**2).sum(axis=1)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00069}00069\ \ \ \ \ \textcolor{keywordflow}{return}\ w2\ *\ delta}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00072}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3aa0f1f142de311d426af42860693954}{00072}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3aa0f1f142de311d426af42860693954}{add\_knot}}(x,\ t,\ k,\ residuals):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00073}00073\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Add\ a\ new\ knot.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00074}00074\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ (Approximately)\ replicate\ FITPACK's\ logic:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ \ \ 1.\ split\ the\ \`{}x\`{}\ array\ into\ knot\ intervals,\ \`{}\`{}t(j+k)\ <=\ x(i)\ <=\ t(j+k+1)\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ 2.\ find\ the\ interval\ with\ the\ maximum\ sum\ of\ residuals}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ \ \ 3.\ insert\ a\ new\ knot\ into\ the\ middle\ of\ that\ interval.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00079}00079\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ NB:\ a\ new\ knot\ is\ in\ fact\ an\ \`{}x\`{}\ value\ at\ the\ middle\ of\ the\ interval.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ So\ *the\ knots\ are\ a\ subset\ of\ \`{}x\`{}*.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00082}00082\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ This\ routine\ is\ an\ analog\ of}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ https://github.com/scipy/scipy/blob/v1.11.4/scipy/interpolate/fitpack/fpcurf.f\#L190-\/L215}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ (cf\ \_split\ function)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00086}00086\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ and\ https://github.com/scipy/scipy/blob/v1.11.4/scipy/interpolate/fitpack/fpknot.f}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00089}00089\ \ \ \ \ new\_knot\ =\ \_dierckx.fpknot(x,\ t,\ k,\ residuals)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00091}00091\ \ \ \ \ idx\_t\ =\ np.searchsorted(t,\ new\_knot)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00092}00092\ \ \ \ \ t\_new\ =\ np.r\_[t[:idx\_t],\ new\_knot,\ t[idx\_t:]]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00093}00093\ \ \ \ \ \textcolor{keywordflow}{return}\ t\_new}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00096}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ae34a867b5edefc6db36389e4a3ac6f28}{00096}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ae34a867b5edefc6db36389e4a3ac6f28}{\_validate\_inputs}}(x,\ y,\ w,\ k,\ s,\ xb,\ xe,\ parametric):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00097}00097\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Common\ input\ validations\ for\ generate\_knots\ and\ make\_splrep.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00099}00099\ \ \ \ \ x\ =\ np.asarray(x,\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00100}00100\ \ \ \ \ y\ =\ np.asarray(y,\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00102}00102\ \ \ \ \ \textcolor{keywordflow}{if}\ w\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ w\ =\ np.ones\_like(x,\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00104}00104\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ w\ =\ np.asarray(w,\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ w.ndim\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\{w.ndim\ =\ \}\ not\ implemented\ yet."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (w\ <\ 0).any():}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Weights\ must\ be\ non-\/negative"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00111}00111\ \ \ \ \ \textcolor{keywordflow}{if}\ y.ndim\ ==\ 0\ \textcolor{keywordflow}{or}\ y.ndim\ >\ 2:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\{y.ndim\ =\ \}\ not\ supported\ (must\ be\ 1\ or\ 2.)"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00114}00114\ \ \ \ \ parametric\ =\ bool(parametric)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00115}00115\ \ \ \ \ \textcolor{keywordflow}{if}\ parametric:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y.ndim\ !=\ 2:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\{y.ndim\ =\ \}\ !=\ 2\ not\ supported\ with\ \{parametric\ =\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00118}00118\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y.ndim\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\{y.ndim\ =\ \}\ !=\ 1\ not\ supported\ with\ \{parametric\ =\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ all\ \_impl\ functions\ expect\ y.ndim\ =\ 2}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ y\ =\ y[:,\ \textcolor{keywordtype}{None}]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00124}00124\ \ \ \ \ \textcolor{keywordflow}{if}\ w.shape[0]\ !=\ x.shape[0]:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Weights\ is\ incompatible:\ \{w.shape\ =\}\ !=\ \{x.shape\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00127}00127\ \ \ \ \ \textcolor{keywordflow}{if}\ x.shape[0]\ !=\ y.shape[0]:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Data\ is\ incompatible:\ \{x.shape\ =\ \}\ and\ \{y.shape\ =\ \}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00129}00129\ \ \ \ \ \textcolor{keywordflow}{if}\ x.ndim\ !=\ 1\ \textcolor{keywordflow}{or}\ (x[1:]\ <\ x[:-\/1]).any():}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Expect\ \`{}x`\ to\ be\ an\ ordered\ 1D\ sequence."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00132}00132\ \ \ \ \ k\ =\ operator.index(k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00134}00134\ \ \ \ \ \textcolor{keywordflow}{if}\ s\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\`{}s`\ must\ be\ non-\/negative.\ Got\ \{s\ =\ \}"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00137}00137\ \ \ \ \ \textcolor{keywordflow}{if}\ xb\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ xb\ =\ min(x)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00139}00139\ \ \ \ \ \textcolor{keywordflow}{if}\ xe\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ xe\ =\ max(x)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00142}00142\ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ y,\ w,\ k,\ s,\ xb,\ xe}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00145}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a5e22d69b907215a84be0ab4959560e08}{00145}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a5e22d69b907215a84be0ab4959560e08}{generate\_knots}}(x,\ y,\ *,\ w=None,\ xb=None,\ xe=None,\ k=3,\ s=0,\ nest=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00146}00146\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Generate\ knot\ vectors\ until\ the\ Least\ SQuares\ (LSQ)\ criterion\ is\ satified.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00147}00147\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ x,\ y\ :\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ data\ points\ defining\ the\ curve\ \`{}\`{}y\ =\ f(x)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ w\ :\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Weights.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ xb\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ boundary\ of\ the\ approximation\ interval.\ If\ None\ (default),}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ set\ to\ \`{}\`{}x[0]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ xe\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ boundary\ of\ the\ approximation\ interval.\ If\ None\ (default),}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ set\ to\ \`{}\`{}x[-\/1]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ k\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ spline\ degree.\ Default\ is\ cubic,\ \`{}\`{}k\ =\ 3\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ s\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ smoothing\ factor.\ Default\ is\ \`{}\`{}s\ =\ 0\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ nest\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Stop\ when\ at\ least\ this\ many\ knots\ are\ placed.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00166}00166\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ Yields}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ t\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Knot\ vectors\ with\ an\ increasing\ number\ of\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ generator\ is\ finite:\ it\ stops\ when\ the\ smoothing\ critetion\ is}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ satisfied,\ or\ when\ then\ number\ of\ knots\ exceeds\ the\ maximum\ value:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ user-\/provided\ \`{}nest\`{}\ or\ \`{}x.size\ +\ k\ +\ 1\`{}\ -\/-\/-\/\ which\ is\ the\ knot\ vector}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00174}00174\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ for\ the\ interpolating\ spline.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00175}00175\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ Generate\ some\ noisy\ data\ and\ fit\ a\ sequence\ of\ LSQ\ splines:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00179}00179\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ matplotlib.pyplot\ as\ plt}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.interpolate\ import\ make\_lsq\_spline,\ generate\_knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ >>>\ rng\ =\ np.random.default\_rng(12345)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.linspace(-\/3,\ 3,\ 50)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ >>>\ y\ =\ np.exp(-\/x**2)\ +\ 0.1\ *\ rng.standard\_normal(size=50)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00186}00186\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ >>>\ knots\ =\ list(generate\_knots(x,\ y,\ s=1e-\/10))}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ >>>\ for\ t\ in\ knots[::3]:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ spl\ =\ make\_lsq\_spline(x,\ y,\ t)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ xs\ =\ xs\ =\ np.linspace(-\/3,\ 3,\ 201)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ plt.plot(xs,\ spl(xs),\ '-\/',\ label=f'n\ =\ \{len(t)\}',\ lw=3,\ alpha=0.7)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.plot(x,\ y,\ 'o',\ label='data')}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.plot(xs,\ np.exp(-\/xs**2),\ '-\/-\/')}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.legend()}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00195}00195\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ increasing\ the\ number\ of\ knots\ make\ the\ result\ follow\ the\ data}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ more\ and\ more\ closely.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00198}00198\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ Also\ note\ that\ a\ step\ of\ the\ generator\ may\ add\ multiple\ knots:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00200}00200\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ >>>\ [len(t)\ for\ t\ in\ knots]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ [8,\ 9,\ 10,\ 12,\ 16,\ 24,\ 40,\ 48,\ 52,\ 54]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00203}00203\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ The\ routine\ generates\ successive\ knots\ vectors\ of\ increasing\ length,\ starting}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ from\ \`{}\`{}2*(k+1)\`{}\`{}\ to\ \`{}\`{}len(x)\ +\ k\ +\ 1\`{}\`{},\ trying\ to\ make\ knots\ more\ dense}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00208}00208\ \textcolor{stringliteral}{\ \ \ \ in\ the\ regions\ where\ the\ deviation\ of\ the\ LSQ\ spline\ from\ data\ is\ large.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00209}00209\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ When\ the\ maximum\ number\ of\ knots,\ \`{}\`{}len(x)\ +\ k\ +\ 1\`{}\`{}\ is\ reached}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ (this\ happens\ when\ \`{}\`{}s\`{}\`{}\ is\ small\ and\ \`{}\`{}nest\`{}\`{}\ is\ large),\ the\ generator}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ stops,\ and\ the\ last\ output\ is\ the\ knots\ for\ the\ interpolation\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00213}00213\ \textcolor{stringliteral}{\ \ \ \ not-\/a-\/knot\ boundary\ condition.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00214}00214\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ Knots\ are\ located\ at\ data\ sites,\ unless\ \`{}\`{}k\`{}\`{}\ is\ even\ and\ the\ number\ of\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ is\ \`{}\`{}len(x)\ +\ k\ +\ 1\`{}\`{}.\ In\ that\ case,\ the\ last\ output\ of\ the\ generator}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ has\ internal\ knots\ at\ Greville\ sites,\ \`{}\`{}(x[1:]\ +\ x[:-\/1])\ /\ 2\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00218}00218\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ ..\ versionadded::\ 1.15.0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00220}00220\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00222}00222\ \ \ \ \ \textcolor{keywordflow}{if}\ s\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nest\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ w\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}s\ ==\ 0\ is\ interpolation\ only"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ t\ =\ \_not\_a\_knot(x,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ t}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00228}00228\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00229}00229\ \ \ \ \ x,\ y,\ w,\ k,\ s,\ xb,\ xe\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ae34a867b5edefc6db36389e4a3ac6f28}{\_validate\_inputs}}(}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ x,\ y,\ w,\ k,\ s,\ xb,\ xe,\ parametric=np.ndim(y)\ ==\ 2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00231}00231\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00233}00233\ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ \_generate\_knots\_impl(x,\ y,\ w=w,\ xb=xb,\ xe=xe,\ k=k,\ s=s,\ nest=nest)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00235}00235\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00236}00236\ \textcolor{keyword}{def\ }\_generate\_knots\_impl(x,\ y,\ *,\ w=None,\ xb=None,\ xe=None,\ k=3,\ s=0,\ nest=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00238}00238\ \ \ \ \ acc\ =\ s\ *\ TOL}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00239}00239\ \ \ \ \ m\ =\ x.size\ \ \ \ \textcolor{comment}{\#\ the\ number\ of\ data\ points}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00241}00241\ \ \ \ \ \textcolor{keywordflow}{if}\ nest\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ max\ number\ of\ knots.\ This\ is\ set\ in\ \_fitpack\_impl.py\ line\ 274}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ fitpack.pyf\ line\ 198}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ nest\ =\ max(m\ +\ k\ +\ 1,\ 2*k\ +\ 3)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00245}00245\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nest\ <\ 2*(k\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\`{}nest`\ too\ small:\ \{nest\ =\ \}\ <\ 2*(k+1)\ =\ \{2*(k+1)\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00249}00249\ \ \ \ \ nmin\ =\ 2*(k\ +\ 1)\ \ \ \ \textcolor{comment}{\#\ the\ number\ of\ knots\ for\ an\ LSQ\ polynomial\ approximation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00250}00250\ \ \ \ \ nmax\ =\ m\ +\ k\ +\ 1\ \ \textcolor{comment}{\#\ the\ number\ of\ knots\ for\ the\ spline\ interpolation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00252}00252\ \ \ \ \ \textcolor{comment}{\#\ start\ from\ no\ internal\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00253}00253\ \ \ \ \ t\ =\ np.asarray([xb]*(k+1)\ +\ [xe]*(k+1),\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00254}00254\ \ \ \ \ n\ =\ t.shape[0]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00255}00255\ \ \ \ \ fp\ =\ 0.0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00256}00256\ \ \ \ \ fpold\ =\ 0.0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00258}00258\ \ \ \ \ \textcolor{comment}{\#\ c\ \ main\ loop\ for\ the\ different\ sets\ of\ knots.\ m\ is\ a\ safe\ upper\ bound}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00259}00259\ \ \ \ \ \textcolor{comment}{\#\ c\ \ for\ the\ number\ of\ trials.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00260}00260\ \ \ \ \ \textcolor{keywordflow}{for}\ \_\ \textcolor{keywordflow}{in}\ range(m):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ t}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ construct\ the\ LSQ\ spline\ with\ this\ set\ of\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ fpold\ =\ fp}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ residuals,\ fp\ =\ \_get\_residuals(x,\ y,\ t,\ k,\ w=w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ fpms\ =\ fp\ -\/\ s}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00267}00267\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ test\ whether\ the\ approximation\ sinf(x)\ is\ an\ acceptable\ solution.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ if\ f(p=inf)\ <\ s\ accept\ the\ choice\ of\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (abs(fpms)\ <\ acc)\ \textcolor{keywordflow}{or}\ (fpms\ <\ 0):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \#\#\#\ c\ \ increase\ the\ number\ of\ knots.\ \#\#\#}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ determine\ the\ number\ of\ knots\ nplus\ we\ are\ going\ to\ add.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ n\ ==\ nmin:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ first\ iteration}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ nplus\ =\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ delta\ =\ fpold\ -\/\ fp}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ npl1\ =\ int(nplus\ *\ fpms\ /\ delta)\ \textcolor{keywordflow}{if}\ delta\ >\ acc\ \textcolor{keywordflow}{else}\ nplus*2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ nplus\ =\ min(nplus*2,\ max(npl1,\ nplus//2,\ 1))}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00283}00283\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ actually\ add\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ j\ \textcolor{keywordflow}{in}\ range(nplus):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3aa0f1f142de311d426af42860693954}{add\_knot}}(x,\ t,\ k,\ residuals)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00287}00287\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\ if\ we\ have\ enough\ knots\ already}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00289}00289\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ n\ =\ t.shape[0]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ if\ n\ =\ nmax,\ sinf(x)\ is\ an\ interpolating\ spline.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ if\ n=nmax\ we\ locate\ the\ knots\ as\ for\ interpolation.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ n\ >=\ nmax:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \_not\_a\_knot(x,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ t}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ if\ n=nest\ we\ cannot\ increase\ the\ number\ of\ knots\ because\ of}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ the\ storage\ capacity\ limitation.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ n\ >=\ nest:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ t}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00303}00303\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ recompute\ if\ needed}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ j\ <\ nplus\ -\/\ 1:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ residuals,\ \_\ =\ \_get\_residuals(x,\ y,\ t,\ k,\ w=w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00307}00307\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00308}00308\ \ \ \ \ \textcolor{comment}{\#\ this\ should\ never\ be\ reached}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00309}00309\ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00312}00312\ \textcolor{comment}{\#\ \ \ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00313}00313\ \textcolor{comment}{\#\ \ \ c\ \ part\ 2:\ determination\ of\ the\ smoothing\ spline\ sp(x).\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00314}00314\ \textcolor{comment}{\#\ \ \ c\ \ ***************************************************\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00315}00315\ \textcolor{comment}{\#\ \ \ c\ \ we\ have\ determined\ the\ number\ of\ knots\ and\ their\ position.\ \ \ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00316}00316\ \textcolor{comment}{\#\ \ \ c\ \ we\ now\ compute\ the\ b-\/spline\ coefficients\ of\ the\ smoothing\ spline\ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00317}00317\ \textcolor{comment}{\#\ \ \ c\ \ sp(x).\ the\ observation\ matrix\ a\ is\ extended\ by\ the\ rows\ of\ matrix\ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00318}00318\ \textcolor{comment}{\#\ \ \ c\ \ b\ expressing\ that\ the\ kth\ derivative\ discontinuities\ of\ sp(x)\ at\ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00319}00319\ \textcolor{comment}{\#\ \ \ c\ \ the\ interior\ knots\ t(k+2),...t(n-\/k-\/1)\ must\ be\ zero.\ the\ corres-\/\ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00320}00320\ \textcolor{comment}{\#\ \ \ c\ \ ponding\ weights\ of\ these\ additional\ rows\ are\ set\ to\ 1/p.\ \ \ \ \ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00321}00321\ \textcolor{comment}{\#\ \ \ c\ \ iteratively\ we\ then\ have\ to\ determine\ the\ value\ of\ p\ such\ that\ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00322}00322\ \textcolor{comment}{\#\ \ \ c\ \ f(p)=sum((w(i)*(y(i)-\/sp(x(i))))**2)\ be\ =\ s.\ we\ already\ know\ that\ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00323}00323\ \textcolor{comment}{\#\ \ \ c\ \ the\ least-\/squares\ kth\ degree\ polynomial\ corresponds\ to\ p=0,\ and\ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00324}00324\ \textcolor{comment}{\#\ \ \ c\ \ that\ the\ least-\/squares\ spline\ corresponds\ to\ p=infinity.\ the\ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00325}00325\ \textcolor{comment}{\#\ \ \ c\ \ iteration\ process\ which\ is\ proposed\ here,\ makes\ use\ of\ rational\ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00326}00326\ \textcolor{comment}{\#\ \ \ c\ \ interpolation.\ since\ f(p)\ is\ a\ convex\ and\ strictly\ decreasing\ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00327}00327\ \textcolor{comment}{\#\ \ \ c\ \ function\ of\ p,\ it\ can\ be\ approximated\ by\ a\ rational\ function\ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00328}00328\ \textcolor{comment}{\#\ \ \ c\ \ r(p)\ =\ (u*p+v)/(p+w).\ three\ values\ of\ p(p1,p2,p3)\ with\ correspond-\/\ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00329}00329\ \textcolor{comment}{\#\ \ \ c\ \ ing\ values\ of\ f(p)\ (f1=f(p1)-\/s,f2=f(p2)-\/s,f3=f(p3)-\/s)\ are\ used\ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00330}00330\ \textcolor{comment}{\#\ \ \ c\ \ to\ calculate\ the\ new\ value\ of\ p\ such\ that\ r(p)=s.\ convergence\ is\ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00331}00331\ \textcolor{comment}{\#\ \ \ c\ \ guaranteed\ by\ taking\ f1>0\ and\ f3<0.\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00332}00332\ \textcolor{comment}{\#\ \ \ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00334}00334\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00335}00335\ \textcolor{keyword}{def\ }prodd(t,\ i,\ j,\ k):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00336}00336\ \ \ \ \ res\ =\ 1.0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00337}00337\ \ \ \ \ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ range(k+2):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ i\ +\ s\ !=\ j:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ res\ *=\ (t[j]\ -\/\ t[i+s])}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00340}00340\ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00341}00341\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00342}00342\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00343}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a912544c3acfd41336770a1b13e40e6b8}{00343}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a912544c3acfd41336770a1b13e40e6b8}{disc}}(t,\ k):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00344}00344\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Discontinuity\ matrix:\ jumps\ of\ k-\/th\ derivatives\ of\ b-\/splines\ at\ internal\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00345}00345\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ See\ Eqs.\ (9)-\/(10)\ of\ Ref.\ [1],\ or,\ equivalently,\ Eq.\ (3.43)\ of\ Ref.\ [2].}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00347}00347\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ This\ routine\ assumes\ internal\ knots\ are\ all\ simple\ (have\ multiplicity\ =1).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00349}00349\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ t\ :\ ndarray,\ 1D,\ shape(n,)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ k\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00355}00355\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ spline\ degree}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00356}00356\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00359}00359\ \textcolor{stringliteral}{\ \ \ \ disc\ :\ ndarray,\ shape(n-\/2*k-\/1,\ k+2)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00360}00360\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ jumps\ of\ the\ k-\/th\ derivatives\ of\ b-\/splines\ at\ internal\ knots,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00361}00361\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}t[k+1],\ ....,\ t[n-\/k-\/1]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00362}00362\ \textcolor{stringliteral}{\ \ \ \ offset\ :\ ndarray,\ shape(2-\/2*k-\/1,)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00363}00363\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Offsets}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00364}00364\ \textcolor{stringliteral}{\ \ \ \ nc\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00365}00365\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00366}00366\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00367}00367\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00368}00368\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ The\ normalization\ here\ follows\ FITPACK:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00370}00370\ \textcolor{stringliteral}{\ \ \ \ (https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpdisc.f\#L36)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00371}00371\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ The\ k-\/th\ derivative\ jumps\ are\ multiplied\ by\ a\ factor::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00373}00373\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ (delta\ /\ nrint)**k\ /\ k!}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00375}00375\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ where\ \`{}\`{}delta\`{}\`{}\ is\ the\ length\ of\ the\ interval\ spanned\ by\ internal\ knots,\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}nrint\`{}\`{}\ is\ one\ less\ the\ number\ of\ internal\ knots\ (i.e.,\ the\ number\ of}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ subintervals\ between\ them).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00379}00379\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00380}00380\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00382}00382\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Paul\ Dierckx,\ Algorithms\ for\ smoothing\ data\ with\ periodic\ and\ parametric}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00383}00383\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ splines,\ Computer\ Graphics\ and\ Image\ Processing,\ vol.\ 20,\ p.\ 171\ (1982).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00384}00384\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ :doi:\`{}10.1016/0146-\/664X(82)90043-\/0\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00385}00385\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00386}00386\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ Tom\ Lyche\ and\ Knut\ Morken,\ Spline\ methods,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00387}00387\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ http://www.uio.no/studier/emner/matnat/ifi/INF-\/MAT5340/v05/undervisningsmateriale/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00388}00388\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00390}00390\ \ \ \ \ n\ =\ t.shape[0]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00392}00392\ \ \ \ \ \textcolor{comment}{\#\ the\ length\ of\ the\ base\ interval\ spanned\ by\ internal\ knots\ \&\ the\ number}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00393}00393\ \ \ \ \ \textcolor{comment}{\#\ of\ subintervas\ between\ these\ internal\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00394}00394\ \ \ \ \ delta\ =\ t[n\ -\/\ k\ -\/\ 1]\ -\/\ t[k]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00395}00395\ \ \ \ \ nrint\ =\ n\ -\/\ 2*k\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00396}00396\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00397}00397\ \ \ \ \ matr\ =\ np.empty((nrint\ -\/\ 1,\ k\ +\ 2),\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00398}00398\ \ \ \ \ \textcolor{keywordflow}{for}\ jj\ \textcolor{keywordflow}{in}\ range(nrint\ -\/\ 1):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ j\ =\ jj\ +\ k\ +\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ ii\ \textcolor{keywordflow}{in}\ range(k\ +\ 2):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ jj\ +\ ii}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ matr[jj,\ ii]\ =\ (t[i\ +\ k\ +\ 1]\ -\/\ t[i])\ /\ prodd(t,\ i,\ j,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NB:\ equivalent\ to}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ row\ =\ [(t[i\ +\ k\ +\ 1]\ -\/\ t[i])\ /\ prodd(t,\ i,\ j,\ k)\ for\ i\ in\ range(j-\/k-\/1,\ j+1)]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ assert\ (matr[j-\/k-\/1,\ :]\ ==\ row).all()}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00407}00407\ \ \ \ \ \textcolor{comment}{\#\ follow\ FITPACK}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00408}00408\ \ \ \ \ matr\ *=\ (delta/\ nrint)**k}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00410}00410\ \ \ \ \ \textcolor{comment}{\#\ make\ it\ packed}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00411}00411\ \ \ \ \ offset\ =\ np.array([i\ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(nrint-\/1)],\ dtype=np.int64)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00412}00412\ \ \ \ \ nc\ =\ n\ -\/\ k\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00413}00413\ \ \ \ \ \textcolor{keywordflow}{return}\ matr,\ offset,\ nc}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00415}00415\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00416}\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f}{00416}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f}{F}}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00417}00417\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\ The\ r.h.s.\ of\ \`{}\`{}f(p)\ =\ s\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00418}00418\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00419}00419\ \textcolor{stringliteral}{\ \ \ \ Given\ scalar\ \`{}p\`{},\ we\ solve\ the\ system\ of\ equations\ in\ the\ LSQ\ sense:}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00420}00420\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00421}00421\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ |\ A\ \ \ \ \ |\ \ @\ |\ c\ |\ =\ |\ y\ |}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00422}00422\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ |\ B\ /\ p\ |\ \ \ \ |\ 0\ |\ \ \ |\ 0\ |}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00423}00423\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00424}00424\ \textcolor{stringliteral}{\ \ \ \ where\ \`{}A\`{}\ is\ the\ matrix\ of\ b-\/splines\ and\ \`{}b\`{}\ is\ the\ discontinuity\ matrix}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00425}00425\ \textcolor{stringliteral}{\ \ \ \ (the\ jumps\ of\ the\ k-\/th\ derivatives\ of\ b-\/spline\ basis\ elements\ at\ knots).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00426}00426\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00427}00427\ \textcolor{stringliteral}{\ \ \ \ Since\ we\ do\ that\ repeatedly\ while\ minimizing\ over\ \`{}p\`{},\ we\ QR-\/factorize}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00428}00428\ \textcolor{stringliteral}{\ \ \ \ \`{}A\`{}\ only\ once\ and\ update\ the\ QR\ factorization\ only\ of\ the\ \`{}B\`{}\ rows\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00429}00429\ \textcolor{stringliteral}{\ \ \ \ augmented\ matrix\ |A,\ B/p|.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00430}00430\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00431}00431\ \textcolor{stringliteral}{\ \ \ \ The\ system\ of\ equations\ is\ Eq.\ (15)\ Ref.\ [1]\_,\ the\ strategy\ and\ implementation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00432}00432\ \textcolor{stringliteral}{\ \ \ \ follows\ that\ of\ FITPACK,\ see\ specific\ links\ below.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00433}00433\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00434}00434\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00435}00435\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00436}00436\ \textcolor{stringliteral}{\ \ \ \ [1]\ P.\ Dierckx,\ Algorithms\ for\ Smoothing\ Data\ with\ Periodic\ and\ Parametric\ Splines,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00437}00437\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ COMPUTER\ GRAPHICS\ AND\ IMAGE\ PROCESSING\ vol.\ 20,\ pp\ 171-\/184\ (1982.)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00438}00438\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ https://doi.org/10.1016/0146-\/664X(82)90043-\/0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00439}00439\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00440}00440\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00441}00441\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ x,\ y,\ t,\ k,\ s,\ w=None,\ *,\ R=None,\ Y=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_adf315a396a6e2568351b81a75481e033}{x}}\ =\ x}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a566e0da5b967ae1087a03d803f592d4c}{y}}\ =\ y}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a1365d9a54738b9f523185cda3cb989ac}{t}}\ =\ t}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a34915eb97488a782ce790c0eb2d317d0}{k}}\ =\ k}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ w\ =\ np.ones\_like(x,\ dtype=float)\ \textcolor{keywordflow}{if}\ w\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ w}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ w.ndim\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\{w.ndim\ =\ \}\ !=\ 1."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a1104ab4a9e75ab7eb0c78c83de101921}{w}}\ =\ w}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a81b2f71f11234f65a306ecc7869e599a}{s}}\ =\ s}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00451}00451\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y.ndim\ !=\ 2:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}F:\ expected\ y.ndim\ ==\ 2,\ got\ \{y.ndim\ =\ \}\ instead."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \#\#\#\ precompute\ what\ we\ can\ \#\#\#}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L250}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ evaluate\ the\ discontinuity\ jump\ of\ the\ kth\ derivative\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ b-\/splines\ at\ the\ knots\ t(l),l=k+2,...n-\/k-\/1\ and\ store\ in\ b.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ b,\ b\_offset,\ b\_nc\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a912544c3acfd41336770a1b13e40e6b8}{disc}}(t,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00461}00461\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ QR\ factorization\ of\ the\ data\ matrix,\ if\ not\ provided}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NB:\ otherwise,\ must\ be\ consistent\ with\ x,y\ \&\ s,\ but\ this\ is\ not\ checked}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ R\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ Y\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ R,\ Y,\ \_\ =\ \_lsq\_solve\_qr(x,\ y,\ t,\ k,\ w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ prepare\ to\ combine\ R\ and\ the\ discontinuity\ matrix\ (AB);\ also\ r.h.s.\ (YY)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L269}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ the\ rows\ of\ matrix\ b\ with\ weight\ 1/p\ are\ rotated\ into\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ triangularised\ observation\ matrix\ a\ which\ is\ stored\ in\ g.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ nc\ =\ t.shape[0]\ -\/\ k\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ nz\ =\ k\ +\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ R.shape[1]\ !=\ nz:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Internal\ error:\ \{R.shape[1]\ =\}\ !=\ \{k+1\ =\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00475}00475\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ r.h.s.\ of\ the\ augmented\ system}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ z\ =\ np.zeros((b.shape[0],\ Y.shape[1]),\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_aac1c3d3cac0545c8bb0669bfe37a3197}{YY}}\ =\ np.r\_[Y[:nc],\ z]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00479}00479\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ l.h.s.\ of\ the\ augmented\ system}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ AA\ =\ np.zeros((nc\ +\ b.shape[0],\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a34915eb97488a782ce790c0eb2d317d0}{k}}+2),\ dtype=float)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ AA[:nc,\ :nz]\ =\ R[:nc,\ :]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ AA[nc:,\ :]\ =\ b.a\ /\ p\ \ \#\ done\ in\ \_\_call\_\_(self,\ p)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a0f5fc08970d7de620b8ded5a1a05cea7}{AA}}\ \ =\ AA}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_ac1a454e0b6497eebb759f175b5d88a37}{offset}}\ =\ np.r\_[np.arange(nc,\ dtype=np.int64),\ b\_offset]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_aae18593ed10afda24a2fb913f335b065}{nc}}\ =\ nc}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a2d49a4cafc0b3203f6710fb971bab242}{b}}\ =\ b}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00489}00489\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00490}00490\ \ \ \ \ \textcolor{keyword}{def\ }\_\_call\_\_(self,\ p):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L279}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ the\ row\ of\ matrix\ b\ is\ rotated\ into\ triangle\ by\ givens\ transformation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00493}00493\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ copy\ the\ precomputed\ matrices\ over\ for\ in-\/place\ work}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ R\ =\ PackedMatrix(self.AB.a.copy(),\ self.AB.offset.copy(),\ nc)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ AB\ =\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a0f5fc08970d7de620b8ded5a1a05cea7}{AA}}.copy()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ offset\ =\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_ac1a454e0b6497eebb759f175b5d88a37}{offset}}.copy()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ nc\ =\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_aae18593ed10afda24a2fb913f335b065}{nc}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00499}00499\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ AB[nc:,\ :]\ =\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a2d49a4cafc0b3203f6710fb971bab242}{b}}\ /\ p}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ QY\ =\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_aac1c3d3cac0545c8bb0669bfe37a3197}{YY}}.copy()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ heavy\ lifting\ happens\ here,\ in-\/place}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \_dierckx.qr\_reduce(AB,\ offset,\ nc,\ QY,\ startrow=nc)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00505}00505\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ solve\ for\ the\ coefficients}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ c\ =\ \_dierckx.fpback(AB,\ nc,\ QY)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ spl\ =\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__bsplines_1_1_b_spline}{BSpline}}(self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a1365d9a54738b9f523185cda3cb989ac}{t}},\ c,\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a34915eb97488a782ce790c0eb2d317d0}{k}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ residuals\ =\ \_compute\_residuals(self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a1104ab4a9e75ab7eb0c78c83de101921}{w}}**2,\ spl(self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_adf315a396a6e2568351b81a75481e033}{x}}),\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a566e0da5b967ae1087a03d803f592d4c}{y}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ fp\ =\ residuals.sum()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00512}00512\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_ad2ca837f035c0619a0192bf425ef7270}{spl}}\ =\ spl\ \ \ \textcolor{comment}{\#\ store\ it}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00514}00514\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fp\ -\/\ self.\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f_a81b2f71f11234f65a306ecc7869e599a}{s}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00516}00516\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00517}00517\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00518}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3db4b5b11b42922c2d09d85fd71998e4}{00518}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3db4b5b11b42922c2d09d85fd71998e4}{fprati}}(p1,\ f1,\ p2,\ f2,\ p3,\ f3):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00519}00519\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}The\ root\ of\ r(p)\ =\ (u*p\ +\ v)\ /\ (p\ +\ w)\ given\ three\ points\ and\ values,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00520}00520\ \textcolor{stringliteral}{\ \ \ \ (p1,\ f2),\ (p2,\ f2)\ and\ (p3,\ f3).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00521}00521\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00522}00522\ \textcolor{stringliteral}{\ \ \ \ The\ FITPACK\ analog\ adjusts\ the\ bounds,\ and\ we\ do\ not}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00523}00523\ \textcolor{stringliteral}{\ \ \ \ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fprati.f}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00524}00524\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00525}00525\ \textcolor{stringliteral}{\ \ \ \ NB:\ FITPACK\ uses\ p\ <\ 0\ to\ encode\ p=infinity.\ We\ just\ use\ the\ infinity\ itself.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00526}00526\ \textcolor{stringliteral}{\ \ \ \ Since\ the\ bracket\ is\ \`{}\`{}p1\ <=\ p2\ <=\ p3\`{}\`{},\ \`{}\`{}p3\`{}\`{}\ can\ be\ infinite\ (in\ fact,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00527}00527\ \textcolor{stringliteral}{\ \ \ \ this\ is\ what\ the\ minimizer\ starts\ with,\ \`{}\`{}p3=inf\`{}\`{}).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00528}00528\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00529}00529\ \ \ \ \ h1\ =\ f1\ *\ (f2\ -\/\ f3)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00530}00530\ \ \ \ \ h2\ =\ f2\ *\ (f3\ -\/\ f1)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00531}00531\ \ \ \ \ h3\ =\ f3\ *\ (f1\ -\/\ f2)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00532}00532\ \ \ \ \ \textcolor{keywordflow}{if}\ p3\ ==\ np.inf:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/(p2*h1\ +\ p1*h2)\ /\ h3}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00534}00534\ \ \ \ \ \textcolor{keywordflow}{return}\ -\/(p1*p2*h3\ +\ p2*p3*h1\ +\ p1*p3*h2)\ /\ (p1*h1\ +\ p2*h2\ +\ p3*h3)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00535}00535\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00536}00536\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00537}\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_bunch}{00537}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_bunch}{Bunch}}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00538}00538\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ self.\_\_dict\_\_.update(**kwargs)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00540}00540\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00541}00541\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00542}00542\ \_iermesg1\ =\ \textcolor{stringliteral}{"{}"{}"{}error.\ a\ theoretically\ impossible\ result\ was\ found\ during}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00543}00543\ \textcolor{stringliteral}{the\ iteration\ process\ for\ finding\ a\ smoothing\ spline\ with}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00544}00544\ \textcolor{stringliteral}{fp\ =\ s.\ probably\ causes\ :\ s\ too\ small.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00545}00545\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00546}00546\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00547}00547\ \_iermesg\ =\ \{}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00548}00548\ 1:\ \_iermesg1\ +\ \textcolor{stringliteral}{"{}"{}"{}the\ weighted\ sum\ of\ squared\ residuals\ is\ becoming\ NaN}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00549}00549\ \textcolor{stringliteral}{"{}"{}"{}},}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00550}00550\ 2:\ \_iermesg1\ +\ \textcolor{stringliteral}{"{}"{}"{}there\ is\ an\ approximation\ returned\ but\ the\ corresponding}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00551}00551\ \textcolor{stringliteral}{weighted\ sum\ of\ squared\ residuals\ does\ not\ satisfy\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00552}00552\ \textcolor{stringliteral}{condition\ abs(fp-\/s)/s\ <\ tol.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00553}00553\ \textcolor{stringliteral}{"{}"{}"{}},}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00554}00554\ 3:\ \textcolor{stringliteral}{"{}"{}"{}error.\ the\ maximal\ number\ of\ iterations\ maxit\ (set\ to\ 20}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00555}00555\ \textcolor{stringliteral}{by\ the\ program)\ allowed\ for\ finding\ a\ smoothing\ spline}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00556}00556\ \textcolor{stringliteral}{with\ fp=s\ has\ been\ reached.\ probably\ causes\ :\ s\ too\ small}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00557}00557\ \textcolor{stringliteral}{there\ is\ an\ approximation\ returned\ but\ the\ corresponding}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00558}00558\ \textcolor{stringliteral}{weighted\ sum\ of\ squared\ residuals\ does\ not\ satisfy\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00559}00559\ \textcolor{stringliteral}{condition\ abs(fp-\/s)/s\ <\ tol.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00560}00560\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00561}00561\ \}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00564}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a68d3bd5a3bec616fd6c68413b08da53d}{00564}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a68d3bd5a3bec616fd6c68413b08da53d}{root\_rati}}(f,\ p0,\ bracket,\ acc):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00565}00565\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Solve\ \`{}f(p)\ =\ 0\`{}\ using\ a\ rational\ function\ approximation.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00566}00566\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ In\ a\ nutshell,\ since\ the\ function\ f(p)\ is\ known\ to\ be\ monotonically\ decreasing,\ we}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00568}00568\ \textcolor{stringliteral}{\ \ \ \ \ \ \ -\/\ maintain\ the\ bracket\ (p1,\ f1),\ (p2,\ f2)\ and\ (p3,\ f3)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00569}00569\ \textcolor{stringliteral}{\ \ \ \ \ \ \ -\/\ at\ each\ iteration\ step,\ approximate\ f(p)\ by\ a\ rational\ function}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00570}00570\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ r(p)\ =\ (u*p\ +\ v)\ /\ (p\ +\ w)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00571}00571\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ and\ make\ a\ step\ to\ p\_new\ to\ the\ root\ of\ f(p):\ r(p\_new)\ =\ 0.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ The\ coefficients\ u,\ v\ and\ w\ are\ found\ from\ the\ bracket\ values\ p1..3\ and\ f1...3}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00573}00573\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00574}00574\ \textcolor{stringliteral}{\ \ \ \ The\ algorithm\ and\ implementation\ follows}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00575}00575\ \textcolor{stringliteral}{\ \ \ \ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L229}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00576}00576\ \textcolor{stringliteral}{\ \ \ \ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00577}00577\ \textcolor{stringliteral}{\ \ \ \ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fppara.f\#L290}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00578}00578\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00579}00579\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ the\ latter\ is\ for\ parametric\ splines\ and\ the\ former\ is\ for\ 1D\ spline}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00580}00580\ \textcolor{stringliteral}{\ \ \ \ functions.\ The\ minimization\ is\ indentical\ though\ [modulo\ a\ summation\ over\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00581}00581\ \textcolor{stringliteral}{\ \ \ \ dimensions\ in\ the\ computation\ of\ f(p)],\ so\ we\ reuse\ the\ minimizer\ for\ both}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00582}00582\ \textcolor{stringliteral}{\ \ \ \ d=1\ and\ d>1.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00583}00583\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00584}00584\ \ \ \ \ \textcolor{comment}{\#\ Magic\ values\ from}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00585}00585\ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L27}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00586}00586\ \ \ \ \ con1\ =\ 0.1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00587}00587\ \ \ \ \ con9\ =\ 0.9}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00588}00588\ \ \ \ \ con4\ =\ 0.04}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00589}00589\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00590}00590\ \ \ \ \ \textcolor{comment}{\#\ bracketing\ flags\ (follow\ FITPACK)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00591}00591\ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fppara.f\#L365}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00592}00592\ \ \ \ \ ich1,\ ich3\ =\ 0,\ 0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00593}00593\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00594}00594\ \ \ \ \ (p1,\ f1),\ (p3,\ f3)\ \ =\ bracket}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00595}00595\ \ \ \ \ p\ =\ p0}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00596}00596\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00597}00597\ \ \ \ \ \textcolor{keywordflow}{for}\ it\ \textcolor{keywordflow}{in}\ range(MAXIT):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ p2,\ f2\ =\ p,\ f(p)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00599}00599\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ test\ whether\ the\ approximation\ sp(x)\ is\ an\ acceptable\ solution.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ abs(f2)\ <\ acc:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ ier,\ converged\ =\ 0,\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00604}00604\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ carry\ out\ one\ more\ step\ of\ the\ iteration\ process.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ich3\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f2\ -\/\ f3\ <=\ acc:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ our\ initial\ choice\ of\ p\ is\ too\ large.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p3\ =\ p2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f3\ =\ f2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ p*con4}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p\ <=\ p1:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ p1*con9\ +\ p2*con1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f2\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ich3\ =\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00618}00618\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ich1\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f1\ -\/\ f2\ <=\ acc:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ our\ initial\ choice\ of\ p\ is\ too\ small}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p1\ =\ p2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f1\ =\ f2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ p/con4}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p3\ !=\ np.inf\ \textcolor{keywordflow}{and}\ p\ <=\ p3:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ p2*con1\ +\ p3*con9}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f2\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ich1\ =\ 1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00631}00631\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ test\ whether\ the\ iteration\ process\ proceeds\ as\ theoretically\ expected.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ [f(p)\ should\ be\ monotonically\ decreasing]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f1\ <=\ f2\ \textcolor{keywordflow}{or}\ f2\ <=\ f3:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ ier,\ converged\ =\ 2,\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ actually\ make\ the\ iteration\ step}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ p\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a3db4b5b11b42922c2d09d85fd71998e4}{fprati}}(p1,\ f1,\ p2,\ f2,\ p3,\ f3)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00640}00640\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ c\ \ adjust\ the\ value\ of\ p1,f1,p3\ and\ f3\ such\ that\ f1\ >\ 0\ and\ f3\ <\ 0.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ f2\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ p3,\ f3\ =\ p2,\ f2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ p1,\ f1\ =\ p2,\ f2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00646}00646\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00647}00647\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ converged\ in\ MAXIT\ iterations}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ ier,\ converged\ =\ 3,\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00650}00650\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00651}00651\ \ \ \ \ \textcolor{keywordflow}{if}\ ier\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ warnings.warn(RuntimeWarning(\_iermesg[ier]),\ stacklevel=2)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00653}00653\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00654}00654\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_bunch}{Bunch}}(converged=converged,\ root=p,\ iterations=it,\ ier=ier)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00655}00655\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00656}00656\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00657}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ac75fc17e4134fdaf4dd9253ff628c0ed}{00657}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ac75fc17e4134fdaf4dd9253ff628c0ed}{\_make\_splrep\_impl}}(x,\ y,\ *,\ w=None,\ xb=None,\ xe=None,\ k=3,\ s=0,\ t=None,\ nest=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00658}00658\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Shared\ infra\ for\ make\_splrep\ and\ make\_splprep.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00659}00659\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00660}00660\ \ \ \ \ acc\ =\ s\ *\ TOL}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00661}00661\ \ \ \ \ m\ =\ x.size\ \ \ \ \textcolor{comment}{\#\ the\ number\ of\ data\ points}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00662}00662\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00663}00663\ \ \ \ \ \textcolor{keywordflow}{if}\ nest\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ max\ number\ of\ knots.\ This\ is\ set\ in\ \_fitpack\_impl.py\ line\ 274}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ fitpack.pyf\ line\ 198}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ nest\ =\ max(m\ +\ k\ +\ 1,\ 2*k\ +\ 3)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00667}00667\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ nest\ <\ 2*(k\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}\`{}nest`\ too\ small:\ \{nest\ =\ \}\ <\ 2*(k+1)\ =\ \{2*(k+1)\}."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Either\ supply\ \`{}t`\ or\ \`{}nest`."{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00672}00672\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00673}00673\ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ gen\ =\ \_generate\_knots\_impl(x,\ y,\ w=w,\ k=k,\ s=s,\ xb=xb,\ xe=xe,\ nest=nest)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ t\ =\ list(gen)[-\/1]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00676}00676\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ fpcheck(x,\ t,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00678}00678\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00679}00679\ \ \ \ \ \textcolor{keywordflow}{if}\ t.shape[0]\ ==\ 2\ *\ (k\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nothing\ to\ optimize}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \_,\ \_,\ c\ =\ \_lsq\_solve\_qr(x,\ y,\ t,\ k,\ w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__bsplines_1_1_b_spline}{BSpline}}(t,\ c,\ k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00683}00683\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00684}00684\ \ \ \ \ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00685}00685\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00686}00686\ \ \ \ \ \textcolor{comment}{\#\ c\ \ initial\ value\ for\ p.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00687}00687\ \ \ \ \ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/maintenance/1.11.x/scipy/interpolate/fitpack/fpcurf.f\#L253}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00688}00688\ \ \ \ \ R,\ Y,\ \_\ =\ \_lsq\_solve\_qr(x,\ y,\ t,\ k,\ w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00689}00689\ \ \ \ \ nc\ =\ t.shape[0]\ -\/k\ -\/1}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00690}00690\ \ \ \ \ p\ =\ nc\ /\ R[:,\ 0].sum()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00691}00691\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00692}00692\ \ \ \ \ \textcolor{comment}{\#\ \#\#\#\ bespoke\ solver\ \#\#\#\#}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00693}00693\ \ \ \ \ \textcolor{comment}{\#\ initial\ conditions}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00694}00694\ \ \ \ \ \textcolor{comment}{\#\ f(p=inf)\ :\ LSQ\ spline\ with\ knots\ t\ \ \ (XXX:\ reuse\ R,\ c)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00695}00695\ \ \ \ \ \_,\ fp\ =\ \_get\_residuals(x,\ y,\ t,\ k,\ w=w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00696}00696\ \ \ \ \ fpinf\ =\ fp\ -\/\ s}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00697}00697\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00698}00698\ \ \ \ \ \textcolor{comment}{\#\ f(p=0):\ LSQ\ spline\ without\ internal\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00699}00699\ \ \ \ \ \_,\ fp0\ =\ \_get\_residuals(x,\ y,\ np.array([xb]*(k+1)\ +\ [xe]*(k+1)),\ k,\ w)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00700}00700\ \ \ \ \ fp0\ =\ fp0\ -\/\ s}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00701}00701\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00702}00702\ \ \ \ \ \textcolor{comment}{\#\ solve}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00703}00703\ \ \ \ \ bracket\ =\ (0,\ fp0),\ (np.inf,\ fpinf)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00704}00704\ \ \ \ \ f\ =\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__fitpack__repro_1_1_f}{F}}(x,\ y,\ t,\ k=k,\ s=s,\ w=w,\ R=R,\ Y=Y)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00705}00705\ \ \ \ \ \_\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_a68d3bd5a3bec616fd6c68413b08da53d}{root\_rati}}(f,\ p,\ bracket,\ acc)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00706}00706\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00707}00707\ \ \ \ \ \textcolor{comment}{\#\ solve\ ALTERNATIVE:\ is\ roughly\ equivalent,\ gives\ slightly\ different\ results}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00708}00708\ \ \ \ \ \textcolor{comment}{\#\ starting\ from\ scratch,\ that\ would\ have\ probably\ been\ tolerable;}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00709}00709\ \ \ \ \ \textcolor{comment}{\#\ backwards\ compatibility\ dictates\ that\ we\ replicate\ the\ FITPACK\ minimizer\ though.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00710}00710\ \ \textcolor{comment}{\#\ \ \ f\ =\ F(x,\ y,\ t,\ k=k,\ s=s,\ w=w,\ R=R,\ Y=Y)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00711}00711\ \ \textcolor{comment}{\#\ \ \ from\ scipy.optimize\ import\ root\_scalar}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00712}00712\ \ \textcolor{comment}{\#\ \ \ res\_\ =\ root\_scalar(f,\ x0=p,\ rtol=acc)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00713}00713\ \ \textcolor{comment}{\#\ \ \ assert\ res\_.converged}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00714}00714\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00715}00715\ \ \ \ \ \textcolor{comment}{\#\ f.spl\ is\ the\ spline\ corresponding\ to\ the\ found\ \`{}p`\ value}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00716}00716\ \ \ \ \ \textcolor{keywordflow}{return}\ f.spl}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00717}00717\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00718}00718\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00719}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_afab70409ab169f91c7ee0361ed4d916b}{00719}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_afab70409ab169f91c7ee0361ed4d916b}{make\_splrep}}(x,\ y,\ *,\ w=None,\ xb=None,\ xe=None,\ k=3,\ s=0,\ t=None,\ nest=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00720}00720\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}Create\ a\ smoothing\ B-\/spline\ function\ with\ bounded\ error,\ minimizing\ derivative\ jumps.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00721}00721\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00722}00722\ \textcolor{stringliteral}{\ \ \ \ Given\ the\ set\ of\ data\ points\ \`{}\`{}(x[i],\ y[i])\`{}\`{},\ determine\ a\ smooth\ spline}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00723}00723\ \textcolor{stringliteral}{\ \ \ \ approximation\ of\ degree\ \`{}\`{}k\`{}\`{}\ on\ the\ interval\ \`{}\`{}xb\ <=\ x\ <=\ xe\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00724}00724\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00725}00725\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00726}00726\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00727}00727\ \textcolor{stringliteral}{\ \ \ \ x,\ y\ :\ array\_like,\ shape\ (m,)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00728}00728\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ data\ points\ defining\ a\ curve\ \`{}\`{}y\ =\ f(x)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00729}00729\ \textcolor{stringliteral}{\ \ \ \ w\ :\ array\_like,\ shape\ (m,),\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00730}00730\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Strictly\ positive\ 1D\ array\ of\ weights,\ of\ the\ same\ length\ as\ \`{}x\`{}\ and\ \`{}y\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00731}00731\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ weights\ are\ used\ in\ computing\ the\ weighted\ least-\/squares\ spline}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00732}00732\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ fit.\ If\ the\ errors\ in\ the\ y\ values\ have\ standard-\/deviation\ given\ by\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00733}00733\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ vector\ \`{}\`{}d\`{}\`{},\ then\ \`{}w\`{}\ should\ be\ \`{}\`{}1/d\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00734}00734\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ is\ \`{}\`{}np.ones(m)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00735}00735\ \textcolor{stringliteral}{\ \ \ \ xb,\ xe\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00736}00736\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ interval\ to\ fit.\ \ If\ None,\ these\ default\ to\ \`{}\`{}x[0]\`{}\`{}\ and\ \`{}\`{}x[-\/1]\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00737}00737\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ respectively.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00738}00738\ \textcolor{stringliteral}{\ \ \ \ k\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00739}00739\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ degree\ of\ the\ spline\ fit.\ It\ is\ recommended\ to\ use\ cubic\ splines,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00740}00740\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}k=3\`{}\`{},\ which\ is\ the\ default.\ Even\ values\ of\ \`{}k\`{}\ should\ be\ avoided,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00741}00741\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ especially\ with\ small\ \`{}s\`{}\ values.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00742}00742\ \textcolor{stringliteral}{\ \ \ \ s\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00743}00743\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ smoothing\ condition.\ The\ amount\ of\ smoothness\ is\ determined\ by}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00744}00744\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ satisfying\ the\ LSQ\ (least-\/squares)\ constraint::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00745}00745\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00746}00746\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ sum((w\ *\ (g(x)\ \ -\/\ y))**2\ )\ <=\ s}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00747}00747\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00748}00748\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ \`{}\`{}g(x)\`{}\`{}\ is\ the\ smoothed\ fit\ to\ \`{}\`{}(x,\ y)\`{}\`{}.\ The\ user\ can\ use\ \`{}s\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00749}00749\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ control\ the\ tradeoff\ between\ closeness\ to\ data\ and\ smoothness\ of\ fit.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00750}00750\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Larger\ \`{}s\`{}\ means\ more\ smoothing\ while\ smaller\ values\ of\ \`{}s\`{}\ indicate\ less}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00751}00751\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ smoothing.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00752}00752\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Recommended\ values\ of\ \`{}s\`{}\ depend\ on\ the\ weights,\ \`{}w\`{}.\ If\ the\ weights}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00753}00753\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ represent\ the\ inverse\ of\ the\ standard\ deviation\ of\ \`{}y\`{},\ then\ a\ good\ \`{}s\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00754}00754\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ value\ should\ be\ found\ in\ the\ range\ \`{}\`{}(m-\/sqrt(2*m),\ m+sqrt(2*m))\`{}\`{}\ where}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00755}00755\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}m\`{}\`{}\ is\ the\ number\ of\ datapoints\ in\ \`{}x\`{},\ \`{}y\`{},\ and\ \`{}w\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00756}00756\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ is\ \`{}\`{}s\ =\ 0.0\`{}\`{},\ i.e.\ interpolation.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00757}00757\ \textcolor{stringliteral}{\ \ \ \ t\ :\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00758}00758\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ spline\ knots.\ If\ None\ (default),\ the\ knots\ will\ be\ constructed}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00759}00759\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ automatically.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00760}00760\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ There\ must\ be\ at\ least\ \`{}\`{}2*k\ +\ 2\`{}\`{}\ and\ at\ most\ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00761}00761\ \textcolor{stringliteral}{\ \ \ \ nest\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00762}00762\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ target\ length\ of\ the\ knot\ vector.\ Should\ be\ between\ \`{}\`{}2*(k\ +\ 1)\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00763}00763\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ (the\ minimum\ number\ of\ knots\ for\ a\ degree-\/\`{}\`{}k\`{}\`{}\ spline),\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00764}00764\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ (the\ number\ of\ knots\ of\ the\ interpolating\ spline).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00765}00765\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ actual\ number\ of\ knots\ returned\ by\ this\ routine\ may\ be\ slightly}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00766}00766\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ larger\ than\ \`{}nest\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00767}00767\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ is\ None\ (no\ limit,\ add\ up\ to\ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ knots).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00768}00768\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00769}00769\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00770}00770\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00771}00771\ \textcolor{stringliteral}{\ \ \ \ spl\ :\ a\ \`{}BSpline\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00772}00772\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ \`{}s=0\`{},\ \ \`{}\`{}spl(x)\ ==\ y\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00773}00773\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ non-\/zero\ values\ of\ \`{}s\`{}\ the\ \`{}spl\`{}\ represents\ the\ smoothed\ approximation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00774}00774\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ \`{}(x,\ y)\`{},\ generally\ with\ fewer\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00775}00775\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00776}00776\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00777}00777\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00778}00778\ \textcolor{stringliteral}{\ \ \ \ generate\_knots\ :\ is\ used\ under\ the\ hood\ for\ generating\ the\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00779}00779\ \textcolor{stringliteral}{\ \ \ \ make\_splprep\ :\ the\ analog\ of\ this\ routine\ for\ parametric\ curves}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00780}00780\ \textcolor{stringliteral}{\ \ \ \ make\_interp\_spline\ :\ construct\ an\ interpolating\ spline\ (\`{}\`{}s\ =\ 0\`{}\`{})}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00781}00781\ \textcolor{stringliteral}{\ \ \ \ make\_lsq\_spline\ :\ construct\ the\ least-\/squares\ spline\ given\ the\ knot\ vector}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00782}00782\ \textcolor{stringliteral}{\ \ \ \ splrep\ :\ a\ FITPACK\ analog\ of\ this\ routine}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00783}00783\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00785}00785\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00786}00786\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ P.\ Dierckx,\ "{}Algorithms\ for\ smoothing\ data\ with\ periodic\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00787}00787\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parametric\ splines,\ Computer\ Graphics\ and\ Image\ Processing"{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00788}00788\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ 20\ (1982)\ 171-\/184.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00789}00789\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ P.\ Dierckx,\ "{}Curve\ and\ surface\ fitting\ with\ splines"{},\ Monographs\ on}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00790}00790\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Numerical\ Analysis,\ Oxford\ University\ Press,\ 1993.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00791}00791\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00792}00792\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00793}00793\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00794}00794\ \textcolor{stringliteral}{\ \ \ \ This\ routine\ constructs\ the\ smoothing\ spline\ function,\ :math:\`{}g(x)\`{},\ to}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00795}00795\ \textcolor{stringliteral}{\ \ \ \ minimize\ the\ sum\ of\ jumps,\ :math:\`{}D\_j\`{},\ of\ the\ \`{}\`{}k\`{}\`{}-\/th\ derivative\ at\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00796}00796\ \textcolor{stringliteral}{\ \ \ \ internal\ knots\ (:math:\`{}x\_b\ <\ t\_i\ <\ x\_e\`{}),\ where}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00797}00797\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00798}00798\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00799}00799\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00800}00800\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ D\_i\ =\ g\string^\{(k)\}(t\_i\ +\ 0)\ -\/\ g\string^\{(k)\}(t\_i\ -\/\ 0)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00801}00801\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00802}00802\ \textcolor{stringliteral}{\ \ \ \ Specifically,\ the\ routine\ constructs\ the\ spline\ function\ :math:\`{}g(x)\`{}\ which}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00803}00803\ \textcolor{stringliteral}{\ \ \ \ minimizes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00804}00804\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00805}00805\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00806}00806\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00807}00807\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \(\backslash\)sum\_i\ |\ D\_i\ |\string^2\ \(\backslash\)to\ \(\backslash\)mathrm\{min\}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00808}00808\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00809}00809\ \textcolor{stringliteral}{\ \ \ \ provided\ that}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00810}00810\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00811}00811\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00812}00812\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00813}00813\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \(\backslash\)sum\_\{j=1\}\string^m\ (w\_j\ \(\backslash\)times\ (g(x\_j)\ -\/\ y\_j))\string^2\ \(\backslash\)leqslant\ s\ ,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00814}00814\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00815}00815\ \textcolor{stringliteral}{\ \ \ \ where\ :math:\`{}s\ >\ 0\`{}\ is\ the\ input\ parameter.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00816}00816\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00817}00817\ \textcolor{stringliteral}{\ \ \ \ In\ other\ words,\ we\ balance\ maximizing\ the\ smoothness\ (measured\ as\ the\ jumps}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00818}00818\ \textcolor{stringliteral}{\ \ \ \ of\ the\ derivative,\ the\ first\ criterion),\ and\ the\ deviation\ of\ :math:\`{}g(x\_j)\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00819}00819\ \textcolor{stringliteral}{\ \ \ \ from\ the\ data\ :math:\`{}y\_j\`{}\ (the\ second\ criterion).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00820}00820\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00821}00821\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ the\ summation\ in\ the\ second\ criterion\ is\ over\ all\ data\ points,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00822}00822\ \textcolor{stringliteral}{\ \ \ \ and\ in\ the\ first\ criterion\ it\ is\ over\ the\ internal\ spline\ knots\ (i.e.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00823}00823\ \textcolor{stringliteral}{\ \ \ \ those\ with\ \`{}\`{}xb\ <\ t[i]\ <\ xe\`{}\`{}).\ The\ spline\ knots\ are\ in\ general\ a\ subset}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00824}00824\ \textcolor{stringliteral}{\ \ \ \ of\ data,\ see\ \`{}generate\_knots\`{}\ for\ details.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00825}00825\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00826}00826\ \textcolor{stringliteral}{\ \ \ \ Also\ note\ the\ difference\ of\ this\ routine\ to\ \`{}make\_lsq\_spline\`{}:\ the\ latter}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00827}00827\ \textcolor{stringliteral}{\ \ \ \ routine\ does\ not\ consider\ smoothness\ and\ simply\ solves\ a\ least-\/squares}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00828}00828\ \textcolor{stringliteral}{\ \ \ \ problem}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00829}00829\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00830}00830\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00831}00831\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00832}00832\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \(\backslash\)sum\ w\_j\ \(\backslash\)times\ (g(x\_j)\ -\/\ y\_j)\string^2\ \(\backslash\)to\ \(\backslash\)mathrm\{min\}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00833}00833\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00834}00834\ \textcolor{stringliteral}{\ \ \ \ for\ a\ spline\ function\ :math:\`{}g(x)\`{}\ with\ a\ \_fixed\_\ knot\ vector\ \`{}\`{}t\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00835}00835\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00836}00836\ \textcolor{stringliteral}{\ \ \ \ ..\ versionadded::\ 1.15.0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00837}00837\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}\ \ \textcolor{comment}{\#\ noqa:E501}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00838}00838\ \ \ \ \ \textcolor{keywordflow}{if}\ s\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ w\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ nest\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}s==0\ is\ for\ interpolation\ only"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_interp\_spline(x,\ y,\ k=k)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00842}00842\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00843}00843\ \ \ \ \ x,\ y,\ w,\ k,\ s,\ xb,\ xe\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ae34a867b5edefc6db36389e4a3ac6f28}{\_validate\_inputs}}(x,\ y,\ w,\ k,\ s,\ xb,\ xe,\ parametric=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00844}00844\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00845}00845\ \ \ \ \ spl\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ac75fc17e4134fdaf4dd9253ff628c0ed}{\_make\_splrep\_impl}}(x,\ y,\ w=w,\ xb=xb,\ xe=xe,\ k=k,\ s=s,\ t=t,\ nest=nest)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00846}00846\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00847}00847\ \ \ \ \ \textcolor{comment}{\#\ postprocess:\ squeeze\ out\ the\ last\ dimension:\ was\ added\ to\ simplify\ the\ internals.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00848}00848\ \ \ \ \ spl.c\ =\ spl.c[:,\ 0]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00849}00849\ \ \ \ \ \textcolor{keywordflow}{return}\ spl}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00850}00850\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00851}00851\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00852}\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_aef2419c950aec1e5526468d1cba81c98}{00852}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_aef2419c950aec1e5526468d1cba81c98}{make\_splprep}}(x,\ *,\ w=None,\ u=None,\ ub=None,\ ue=None,\ k=3,\ s=0,\ t=None,\ nest=None):}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00853}00853\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00854}00854\ \textcolor{stringliteral}{\ \ \ \ Create\ a\ smoothing\ parametric\ B-\/spline\ curve\ with\ bounded\ error,\ minimizing\ derivative\ jumps.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00855}00855\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00856}00856\ \textcolor{stringliteral}{\ \ \ \ Given\ a\ list\ of\ N\ 1D\ arrays,\ \`{}x\`{},\ which\ represent\ a\ curve\ in}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00857}00857\ \textcolor{stringliteral}{\ \ \ \ N-\/dimensional\ space\ parametrized\ by\ \`{}u\`{},\ find\ a\ smooth\ approximating}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00858}00858\ \textcolor{stringliteral}{\ \ \ \ spline\ curve\ \`{}\`{}g(u)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00859}00859\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00860}00860\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00861}00861\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00862}00862\ \textcolor{stringliteral}{\ \ \ \ x\ :\ array\_like,\ shape\ (m,\ ndim)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00863}00863\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Sampled\ data\ points\ representing\ the\ curve\ in\ \`{}\`{}ndim\`{}\`{}\ dimensions.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00864}00864\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ typical\ use\ is\ a\ list\ of\ 1D\ arrays,\ each\ of\ length\ \`{}\`{}m\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00865}00865\ \textcolor{stringliteral}{\ \ \ \ w\ :\ array\_like,\ shape(m,),\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00866}00866\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Strictly\ positive\ 1D\ array\ of\ weights.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00867}00867\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ weights\ are\ used\ in\ computing\ the\ weighted\ least-\/squares\ spline}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00868}00868\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ fit.\ If\ the\ errors\ in\ the\ \`{}x\`{}\ values\ have\ standard\ deviation\ given\ by}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00869}00869\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ vector\ d,\ then\ \`{}w\`{}\ should\ be\ 1/d.\ Default\ is\ \`{}\`{}np.ones(m)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00870}00870\ \textcolor{stringliteral}{\ \ \ \ u\ :\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00871}00871\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ array\ of\ parameter\ values\ for\ the\ curve\ in\ the\ parametric\ form.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00872}00872\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ not\ given,\ these\ values\ are\ calculated\ automatically,\ according\ to::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00873}00873\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00874}00874\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ v[0]\ =\ 0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00875}00875\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ v[i]\ =\ v[i-\/1]\ +\ distance(x[i],\ x[i-\/1])}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00876}00876\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ u[i]\ =\ v[i]\ /\ v[-\/1]}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00877}00877\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00878}00878\ \textcolor{stringliteral}{\ \ \ \ ub,\ ue\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00879}00879\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ end-\/points\ of\ the\ parameters\ interval.\ Default\ to\ \`{}\`{}u[0]\`{}\`{}\ and\ \`{}\`{}u[-\/1]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00880}00880\ \textcolor{stringliteral}{\ \ \ \ k\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00881}00881\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Degree\ of\ the\ spline.\ Cubic\ splines,\ \`{}\`{}k=3\`{}\`{},\ are\ recommended.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00882}00882\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Even\ values\ of\ \`{}k\`{}\ should\ be\ avoided\ especially\ with\ a\ small\ \`{}\`{}s\`{}\`{}\ value.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00883}00883\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ is\ \`{}\`{}k=3\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00884}00884\ \textcolor{stringliteral}{\ \ \ \ s\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00885}00885\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ smoothing\ condition.\ \ The\ amount\ of\ smoothness\ is\ determined\ by}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00886}00886\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ satisfying\ the\ conditions::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00887}00887\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00888}00888\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ sum((w\ *\ (g(u)\ -\/\ x))**2)\ <=\ s,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00889}00889\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00890}00890\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ \`{}\`{}g(u)\`{}\`{}\ is\ the\ smoothed\ approximation\ to\ \`{}\`{}x\`{}\`{}.\ \ The\ user\ can}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00891}00891\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ use\ \`{}s\`{}\ to\ control\ the\ trade-\/off\ between\ closeness\ and\ smoothness}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00892}00892\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ fit.\ \ Larger\ \`{}\`{}s\`{}\`{}\ means\ more\ smoothing\ while\ smaller\ values\ of\ \`{}\`{}s\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00893}00893\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ indicate\ less\ smoothing.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00894}00894\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Recommended\ values\ of\ \`{}\`{}s\`{}\`{}\ depend\ on\ the\ weights,\ \`{}\`{}w\`{}\`{}.\ \ If\ the\ weights}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00895}00895\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ represent\ the\ inverse\ of\ the\ standard\ deviation\ of\ \`{}\`{}x\`{}\`{},\ then\ a\ good}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00896}00896\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}s\`{}\`{}\ value\ should\ be\ found\ in\ the\ range\ \`{}\`{}(m\ -\/\ sqrt(2*m),\ m\ +\ sqrt(2*m))\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00897}00897\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ \`{}\`{}m\`{}\`{}\ is\ the\ number\ of\ data\ points\ in\ \`{}\`{}x\`{}\`{}\ and\ \`{}\`{}w\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00898}00898\ \textcolor{stringliteral}{\ \ \ \ t\ :\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00899}00899\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ spline\ knots.\ If\ None\ (default),\ the\ knots\ will\ be\ constructed}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00900}00900\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ automatically.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00901}00901\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ There\ must\ be\ at\ least\ \`{}\`{}2*k\ +\ 2\`{}\`{}\ and\ at\ most\ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00902}00902\ \textcolor{stringliteral}{\ \ \ \ nest\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00903}00903\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ target\ length\ of\ the\ knot\ vector.\ Should\ be\ between\ \`{}\`{}2*(k\ +\ 1)\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00904}00904\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ (the\ minimum\ number\ of\ knots\ for\ a\ degree-\/\`{}\`{}k\`{}\`{}\ spline),\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00905}00905\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ (the\ number\ of\ knots\ of\ the\ interpolating\ spline).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00906}00906\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ actual\ number\ of\ knots\ returned\ by\ this\ routine\ may\ be\ slightly}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00907}00907\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ larger\ than\ \`{}nest\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00908}00908\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ is\ None\ (no\ limit,\ add\ up\ to\ \`{}\`{}m\ +\ k\ +\ 1\`{}\`{}\ knots).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00909}00909\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00910}00910\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00911}00911\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00912}00912\ \textcolor{stringliteral}{\ \ \ \ spl\ :\ a\ \`{}BSpline\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00913}00913\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ \`{}s=0\`{},\ \ \`{}\`{}spl(u)\ ==\ x\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00914}00914\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ non-\/zero\ values\ of\ \`{}\`{}s\`{}\`{},\ \`{}spl\`{}\ represents\ the\ smoothed\ approximation}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00915}00915\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ \`{}\`{}x\`{}\`{},\ generally\ with\ fewer\ knots.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00916}00916\ \textcolor{stringliteral}{\ \ \ \ u\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00917}00917\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ values\ of\ the\ parameters}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00918}00918\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00919}00919\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00920}00920\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00921}00921\ \textcolor{stringliteral}{\ \ \ \ generate\_knots\ :\ is\ used\ under\ the\ hood\ for\ generating\ the\ knots}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00922}00922\ \textcolor{stringliteral}{\ \ \ \ make\_splrep\ :\ the\ analog\ of\ this\ routine\ 1D\ functions}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00923}00923\ \textcolor{stringliteral}{\ \ \ \ make\_interp\_spline\ :\ construct\ an\ interpolating\ spline\ (\`{}\`{}s\ =\ 0\`{}\`{})}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00924}00924\ \textcolor{stringliteral}{\ \ \ \ make\_lsq\_spline\ :\ construct\ the\ least-\/squares\ spline\ given\ the\ knot\ vector}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00925}00925\ \textcolor{stringliteral}{\ \ \ \ splprep\ :\ a\ FITPACK\ analog\ of\ this\ routine}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00926}00926\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00927}00927\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00928}00928\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00929}00929\ \textcolor{stringliteral}{\ \ \ \ Given\ a\ set\ of\ :math:\`{}m\`{}\ data\ points\ in\ :math:\`{}D\`{}\ dimensions,\ :math:\`{}\(\backslash\)vec\{x\}\_j\`{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00930}00930\ \textcolor{stringliteral}{\ \ \ \ with\ :math:\`{}j=1,\ ...,\ m\`{}\ and\ :math:\`{}\(\backslash\)vec\{x\}\_j\ =\ (x\_\{j;\ 1\},\ ...,\ x\_\{j;\ D\})\`{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00931}00931\ \textcolor{stringliteral}{\ \ \ \ this\ routine\ constructs\ the\ parametric\ spline\ curve\ :math:\`{}g\_a(u)\`{}\ with}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00932}00932\ \textcolor{stringliteral}{\ \ \ \ :math:\`{}a=1,\ ...,\ D\`{},\ to\ minimize\ the\ sum\ of\ jumps,\ :math:\`{}D\_\{i;\ a\}\`{},\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00933}00933\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}k\`{}\`{}-\/th\ derivative\ at\ the\ internal\ knots\ (:math:\`{}u\_b\ <\ t\_i\ <\ u\_e\`{}),\ where}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00934}00934\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00935}00935\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00936}00936\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00937}00937\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ D\_\{i;\ a\}\ =\ g\_a\string^\{(k)\}(t\_i\ +\ 0)\ -\/\ g\_a\string^\{(k)\}(t\_i\ -\/\ 0)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00938}00938\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00939}00939\ \textcolor{stringliteral}{\ \ \ \ Specifically,\ the\ routine\ constructs\ the\ spline\ function\ :math:\`{}g(u)\`{}\ which}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00940}00940\ \textcolor{stringliteral}{\ \ \ \ minimizes}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00941}00941\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00942}00942\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00943}00943\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00944}00944\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \(\backslash\)sum\_i\ \(\backslash\)sum\_\{a=1\}\string^D\ |\ D\_\{i;\ a\}\ |\string^2\ \(\backslash\)to\ \(\backslash\)mathrm\{min\}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00945}00945\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00946}00946\ \textcolor{stringliteral}{\ \ \ \ provided\ that}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00947}00947\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00948}00948\ \textcolor{stringliteral}{\ \ \ \ ..\ math::}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00949}00949\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00950}00950\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \(\backslash\)sum\_\{j=1\}\string^m\ \(\backslash\)sum\_\{a=1\}\string^D\ (w\_j\ \(\backslash\)times\ (g\_a(u\_j)\ -\/\ x\_\{j;\ a\}))\string^2\ \(\backslash\)leqslant\ s}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00951}00951\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00952}00952\ \textcolor{stringliteral}{\ \ \ \ where\ :math:\`{}u\_j\`{}\ is\ the\ value\ of\ the\ parameter\ corresponding\ to\ the\ data\ point}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00953}00953\ \textcolor{stringliteral}{\ \ \ \ :math:\`{}(x\_\{j;\ 1\},\ ...,\ x\_\{j;\ D\})\`{},\ and\ :math:\`{}s\ >\ 0\`{}\ is\ the\ input\ parameter.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00954}00954\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00955}00955\ \textcolor{stringliteral}{\ \ \ \ In\ other\ words,\ we\ balance\ maximizing\ the\ smoothness\ (measured\ as\ the\ jumps}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00956}00956\ \textcolor{stringliteral}{\ \ \ \ of\ the\ derivative,\ the\ first\ criterion),\ and\ the\ deviation\ of\ :math:\`{}g(u\_j)\`{}}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00957}00957\ \textcolor{stringliteral}{\ \ \ \ from\ the\ data\ :math:\`{}x\_j\`{}\ (the\ second\ criterion).}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00958}00958\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00959}00959\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ the\ summation\ in\ the\ second\ criterion\ is\ over\ all\ data\ points,}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00960}00960\ \textcolor{stringliteral}{\ \ \ \ and\ in\ the\ first\ criterion\ it\ is\ over\ the\ internal\ spline\ knots\ (i.e.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00961}00961\ \textcolor{stringliteral}{\ \ \ \ those\ with\ \`{}\`{}ub\ <\ t[i]\ <\ ue\`{}\`{}).\ The\ spline\ knots\ are\ in\ general\ a\ subset}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00962}00962\ \textcolor{stringliteral}{\ \ \ \ of\ data,\ see\ \`{}generate\_knots\`{}\ for\ details.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00963}00963\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00964}00964\ \textcolor{stringliteral}{\ \ \ \ ..\ versionadded::\ 1.15.0}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00965}00965\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00966}00966\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00967}00967\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00968}00968\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ P.\ Dierckx,\ "{}Algorithms\ for\ smoothing\ data\ with\ periodic\ and}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00969}00969\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parametric\ splines,\ Computer\ Graphics\ and\ Image\ Processing"{},}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00970}00970\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ 20\ (1982)\ 171-\/184.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00971}00971\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ P.\ Dierckx,\ "{}Curve\ and\ surface\ fitting\ with\ splines"{},\ Monographs\ on}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00972}00972\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Numerical\ Analysis,\ Oxford\ University\ Press,\ 1993.}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00973}00973\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}\ \ \textcolor{comment}{\#\ noqa:E501}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00974}00974\ \ \ \ \ x\ =\ np.stack(x,\ axis=1)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00975}00975\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00976}00976\ \ \ \ \ \textcolor{comment}{\#\ construct\ the\ default\ parametrization\ of\ the\ curve}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00977}00977\ \ \ \ \ \textcolor{keywordflow}{if}\ u\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00978}00978\ \ \ \ \ \ \ \ \ dp\ =\ (x[1:,\ :]\ -\/\ x[:-\/1,\ :])**2}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ u\ =\ np.sqrt((dp).sum(axis=1)).cumsum()}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ u\ =\ np.r\_[0,\ u\ /\ u[-\/1]]}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00981}00981\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00982}00982\ \ \ \ \ \textcolor{keywordflow}{if}\ s\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00983}00983\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ w\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ nest\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00984}00984\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}s==0\ is\ for\ interpolation\ only"{}})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00985}00985\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_interp\_spline(u,\ x.T,\ k=k,\ axis=1),\ u}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00986}00986\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00987}00987\ \ \ \ \ u,\ x,\ w,\ k,\ s,\ ub,\ ue\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ae34a867b5edefc6db36389e4a3ac6f28}{\_validate\_inputs}}(u,\ x,\ w,\ k,\ s,\ ub,\ ue,\ parametric=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00988}00988\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00989}00989\ \ \ \ \ spl\ =\ \doxymbox{\hyperlink{namespacescipy_1_1interpolate_1_1__fitpack__repro_ac75fc17e4134fdaf4dd9253ff628c0ed}{\_make\_splrep\_impl}}(u,\ x,\ w=w,\ xb=ub,\ xe=ue,\ k=k,\ s=s,\ t=t,\ nest=nest)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00990}00990\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00991}00991\ \ \ \ \ \textcolor{comment}{\#\ posprocess:\ \`{}axis=1`\ so\ that\ spl(u).shape\ ==\ np.shape(x)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00992}00992\ \ \ \ \ \textcolor{comment}{\#\ when\ \`{}x`\ is\ a\ list\ of\ 1D\ arrays\ (cf\ original\ splPrep)}}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00993}00993\ \ \ \ \ cc\ =\ spl.c.T}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00994}00994\ \ \ \ \ spl1\ =\ \doxymbox{\hyperlink{classscipy_1_1interpolate_1_1__bsplines_1_1_b_spline}{BSpline}}(spl.t,\ cc,\ spl.k,\ axis=1)}
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00995}00995\ }
+\DoxyCodeLine{\Hypertarget{__fitpack__repro_8py_source_l00996}00996\ \ \ \ \ \textcolor{keywordflow}{return}\ spl1,\ u}
+
+\end{DoxyCode}

@@ -1,0 +1,632 @@
+\doxysection{coreapi.\+py}
+\hypertarget{coreapi_8py_source}{}\label{coreapi_8py_source}\index{venv/lib/python3.13/site-\/packages/rest\_framework/schemas/coreapi.py@{venv/lib/python3.13/site-\/packages/rest\_framework/schemas/coreapi.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00001}00001\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00002}00002\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ Counter}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00003}00003\ \textcolor{keyword}{from}\ urllib\ \textcolor{keyword}{import}\ parse}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ models}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ force\_str}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00008}00008\ \textcolor{keyword}{from}\ rest\_framework\ \textcolor{keyword}{import}\ RemovedInDRF317Warning,\ exceptions,\ serializers}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacerest__framework_1_1compat}{rest\_framework.compat}}\ \textcolor{keyword}{import}\ coreapi,\ coreschema,\ uritemplate}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacerest__framework_1_1settings}{rest\_framework.settings}}\ \textcolor{keyword}{import}\ api\_settings}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00012}00012\ \textcolor{keyword}{from}\ .generators\ \textcolor{keyword}{import}\ BaseSchemaGenerator}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00013}00013\ \textcolor{keyword}{from}\ .inspectors\ \textcolor{keyword}{import}\ ViewInspector}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00014}00014\ \textcolor{keyword}{from}\ .utils\ \textcolor{keyword}{import}\ get\_pk\_description,\ is\_list\_view}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00017}00017\ \textcolor{keyword}{def\ }common\_path(paths):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00018}00018\ \ \ \ \ split\_paths\ =\ [path.strip(\textcolor{stringliteral}{'/'}).split(\textcolor{stringliteral}{'/'})\ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00019}00019\ \ \ \ \ s1\ =\ min(split\_paths)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00020}00020\ \ \ \ \ s2\ =\ max(split\_paths)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00021}00021\ \ \ \ \ common\ =\ s1}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00022}00022\ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ c\ \textcolor{keywordflow}{in}\ enumerate(s1):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00023}00023\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ c\ !=\ s2[i]:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00024}00024\ \ \ \ \ \ \ \ \ \ \ \ \ common\ =\ s1[:i]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00026}00026\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{'/'}\ +\ \textcolor{stringliteral}{'/'}.join(common)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00029}00029\ \textcolor{keyword}{def\ }is\_custom\_action(action):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00030}00030\ \ \ \ \ \textcolor{keywordflow}{return}\ action\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'retrieve'},\ \textcolor{stringliteral}{'list'},\ \textcolor{stringliteral}{'create'},\ \textcolor{stringliteral}{'update'},\ \textcolor{stringliteral}{'partial\_update'},\ \textcolor{stringliteral}{'destroy'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00032}00032\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00035}00035\ \textcolor{keyword}{def\ }distribute\_links(obj):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00036}00036\ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ obj.items():}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ distribute\_links(value)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00039}00039\ \ \ \ \ \textcolor{keywordflow}{for}\ preferred\_key,\ link\ \textcolor{keywordflow}{in}\ obj.links:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ key\ =\ obj.get\_available\_key(preferred\_key)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ obj[key]\ =\ link}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00044}00044\ INSERT\_INTO\_COLLISION\_FMT\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00045}00045\ \textcolor{stringliteral}{Schema\ Naming\ Collision.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00046}00046\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00047}00047\ \textcolor{stringliteral}{coreapi.Link\ for\ URL\ path\ \{value\_url\}\ cannot\ be\ inserted\ into\ schema.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00048}00048\ \textcolor{stringliteral}{Position\ conflicts\ with\ coreapi.Link\ for\ URL\ path\ \{target\_url\}.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00049}00049\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00050}00050\ \textcolor{stringliteral}{Attempted\ to\ insert\ link\ with\ keys:\ \{keys\}.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00051}00051\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00052}00052\ \textcolor{stringliteral}{Adjust\ URLs\ to\ avoid\ naming\ collision\ or\ override\ \`{}SchemaGenerator.get\_keys()\`{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00053}00053\ \textcolor{stringliteral}{to\ customise\ schema\ structure.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00054}00054\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00057}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node}{00057}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node}{LinkNode}}(dict):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00058}00058\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node_ad5637dbb2f0caa97dcacb965887e6149}{links}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node_a279627003046f373c6cf5cae4aa9f0ed}{methods\_counter}}\ =\ Counter()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00063}00063\ \ \ \ \ \textcolor{keyword}{def\ }get\_available\_key(self,\ preferred\_key):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ preferred\_key\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ preferred\_key}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ current\_val\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node_a279627003046f373c6cf5cae4aa9f0ed}{methods\_counter}}[preferred\_key]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node_a279627003046f373c6cf5cae4aa9f0ed}{methods\_counter}}[preferred\_key]\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ f\textcolor{stringliteral}{'\{preferred\_key\}\_\{current\_val\}'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ key\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ key}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00075}00075\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00076}00076\ \textcolor{keyword}{def\ }insert\_into(target,\ keys,\ value):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00077}00077\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ Nested\ dictionary\ insertion.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00079}00079\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ >>>\ example\ =\ \{\}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ >>>\ insert\_into(example,\ ['a',\ 'b',\ 'c'],\ 123)}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ >>>\ example}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ LinkNode(\{'a':\ LinkNode(\{'b':\ LinkNode(\{'c':\ LinkNode(links=[123])\}\}\})))}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00085}00085\ \ \ \ \ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ keys[:-\/1]:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ key\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ target:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ target[key]\ =\ \doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node}{LinkNode}}()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ target\ =\ target[key]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00090}00090\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ target.links.append((keys[-\/1],\ value))}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00092}00092\ \ \ \ \ \textcolor{keywordflow}{except}\ TypeError:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ msg\ =\ INSERT\_INTO\_COLLISION\_FMT.format(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ value\_url=value.url,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ target\_url=target.url,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ keys=keys}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(msg)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00099}00099\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00101}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator}{00101}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator}{SchemaGenerator}}(\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator}{BaseSchemaGenerator}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00102}00102\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ Original\ CoreAPI\ version.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00105}00105\ \ \ \ \ \textcolor{comment}{\#\ Map\ HTTP\ methods\ onto\ actions.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00106}00106\ \ \ \ \ default\_mapping\ =\ \{}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'get'}:\ \textcolor{stringliteral}{'retrieve'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'post'}:\ \textcolor{stringliteral}{'create'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'put'}:\ \textcolor{stringliteral}{'update'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'patch'}:\ \textcolor{stringliteral}{'partial\_update'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'delete'}:\ \textcolor{stringliteral}{'destroy'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00112}00112\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00114}00114\ \ \ \ \ \textcolor{comment}{\#\ Map\ the\ method\ names\ we\ use\ for\ viewset\ actions\ onto\ external\ schema\ names.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00115}00115\ \ \ \ \ \textcolor{comment}{\#\ These\ give\ us\ names\ that\ are\ more\ suitable\ for\ the\ external\ representation.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00116}00116\ \ \ \ \ \textcolor{comment}{\#\ Set\ by\ 'SCHEMA\_COERCE\_METHOD\_NAMES'.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00117}00117\ \ \ \ \ coerce\_method\_names\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00119}00119\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ title=None,\ url=None,\ description=None,\ patterns=None,\ urlconf=None,\ version=None):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ coreapi,\ \textcolor{stringliteral}{'\`{}coreapi`\ must\ be\ installed\ for\ schema\ support.'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ coreapi\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'CoreAPI\ compatibility\ is\ deprecated\ and\ will\ be\ removed\ in\ DRF\ 3.17'},\ RemovedInDRF317Warning)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ coreschema,\ \textcolor{stringliteral}{'\`{}coreschema`\ must\ be\ installed\ for\ schema\ support.'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(title,\ url,\ description,\ patterns,\ urlconf)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a8f8d359819366d27d511f22bc2345c73}{coerce\_method\_names}}\ =\ api\_settings.SCHEMA\_COERCE\_METHOD\_NAMES}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00128}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a08de3b11576f5c4ce1251c6d7d6748ba}{00128}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a08de3b11576f5c4ce1251c6d7d6748ba}{get\_links}}(self,\ request=None):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00130}00130\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ dictionary\ containing\ all\ the\ links\ that\ should\ be}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ included\ in\ the\ API\ schema.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ links\ =\ \doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_link_node}{LinkNode}}()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ paths,\ view\_endpoints\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a579f53f5b573a765a91f571535f31b12}{\_get\_paths\_and\_endpoints}}(request)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ generate\ the\ path\ prefix\ for\ paths\ that\ will\ be\ included}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ paths:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ prefix\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a6756e55cf0504fab9ded0eac89bf6e77}{determine\_path\_prefix}}(paths)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path,\ method,\ view\ \textcolor{keywordflow}{in}\ view\_endpoints:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a84875f4464a12aa176289de8a49af502}{has\_view\_permissions}}(path,\ method,\ view):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ link\ =\ view.schema.get\_link(path,\ method,\ base\_url=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a7d285cca1830ad8d7ca30254a8d7c233}{url}})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ subpath\ =\ path[len(prefix):]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ keys\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a322a0c9f3a28e0e267c6e6617baf2b84}{get\_keys}}(subpath,\ method,\ view)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ insert\_into(links,\ keys,\ link)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ links}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00152}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a09427cdc1a7072628a5f18c7abbb8c2d}{00152}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a09427cdc1a7072628a5f18c7abbb8c2d}{get\_schema}}(self,\ request=None,\ public=False):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Generate\ a\ \`{}coreapi.Document\`{}\ representing\ the\ API\ schema.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a76a199670e45f7d7bb1137cf136e0f67}{\_initialise\_endpoints}}()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ links\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a08de3b11576f5c4ce1251c6d7d6748ba}{get\_links}}(\textcolor{keywordtype}{None}\ \textcolor{keywordflow}{if}\ public\ \textcolor{keywordflow}{else}\ request)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ links:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ url\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a7d285cca1830ad8d7ca30254a8d7c233}{url}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ url\ \textcolor{keywordflow}{and}\ request\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ url\ =\ request.build\_absolute\_uri()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ distribute\_links(links)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreapi.Document(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ title=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a0c82ed14aeb7d37c98fb508bc94a05db}{title}},\ description=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1generators_1_1_base_schema_generator_a119d7103dcdd42c1b4929564aa26f3d9}{description}},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ url=url,\ content=links}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00172}00172\ \ \ \ \ \textcolor{comment}{\#\ Method\ for\ generating\ the\ link\ layout....}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00173}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a322a0c9f3a28e0e267c6e6617baf2b84}{00173}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a322a0c9f3a28e0e267c6e6617baf2b84}{get\_keys}}(self,\ subpath,\ method,\ view):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ keys\ that\ should\ be\ used\ to\ layout\ a\ link\ within}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ schema\ document.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00177}00177\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ("{}users"{},\ "{}list"{}),\ ("{}users"{},\ "{}create"{})}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/\{pk\}/\ \ \ \ \ \ \ \ \ \ \ \ \ \ ("{}users"{},\ "{}read"{}),\ ("{}users"{},\ "{}update"{}),\ ("{}users"{},\ "{}delete"{})}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/enabled/\ \ \ \ \ \ \ \ \ \ \ ("{}users"{},\ "{}enabled"{})\ \ \#\ custom\ viewset\ list\ action}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/\{pk\}/star/\ \ \ \ \ \ \ \ \ ("{}users"{},\ "{}star"{})\ \ \ \ \ \#\ custom\ viewset\ detail\ action}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/\{pk\}/groups/\ \ \ \ \ \ \ ("{}users"{},\ "{}groups"{},\ "{}list"{}),\ ("{}users"{},\ "{}groups"{},\ "{}create"{})}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /users/\{pk\}/groups/\{pk\}/\ \ ("{}users"{},\ "{}groups"{},\ "{}read"{}),\ ("{}users"{},\ "{}groups"{},\ "{}update"{}),\ ("{}users"{},\ "{}groups"{},\ "{}delete"{})}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(view,\ \textcolor{stringliteral}{'action'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Viewsets\ have\ explicitly\ named\ actions.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ view.action}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Views\ have\ no\ associated\ action,\ so\ we\ determine\ one\ from\ the\ method.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_list\_view(subpath,\ method,\ view):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ \textcolor{stringliteral}{'list'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a505ce2f7dd9cd0c17d076a2009e2cbc5}{default\_mapping}}[method.lower()]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ named\_path\_components\ =\ [}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ component\ \textcolor{keywordflow}{for}\ component}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{in}\ subpath.strip(\textcolor{stringliteral}{'/'}).split(\textcolor{stringliteral}{'/'})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'\{'}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ component}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00200}00200\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_custom\_action(action):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Custom\ action,\ eg\ "{}/users/\{pk\}/activate/"{},\ "{}/users/active/"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ mapped\_methods\ =\ \{}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ count\ head\ mapping,\ e.g.\ not\ part\ of\ the\ schema}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ method\ \textcolor{keywordflow}{for}\ method\ \textcolor{keywordflow}{in}\ view.action\_map\ \textcolor{keywordflow}{if}\ method\ !=\ \textcolor{stringliteral}{'head'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(mapped\_methods)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a505ce2f7dd9cd0c17d076a2009e2cbc5}{default\_mapping}}[method.lower()]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ action\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a8f8d359819366d27d511f22bc2345c73}{coerce\_method\_names}}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a8f8d359819366d27d511f22bc2345c73}{coerce\_method\_names}}[action]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ named\_path\_components\ +\ [action]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ named\_path\_components[:-\/1]\ +\ [action]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ action\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a8f8d359819366d27d511f22bc2345c73}{coerce\_method\_names}}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ action\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a8f8d359819366d27d511f22bc2345c73}{coerce\_method\_names}}[action]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00217}00217\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Default\ action,\ eg\ "{}/users/"{},\ "{}/users/\{pk\}/"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ named\_path\_components\ +\ [action]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00220}00220\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00221}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a6756e55cf0504fab9ded0eac89bf6e77}{00221}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_schema_generator_a6756e55cf0504fab9ded0eac89bf6e77}{determine\_path\_prefix}}(self,\ paths):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Given\ a\ list\ of\ all\ paths,\ return\ the\ common\ prefix\ which\ should\ be}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ discounted\ when\ generating\ a\ schema\ structure.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00225}00225\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ will\ be\ the\ longest\ common\ string\ that\ does\ not\ include\ that\ last}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ component\ of\ the\ URL,\ or\ the\ last\ component\ before\ a\ path\ parameter.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00228}00228\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00229}00229\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ example:}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00230}00230\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /api/v1/users/}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ /api/v1/users/\{pk\}/}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00233}00233\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ path\ prefix\ is\ '/api/v1'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ prefixes\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ paths:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ components\ =\ path.strip(\textcolor{stringliteral}{'/'}).split(\textcolor{stringliteral}{'/'})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ initial\_components\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ component\ \textcolor{keywordflow}{in}\ components:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'\{'}\ \textcolor{keywordflow}{in}\ component:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ initial\_components.append(component)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ =\ \textcolor{stringliteral}{'/'}.join(initial\_components[:-\/1])}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ prefix:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ can\ just\ break\ early\ in\ the\ case\ that\ there's\ at\ least}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ one\ URL\ that\ doesn't\ have\ a\ path\ prefix.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{'/'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ prefixes.append(\textcolor{stringliteral}{'/'}\ +\ prefix\ +\ \textcolor{stringliteral}{'/'})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ common\_path(prefixes)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00252}00252\ \textcolor{comment}{\#\ View\ Inspectors\ \#}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00255}00255\ \textcolor{keyword}{def\ }field\_to\_schema(field):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00256}00256\ \ \ \ \ title\ =\ force\_str(field.label)\ \textcolor{keywordflow}{if}\ field.label\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{''}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00257}00257\ \ \ \ \ description\ =\ force\_str(field.help\_text)\ \textcolor{keywordflow}{if}\ field.help\_text\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{''}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00259}00259\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(field,\ (\doxymbox{\hyperlink{classrest__framework_1_1serializers_1_1_list_serializer}{serializers.ListSerializer}},\ serializers.ListField)):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ child\_schema\ =\ field\_to\_schema(field.child)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Array(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ items=child\_schema,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00266}00266\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.DictField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Object(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00271}00271\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ \doxymbox{\hyperlink{classrest__framework_1_1serializers_1_1_serializer}{serializers.Serializer}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Object(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ properties=\{}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key:\ field\_to\_schema(value)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{in}\ field.fields.items()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00281}00281\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.ManyRelatedField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ related\_field\_schema\ =\ field\_to\_schema(field.child\_relation)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00283}00283\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Array(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ items=related\_field\_schema,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00289}00289\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.PrimaryKeyRelatedField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ schema\_cls\ =\ coreschema.String}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ model\ =\ getattr(field.queryset,\ \textcolor{stringliteral}{'model'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ model\_field\ =\ model.\_meta.pk}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(model\_field,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_auto_field}{models.AutoField}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ schema\_cls\ =\ coreschema.Integer}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ schema\_cls(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00297}00297\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.RelatedField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.String(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00299}00299\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.MultipleChoiceField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Array(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ items=coreschema.Enum(enum=list(field.choices)),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00305}00305\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.ChoiceField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Enum(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ enum=list(field.choices),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00311}00311\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.BooleanField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Boolean(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00313}00313\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ (serializers.DecimalField,\ serializers.FloatField)):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Number(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00315}00315\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.IntegerField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Integer(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00317}00317\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.DateField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.String(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ description=description,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ format=\textcolor{stringliteral}{'date'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00323}00323\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.DateTimeField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.String(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ description=description,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ format=\textcolor{stringliteral}{'date-\/time'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00329}00329\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(field,\ serializers.JSONField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.Object(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00332}00332\ \ \ \ \ \textcolor{keywordflow}{if}\ field.style.get(\textcolor{stringliteral}{'base\_template'})\ ==\ \textcolor{stringliteral}{'textarea.html'}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.String(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ title=title,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ description=description,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ format=\textcolor{stringliteral}{'textarea'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00339}00339\ \ \ \ \ \textcolor{keywordflow}{return}\ coreschema.String(title=title,\ description=description)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00341}00341\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00342}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{00342}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{AutoSchema}}(\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1inspectors_1_1_view_inspector}{ViewInspector}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00343}00343\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ Default\ inspector\ for\ APIView}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00345}00345\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ Responsible\ for\ per-\/view\ introspection\ and\ schema\ generation.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00348}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a7dcd57fa1e2501d760209323a586bf5d}{00348}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a7dcd57fa1e2501d760209323a586bf5d}{\_\_init\_\_}}(self,\ manual\_fields=None):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00351}00351\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ \`{}manual\_fields\`{}:\ list\ of\ \`{}coreapi.Field\`{}\ instances\ that}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ will\ be\ added\ to\ auto-\/generated\ fields,\ overwriting\ on\ \`{}Field.name\`{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a7dcd57fa1e2501d760209323a586bf5d}{\_\_init\_\_}}()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ coreapi\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'CoreAPI\ compatibility\ is\ deprecated\ and\ will\ be\ removed\ in\ DRF\ 3.17'},\ RemovedInDRF317Warning)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ manual\_fields\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ manual\_fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_afbab8dcf93f26af115ca918c2023a182}{\_manual\_fields}}\ =\ manual\_fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00362}00362\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00363}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ae7955020a99892a2b3bd8705bea7c184}{00363}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ae7955020a99892a2b3bd8705bea7c184}{get\_link}}(self,\ path,\ method,\ base\_url):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00365}00365\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Generate\ \`{}coreapi.Link\`{}\ for\ self.view,\ path\ and\ method.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00366}00366\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00367}00367\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ is\ the\ main\ \_public\_\ access\ point.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00368}00368\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00370}00370\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ path:\ Route\ path\ for\ view\ from\ URLConf.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ method:\ The\ HTTP\ request\ method.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00373}00373\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ base\_url:\ The\ project\ "{}mount\ point"{}\ as\ given\ to\ SchemaGenerator}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ fields\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a3f28a7c6d6a9b48053b11fe683c1452a}{get\_path\_fields}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_af3195614ce558f8a836ea1fb156f5412}{get\_serializer\_fields}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ad0db4f3401659f082c8990cde38857f6}{get\_pagination\_fields}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ fields\ +=\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a0f81e3e1eaa5a6e5075f5edad0e52685}{get\_filter\_fields}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00379}00379\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ manual\_fields\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a1f9fe31a4b361bf231252c3eabbb3ca8}{get\_manual\_fields}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ fields\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a5b3da5e5c0dc358d8a0e8c6768bacea2}{update\_fields}}(fields,\ manual\_fields)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fields\ \textcolor{keywordflow}{and}\ any([field.location\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{'form'},\ \textcolor{stringliteral}{'body'})\ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ fields]):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ encoding\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ac5c2ff07c756a087a4929661667140b1}{get\_encoding}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ encoding\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ description\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1inspectors_1_1_view_inspector_a1e71489aeaf068bcb28a862b29c18cc4}{get\_description}}(path,\ method)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00389}00389\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ base\_url\ \textcolor{keywordflow}{and}\ path.startswith(\textcolor{stringliteral}{'/'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[1:]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00392}00392\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreapi.Link(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ url=parse.urljoin(base\_url,\ path),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ action=method.lower(),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ encoding=encoding,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ fields=fields,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ description=description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00400}00400\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00401}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a3f28a7c6d6a9b48053b11fe683c1452a}{00401}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a3f28a7c6d6a9b48053b11fe683c1452a}{get\_path\_fields}}(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00403}00403\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ \`{}coreapi.Field\`{}\ instances\ corresponding\ to\ any}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00404}00404\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ templated\ path\ variables.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00405}00405\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ view\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ model\ =\ getattr(getattr(view,\ \textcolor{stringliteral}{'queryset'},\ \textcolor{keywordtype}{None}),\ \textcolor{stringliteral}{'model'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ variable\ \textcolor{keywordflow}{in}\ uritemplate.variables(path):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ title\ =\ \textcolor{stringliteral}{''}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ description\ =\ \textcolor{stringliteral}{''}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ schema\_cls\ =\ coreschema.String}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Attempt\ to\ infer\ a\ field\ description\ if\ possible.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_field\ =\ model.\_meta.get\_field(variable)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_field\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\_field\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ model\_field.verbose\_name:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ title\ =\ force\_str(model\_field.verbose\_name)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00424}00424\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\_field\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ model\_field.help\_text:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ description\ =\ force\_str(model\_field.help\_text)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ model\_field\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ model\_field.primary\_key:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ description\ =\ get\_pk\_description(model,\ model\_field)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(view,\ \textcolor{stringliteral}{'lookup\_value\_regex'})\ \textcolor{keywordflow}{and}\ view.lookup\_field\ ==\ variable:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{'pattern'}]\ =\ view.lookup\_value\_regex}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(model\_field,\ \doxymbox{\hyperlink{classdjango_1_1db_1_1models_1_1fields_1_1_auto_field}{models.AutoField}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ schema\_cls\ =\ coreschema.Integer}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ field\ =\ coreapi.Field(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=variable,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location=\textcolor{stringliteral}{'path'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ required=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ schema=schema\_cls(title=title,\ description=description,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ fields.append(field)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00444}00444\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00445}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_af3195614ce558f8a836ea1fb156f5412}{00445}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_af3195614ce558f8a836ea1fb156f5412}{get\_serializer\_fields}}(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00447}00447\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ \`{}coreapi.Field\`{}\ instances\ corresponding\ to\ any}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00448}00448\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ request\ body\ input,\ as\ determined\ by\ the\ serializer\ class.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ view\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00451}00451\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ method\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{'PUT'},\ \textcolor{stringliteral}{'PATCH'},\ \textcolor{stringliteral}{'POST'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(view,\ \textcolor{stringliteral}{'get\_serializer'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00457}00457\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ serializer\ =\ view.get\_serializer()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ \doxymbox{\hyperlink{classrest__framework_1_1exceptions_1_1_a_p_i_exception}{exceptions.APIException}}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ serializer\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'\{\}.get\_serializer()\ raised\ an\ exception\ during\ '}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'schema\ generation.\ Serializer\ fields\ will\ not\ be\ '}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'generated\ for\ \{\}\ \{\}.'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .format(view.\_\_class\_\_.\_\_name\_\_,\ method,\ path))}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(serializer,\ \doxymbox{\hyperlink{classrest__framework_1_1serializers_1_1_list_serializer}{serializers.ListSerializer}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ coreapi.Field(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=\textcolor{stringliteral}{'data'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location=\textcolor{stringliteral}{'body'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ required=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ schema=coreschema.Array()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(serializer,\ \doxymbox{\hyperlink{classrest__framework_1_1serializers_1_1_serializer}{serializers.Serializer}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00479}00479\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ serializer.fields.values():}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ field.read\_only\ \textcolor{keywordflow}{or}\ isinstance(field,\ serializers.HiddenField):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00484}00484\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ required\ =\ field.required\ \textcolor{keywordflow}{and}\ method\ !=\ \textcolor{stringliteral}{'PATCH'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ field\ =\ coreapi.Field(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=field.field\_name,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location=\textcolor{stringliteral}{'form'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ required=required,}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ schema=field\_to\_schema(field)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ fields.append(field)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00493}00493\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00495}00495\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00496}00496\ \ \ \ \ \textcolor{keyword}{def\ }get\_pagination\_fields(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ view\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_list\_view(path,\ method,\ view):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ pagination\ =\ getattr(view,\ \textcolor{stringliteral}{'pagination\_class'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ pagination:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00505}00505\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ paginator\ =\ view.pagination\_class()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ paginator.get\_schema\_fields(view)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00509}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_aa448a491857930e2969bfa72a4dade78}{00509}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_aa448a491857930e2969bfa72a4dade78}{\_allows\_filters}}(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00511}00511\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Determine\ whether\ to\ include\ filter\ Fields\ in\ schema.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00512}00512\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00513}00513\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Default\ implementation\ looks\ for\ ModelViewSet\ or\ GenericAPIView}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00514}00514\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ actions/methods\ that\ cause\ filtering\ on\ the\ default\ implementation.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00515}00515\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00516}00516\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Override\ to\ adjust\ behaviour\ for\ your\ view.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00517}00517\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00518}00518\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note:\ Introduced\ in\ v3.7:\ Initially\ "{}private"{}\ (i.e.\ with\ leading\ underscore)}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00519}00519\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ to\ allow\ changes\ based\ on\ user\ experience.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00520}00520\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}},\ \textcolor{stringliteral}{'filter\_backends'},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}},\ \textcolor{stringliteral}{'action'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}.action\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}list"{}},\ \textcolor{stringliteral}{"{}retrieve"{}},\ \textcolor{stringliteral}{"{}update"{}},\ \textcolor{stringliteral}{"{}partial\_update"{}},\ \textcolor{stringliteral}{"{}destroy"{}}]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00526}00526\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ method.lower()\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}get"{}},\ \textcolor{stringliteral}{"{}put"{}},\ \textcolor{stringliteral}{"{}patch"{}},\ \textcolor{stringliteral}{"{}delete"{}}]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00528}00528\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00529}00529\ \ \ \ \ \textcolor{keyword}{def\ }get\_filter\_fields(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_aa448a491857930e2969bfa72a4dade78}{\_allows\_filters}}(path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00532}00532\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ filter\_backend\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}.filter\_backends:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ fields\ +=\ filter\_backend().get\_schema\_fields(self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00537}00537\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00538}00538\ \ \ \ \ \textcolor{keyword}{def\ }get\_manual\_fields(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_afbab8dcf93f26af115ca918c2023a182}{\_manual\_fields}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00540}00540\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00541}00541\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00542}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a5b3da5e5c0dc358d8a0e8c6768bacea2}{00542}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_a5b3da5e5c0dc358d8a0e8c6768bacea2}{update\_fields}}(fields,\ update\_with):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00544}00544\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Update\ list\ of\ coreapi.Field\ instances,\ overwriting\ on\ \`{}Field.name\`{}.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00545}00545\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00546}00546\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Utility\ function\ to\ handle\ replacing\ coreapi.Field\ fields}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00547}00547\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ from\ a\ list\ by\ name.\ Used\ to\ handle\ \`{}manual\_fields\`{}.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00548}00548\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00549}00549\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00550}00550\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00551}00551\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ \`{}fields\`{}:\ list\ of\ \`{}coreapi.Field\`{}\ instances\ to\ update}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00552}00552\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ \`{}update\_with:\ list\ of\ \`{}coreapi.Field\`{}\ instances\ to\ add\ or\ replace.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00553}00553\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ update\_with:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00556}00556\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ by\_name\ =\ \{f.name:\ f\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ fields\}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ update\_with:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ by\_name[f.name]\ =\ f}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ fields\ =\ list(by\_name.values())}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00563}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ac5c2ff07c756a087a4929661667140b1}{00563}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema_ac5c2ff07c756a087a4929661667140b1}{get\_encoding}}(self,\ path,\ method):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00565}00565\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ 'encoding'\ parameter\ to\ use\ for\ a\ given\ endpoint.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00566}00566\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ view\ =\ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_auto_schema}{view}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Core\ API\ supports\ the\ following\ request\ encodings\ over\ HTTP...}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ supported\_media\_types\ =\ \{}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'application/json'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'application/x-\/www-\/form-\/urlencoded'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'multipart/form-\/data'},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ parser\_classes\ =\ getattr(view,\ \textcolor{stringliteral}{'parser\_classes'},\ [])}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parser\_class\ \textcolor{keywordflow}{in}\ parser\_classes:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ media\_type\ =\ getattr(parser\_class,\ \textcolor{stringliteral}{'media\_type'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ media\_type\ \textcolor{keywordflow}{in}\ supported\_media\_types:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ media\_type}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Raw\ binary\ uploads\ are\ supported\ with\ "{}application/octet-\/stream"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ media\_type\ ==\ \textcolor{stringliteral}{'*/*'}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{'application/octet-\/stream'}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00583}00583\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00586}00586\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00587}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema}{00587}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema}{ManualSchema}}(\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1inspectors_1_1_view_inspector}{ViewInspector}}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00588}00588\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00589}00589\ \textcolor{stringliteral}{\ \ \ \ Allows\ providing\ a\ list\ of\ coreapi.Fields,}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ plus\ an\ optional\ description.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00591}00591\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00592}\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a0c3c60ab32d7d4fba1493d938ae955cf}{00592}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a0c3c60ab32d7d4fba1493d938ae955cf}{\_\_init\_\_}}(self,\ fields,\ description='',\ encoding=None):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00594}00594\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00595}00595\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00596}00596\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ \`{}fields\`{}:\ list\ of\ \`{}coreapi.Field\`{}\ instances.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00597}00597\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *\ \`{}description\`{}:\ String\ description\ for\ view.\ Optional.}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00598}00598\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a0c3c60ab32d7d4fba1493d938ae955cf}{\_\_init\_\_}}()}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ coreapi\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'CoreAPI\ compatibility\ is\ deprecated\ and\ will\ be\ removed\ in\ DRF\ 3.17'},\ RemovedInDRF317Warning)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00602}00602\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ all(isinstance(f,\ coreapi.Field)\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ fields),\ \textcolor{stringliteral}{"{}\`{}fields`\ must\ be\ a\ list\ of\ coreapi.Field\ instances"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a539a59d70444e36aa2941f20b00cf2b2}{\_fields}}\ =\ fields}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_ae5784be95ca0bf69a167547d0812af59}{\_description}}\ =\ description}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a1c7a04905dfad054d58f5226fba47b2d}{\_encoding}}\ =\ encoding}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00607}00607\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00608}00608\ \ \ \ \ \textcolor{keyword}{def\ }get\_link(self,\ path,\ method,\ base\_url):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00609}00609\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ base\_url\ \textcolor{keywordflow}{and}\ path.startswith(\textcolor{stringliteral}{'/'}):}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[1:]}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00612}00612\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ coreapi.Link(}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ url=parse.urljoin(base\_url,\ path),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ action=method.lower(),}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ encoding=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a1c7a04905dfad054d58f5226fba47b2d}{\_encoding}},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ fields=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_a539a59d70444e36aa2941f20b00cf2b2}{\_fields}},}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ description=self.\doxymbox{\hyperlink{classrest__framework_1_1schemas_1_1coreapi_1_1_manual_schema_ae5784be95ca0bf69a167547d0812af59}{\_description}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00620}00620\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00621}00621\ }
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00622}00622\ \textcolor{keyword}{def\ }is\_enabled():}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00623}00623\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Is\ CoreAPI\ Mode\ enabled?"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00624}00624\ \ \ \ \ \textcolor{keywordflow}{if}\ coreapi\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'CoreAPI\ compatibility\ is\ deprecated\ and\ will\ be\ removed\ in\ DRF\ 3.17'},\ RemovedInDRF317Warning)}
+\DoxyCodeLine{\Hypertarget{coreapi_8py_source_l00626}00626\ \ \ \ \ \textcolor{keywordflow}{return}\ issubclass(api\_settings.DEFAULT\_SCHEMA\_CLASS,\ AutoSchema)}
+
+\end{DoxyCode}

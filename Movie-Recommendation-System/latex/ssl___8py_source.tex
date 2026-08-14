@@ -1,0 +1,533 @@
+\doxysection{ssl\+\_\+.\+py}
+\hypertarget{ssl___8py_source}{}\label{ssl___8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_vendor/urllib3/util/ssl\_.py@{venv/lib/python3.13/site-\/packages/pip/\_vendor/urllib3/util/ssl\_.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00003}00003\ \textcolor{keyword}{import}\ hashlib}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00004}00004\ \textcolor{keyword}{import}\ hmac}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00005}00005\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00006}00006\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00007}00007\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00008}00008\ \textcolor{keyword}{import}\ typing}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00009}00009\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00010}00010\ \textcolor{keyword}{from}\ binascii\ \textcolor{keyword}{import}\ unhexlify}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00012}00012\ \textcolor{keyword}{from}\ ..exceptions\ \textcolor{keyword}{import}\ ProxySchemeUnsupported,\ SSLError}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00013}00013\ \textcolor{keyword}{from}\ .url\ \textcolor{keyword}{import}\ \_BRACELESS\_IPV6\_ADDRZ\_RE,\ \_IPV4\_RE}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00015}00015\ SSLContext\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00016}00016\ SSLTransport\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00017}00017\ HAS\_NEVER\_CHECK\_COMMON\_NAME\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00018}00018\ IS\_PYOPENSSL\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00019}00019\ ALPN\_PROTOCOLS\ =\ [\textcolor{stringliteral}{"{}http/1.1"{}}]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00021}00021\ \_TYPE\_VERSION\_INFO\ =\ tuple[int,\ int,\ int,\ str,\ int]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00023}00023\ \textcolor{comment}{\#\ Maps\ the\ length\ of\ a\ digest\ to\ a\ possible\ hash\ function\ producing\ this\ digest}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00024}00024\ HASHFUNC\_MAP\ =\ \{}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00025}00025\ \ \ \ \ length:\ getattr(hashlib,\ algorithm,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00026}00026\ \ \ \ \ \textcolor{keywordflow}{for}\ length,\ algorithm\ \textcolor{keywordflow}{in}\ ((32,\ \textcolor{stringliteral}{"{}md5"{}}),\ (40,\ \textcolor{stringliteral}{"{}sha1"{}}),\ (64,\ \textcolor{stringliteral}{"{}sha256"{}}))}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00027}00027\ \}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00030}00030\ \textcolor{keyword}{def\ }\_is\_bpo\_43522\_fixed(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00031}00031\ \ \ \ \ implementation\_name:\ str,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00032}00032\ \ \ \ \ version\_info:\ \_TYPE\_VERSION\_INFO,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00033}00033\ \ \ \ \ pypy\_version\_info:\ \_TYPE\_VERSION\_INFO\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00034}00034\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ True\ for\ CPython\ 3.9.3+\ or\ 3.10+\ and\ PyPy\ 7.3.8+\ where}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ setting\ SSLContext.hostname\_checks\_common\_name\ to\ False\ works.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00037}00037\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ Outside\ of\ CPython\ and\ PyPy\ we\ don't\ know\ which\ implementations\ work}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ or\ not\ so\ we\ conservatively\ use\ our\ hostname\ matching\ as\ we\ know\ that\ works}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ on\ all\ implementations.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00041}00041\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ https://github.com/urllib3/urllib3/issues/2192\#issuecomment-\/821832963}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ https://foss.heptapod.net/pypy/pypy/-\//issues/3539}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00045}00045\ \ \ \ \ \textcolor{keywordflow}{if}\ implementation\_name\ ==\ \textcolor{stringliteral}{"{}pypy"{}}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://foss.heptapod.net/pypy/pypy/-\//issues/3129}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ pypy\_version\_info\ >=\ (7,\ 3,\ 8)\ \ \textcolor{comment}{\#\ type:\ ignore[operator]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00048}00048\ \ \ \ \ \textcolor{keywordflow}{elif}\ implementation\_name\ ==\ \textcolor{stringliteral}{"{}cpython"{}}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00049}00049\ \ \ \ \ \ \ \ \ major\_minor\ =\ version\_info[:2]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00050}00050\ \ \ \ \ \ \ \ \ micro\ =\ version\_info[2]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (major\_minor\ ==\ (3,\ 9)\ \textcolor{keywordflow}{and}\ micro\ >=\ 3)\ \textcolor{keywordflow}{or}\ major\_minor\ >=\ (3,\ 10)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00052}00052\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ Defensive:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00056}00056\ \textcolor{keyword}{def\ }\_is\_has\_never\_check\_common\_name\_reliable(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00057}00057\ \ \ \ \ openssl\_version:\ str,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00058}00058\ \ \ \ \ openssl\_version\_number:\ int,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00059}00059\ \ \ \ \ implementation\_name:\ str,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00060}00060\ \ \ \ \ version\_info:\ \_TYPE\_VERSION\_INFO,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00061}00061\ \ \ \ \ pypy\_version\_info:\ \_TYPE\_VERSION\_INFO\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00062}00062\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00063}00063\ \ \ \ \ \textcolor{comment}{\#\ As\ of\ May\ 2023,\ all\ released\ versions\ of\ LibreSSL\ fail\ to\ reject\ certificates\ with}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00064}00064\ \ \ \ \ \textcolor{comment}{\#\ only\ common\ names,\ see\ https://github.com/urllib3/urllib3/pull/3024}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00065}00065\ \ \ \ \ is\_openssl\ =\ openssl\_version.startswith(\textcolor{stringliteral}{"{}OpenSSL\ "{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00066}00066\ \ \ \ \ \textcolor{comment}{\#\ Before\ fixing\ OpenSSL\ issue\ \#14579,\ the\ SSL\_new()\ API\ was\ not\ copying\ hostflags}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00067}00067\ \ \ \ \ \textcolor{comment}{\#\ like\ X509\_CHECK\_FLAG\_NEVER\_CHECK\_SUBJECT,\ which\ tripped\ up\ CPython.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00068}00068\ \ \ \ \ \textcolor{comment}{\#\ https://github.com/openssl/openssl/issues/14579}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00069}00069\ \ \ \ \ \textcolor{comment}{\#\ This\ was\ released\ in\ OpenSSL\ 1.1.1l+\ (>=0x101010cf)}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00070}00070\ \ \ \ \ is\_openssl\_issue\_14579\_fixed\ =\ openssl\_version\_number\ >=\ 0x101010CF}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_openssl\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00073}00073\ \ \ \ \ \ \ \ \ is\_openssl\_issue\_14579\_fixed}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ \_is\_bpo\_43522\_fixed(implementation\_name,\ version\_info,\ pypy\_version\_info)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00075}00075\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00076}00076\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00078}00078\ \textcolor{keywordflow}{if}\ typing.TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00079}00079\ \ \ \ \ \textcolor{keyword}{from}\ ssl\ \textcolor{keyword}{import}\ VerifyMode}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00080}00080\ \ \ \ \ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TypedDict}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00082}00082\ \ \ \ \ \textcolor{keyword}{from}\ .ssltransport\ \textcolor{keyword}{import}\ SSLTransport\ \textcolor{keyword}{as}\ SSLTransportType}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00084}\doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1util_1_1ssl___1_1___t_y_p_e___p_e_e_r___c_e_r_t___r_e_t___d_i_c_t}{00084}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1util_1_1ssl___1_1___t_y_p_e___p_e_e_r___c_e_r_t___r_e_t___d_i_c_t}{\_TYPE\_PEER\_CERT\_RET\_DICT}}(TypedDict,\ total=\textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00085}00085\ \ \ \ \ \ \ \ \ subjectAltName:\ tuple[tuple[str,\ str],\ ...]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00086}00086\ \ \ \ \ \ \ \ \ subject:\ tuple[tuple[tuple[str,\ str],\ ...],\ ...]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00087}00087\ \ \ \ \ \ \ \ \ serialNumber:\ str}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00090}00090\ \textcolor{comment}{\#\ Mapping\ from\ 'ssl.PROTOCOL\_TLSX'\ to\ 'TLSVersion.X'}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00091}00091\ \_SSL\_VERSION\_TO\_TLS\_VERSION:\ dict[int,\ int]\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00093}00093\ \textcolor{keywordflow}{try}:\ \ \textcolor{comment}{\#\ Do\ we\ have\ ssl\ at\ all?}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00094}00094\ \ \ \ \ \textcolor{keyword}{import}\ ssl}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00095}00095\ \ \ \ \ \textcolor{keyword}{from}\ ssl\ \textcolor{keyword}{import}\ (\ \ \textcolor{comment}{\#\ type:\ ignore[assignment]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00096}00096\ \ \ \ \ \ \ \ \ CERT\_REQUIRED,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00097}00097\ \ \ \ \ \ \ \ \ HAS\_NEVER\_CHECK\_COMMON\_NAME,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00098}00098\ \ \ \ \ \ \ \ \ OP\_NO\_COMPRESSION,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00099}00099\ \ \ \ \ \ \ \ \ OP\_NO\_TICKET,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00100}00100\ \ \ \ \ \ \ \ \ OPENSSL\_VERSION,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00101}00101\ \ \ \ \ \ \ \ \ OPENSSL\_VERSION\_NUMBER,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00102}00102\ \ \ \ \ \ \ \ \ PROTOCOL\_TLS,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00103}00103\ \ \ \ \ \ \ \ \ PROTOCOL\_TLS\_CLIENT,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00104}00104\ \ \ \ \ \ \ \ \ VERIFY\_X509\_STRICT,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00105}00105\ \ \ \ \ \ \ \ \ OP\_NO\_SSLv2,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00106}00106\ \ \ \ \ \ \ \ \ OP\_NO\_SSLv3,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00107}00107\ \ \ \ \ \ \ \ \ SSLContext,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00108}00108\ \ \ \ \ \ \ \ \ TLSVersion,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00109}00109\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00111}00111\ \ \ \ \ PROTOCOL\_SSLv23\ =\ PROTOCOL\_TLS}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00113}00113\ \ \ \ \ \textcolor{comment}{\#\ Needed\ for\ Python\ 3.9\ which\ does\ not\ define\ this}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00114}00114\ \ \ \ \ VERIFY\_X509\_PARTIAL\_CHAIN\ =\ getattr(ssl,\ \textcolor{stringliteral}{"{}VERIFY\_X509\_PARTIAL\_CHAIN"{}},\ 0x80000)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00116}00116\ \ \ \ \ \textcolor{comment}{\#\ Setting\ SSLContext.hostname\_checks\_common\_name\ =\ False\ didn't\ work\ before\ CPython}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00117}00117\ \ \ \ \ \textcolor{comment}{\#\ 3.9.3,\ and\ 3.10\ (but\ OK\ on\ PyPy)\ or\ OpenSSL\ 1.1.1l+}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00118}00118\ \ \ \ \ \textcolor{keywordflow}{if}\ HAS\_NEVER\_CHECK\_COMMON\_NAME\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \_is\_has\_never\_check\_common\_name\_reliable(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00119}00119\ \ \ \ \ \ \ \ \ OPENSSL\_VERSION,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00120}00120\ \ \ \ \ \ \ \ \ OPENSSL\_VERSION\_NUMBER,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00121}00121\ \ \ \ \ \ \ \ \ sys.implementation.name,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00122}00122\ \ \ \ \ \ \ \ \ sys.version\_info,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00123}00123\ \ \ \ \ \ \ \ \ sys.pypy\_version\_info\ \textcolor{keywordflow}{if}\ sys.implementation.name\ ==\ \textcolor{stringliteral}{"{}pypy"{}}\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None},\ \ \textcolor{comment}{\#\ type:\ ignore[attr-\/defined]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00124}00124\ \ \ \ \ ):\ \ \textcolor{comment}{\#\ Defensive:\ for\ Python\ <\ 3.9.3}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00125}00125\ \ \ \ \ \ \ \ \ HAS\_NEVER\_CHECK\_COMMON\_NAME\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00127}00127\ \ \ \ \ \textcolor{comment}{\#\ Need\ to\ be\ careful\ here\ in\ case\ old\ TLS\ versions\ get}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00128}00128\ \ \ \ \ \textcolor{comment}{\#\ removed\ in\ future\ 'ssl'\ module\ implementations.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00129}00129\ \ \ \ \ \textcolor{keywordflow}{for}\ attr\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}TLSv1"{}},\ \textcolor{stringliteral}{"{}TLSv1\_1"{}},\ \textcolor{stringliteral}{"{}TLSv1\_2"{}}):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \_SSL\_VERSION\_TO\_TLS\_VERSION[getattr(ssl,\ f\textcolor{stringliteral}{"{}PROTOCOL\_\{attr\}"{}})]\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ TLSVersion,\ attr}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:\ \ \textcolor{comment}{\#\ Defensive:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00137}00137\ \ \ \ \ \textcolor{keyword}{from}\ .ssltransport\ \textcolor{keyword}{import}\ SSLTransport\ \ \textcolor{comment}{\#\ type:\ ignore[assignment]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00138}00138\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00139}00139\ \ \ \ \ OP\_NO\_COMPRESSION\ =\ 0x20000\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00140}00140\ \ \ \ \ OP\_NO\_TICKET\ =\ 0x4000\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00141}00141\ \ \ \ \ OP\_NO\_SSLv2\ =\ 0x1000000\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00142}00142\ \ \ \ \ OP\_NO\_SSLv3\ =\ 0x2000000\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00143}00143\ \ \ \ \ PROTOCOL\_SSLv23\ =\ PROTOCOL\_TLS\ =\ 2\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00144}00144\ \ \ \ \ PROTOCOL\_TLS\_CLIENT\ =\ 16\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00145}00145\ \ \ \ \ VERIFY\_X509\_PARTIAL\_CHAIN\ =\ 0x80000}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00146}00146\ \ \ \ \ VERIFY\_X509\_STRICT\ =\ 0x20\ \ \textcolor{comment}{\#\ type:\ ignore[assignment,\ misc]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00149}00149\ \_TYPE\_PEER\_CERT\_RET\ =\ typing.Union[\textcolor{stringliteral}{"{}\_TYPE\_PEER\_CERT\_RET\_DICT"{}},\ bytes,\ \textcolor{keywordtype}{None}]}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00152}00152\ \textcolor{keyword}{def\ }assert\_fingerprint(cert:\ bytes\ |\ \textcolor{keywordtype}{None},\ fingerprint:\ str)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00153}00153\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ Checks\ if\ given\ fingerprint\ matches\ the\ supplied\ certificate.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00155}00155\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ :param\ cert:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Certificate\ as\ bytes\ object.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ :param\ fingerprint:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Fingerprint\ as\ string\ of\ hexdigits,\ can\ be\ interspersed\ by\ colons.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00162}00162\ \ \ \ \ \textcolor{keywordflow}{if}\ cert\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(\textcolor{stringliteral}{"{}No\ certificate\ for\ the\ peer."{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00164}00164\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00165}00165\ \ \ \ \ fingerprint\ =\ fingerprint.replace(\textcolor{stringliteral}{"{}:"{}},\ \textcolor{stringliteral}{"{}"{}}).lower()}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00166}00166\ \ \ \ \ digest\_length\ =\ len(fingerprint)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00167}00167\ \ \ \ \ \textcolor{keywordflow}{if}\ digest\_length\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ HASHFUNC\_MAP:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(f\textcolor{stringliteral}{"{}Fingerprint\ of\ invalid\ length:\ \{fingerprint\}"{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00169}00169\ \ \ \ \ hashfunc\ =\ HASHFUNC\_MAP.get(digest\_length)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00170}00170\ \ \ \ \ \textcolor{keywordflow}{if}\ hashfunc\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Hash\ function\ implementation\ unavailable\ for\ fingerprint\ length:\ \{digest\_length\}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00173}00173\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00175}00175\ \ \ \ \ \textcolor{comment}{\#\ We\ need\ encode()\ here\ for\ py32;\ works\ on\ py2\ and\ p33.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00176}00176\ \ \ \ \ fingerprint\_bytes\ =\ unhexlify(fingerprint.encode())}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00177}00177\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00178}00178\ \ \ \ \ cert\_digest\ =\ hashfunc(cert).digest()}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00179}00179\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00180}00180\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hmac.compare\_digest(cert\_digest,\ fingerprint\_bytes):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{'Fingerprints\ did\ not\ match.\ Expected\ "{}\{fingerprint\}"{},\ got\ "{}\{cert\_digest.hex()\}"{}'}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00183}00183\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00186}00186\ \textcolor{keyword}{def\ }resolve\_cert\_reqs(candidate:\ None\ |\ int\ |\ str)\ -\/>\ VerifyMode:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00187}00187\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ Resolves\ the\ argument\ to\ a\ numeric\ constant,\ which\ can\ be\ passed\ to}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ the\ wrap\_socket\ function/method\ from\ the\ ssl\ module.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ Defaults\ to\ :data:\`{}ssl.CERT\_REQUIRED\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ If\ given\ a\ string\ it\ is\ assumed\ to\ be\ the\ name\ of\ the\ constant\ in\ the}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ :mod:\`{}ssl\`{}\ module\ or\ its\ abbreviation.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ (So\ you\ can\ specify\ \`{}REQUIRED\`{}\ instead\ of\ \`{}CERT\_REQUIRED\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ If\ it's\ neither\ \`{}None\`{}\ nor\ a\ string\ we\ assume\ it\ is\ already\ the\ numeric}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ constant\ which\ can\ directly\ be\ passed\ to\ wrap\_socket.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00197}00197\ \ \ \ \ \textcolor{keywordflow}{if}\ candidate\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ CERT\_REQUIRED}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00200}00200\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(candidate,\ str):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00201}00201\ \ \ \ \ \ \ \ \ res\ =\ getattr(ssl,\ candidate,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ res\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ res\ =\ getattr(ssl,\ \textcolor{stringliteral}{"{}CERT\_"{}}\ +\ candidate)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ res\ \ \textcolor{comment}{\#\ type:\ ignore[no-\/any-\/return]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00206}00206\ \ \ \ \ \textcolor{keywordflow}{return}\ candidate\ \ \textcolor{comment}{\#\ type:\ ignore[return-\/value]}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00209}00209\ \textcolor{keyword}{def\ }resolve\_ssl\_version(candidate:\ None\ |\ int\ |\ str)\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00210}00210\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ like\ resolve\_cert\_reqs}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00213}00213\ \ \ \ \ \textcolor{keywordflow}{if}\ candidate\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ PROTOCOL\_TLS}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00215}00215\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00216}00216\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(candidate,\ str):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00217}00217\ \ \ \ \ \ \ \ \ res\ =\ getattr(ssl,\ candidate,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ res\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ res\ =\ getattr(ssl,\ \textcolor{stringliteral}{"{}PROTOCOL\_"{}}\ +\ candidate)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ typing.cast(int,\ res)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00221}00221\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00222}00222\ \ \ \ \ \textcolor{keywordflow}{return}\ candidate}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00225}00225\ \textcolor{keyword}{def\ }create\_urllib3\_context(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00226}00226\ \ \ \ \ ssl\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00227}00227\ \ \ \ \ cert\_reqs:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00228}00228\ \ \ \ \ options:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00229}00229\ \ \ \ \ ciphers:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00230}00230\ \ \ \ \ ssl\_minimum\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00231}00231\ \ \ \ \ ssl\_maximum\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00232}00232\ \ \ \ \ verify\_flags:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00233}00233\ )\ -\/>\ ssl.SSLContext:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00234}00234\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Creates\ and\ configures\ an\ :class:\`{}ssl.SSLContext\`{}\ instance\ for\ use\ with\ urllib3.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00235}00235\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ :param\ ssl\_version:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ desired\ protocol\ version\ to\ use.\ This\ will\ default\ to}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00238}00238\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ PROTOCOL\_SSLv23\ which\ will\ negotiate\ the\ highest\ protocol\ that\ both}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ server\ and\ your\ installation\ of\ OpenSSL\ support.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00240}00240\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ parameter\ is\ deprecated\ instead\ use\ 'ssl\_minimum\_version'.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ :param\ ssl\_minimum\_version:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ minimum\ version\ of\ TLS\ to\ be\ used.\ Use\ the\ 'ssl.TLSVersion'\ enum\ for\ specifying\ the\ value.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ :param\ ssl\_maximum\_version:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ version\ of\ TLS\ to\ be\ used.\ Use\ the\ 'ssl.TLSVersion'\ enum\ for\ specifying\ the\ value.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Not\ recommended\ to\ set\ to\ anything\ other\ than\ 'ssl.TLSVersion.MAXIMUM\_SUPPORTED'\ which\ is\ the}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ default\ value.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ :param\ cert\_reqs:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ to\ require\ the\ certificate\ verification.\ This\ defaults\ to}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00250}00250\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}ssl.CERT\_REQUIRED\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00251}00251\ \textcolor{stringliteral}{\ \ \ \ :param\ options:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Specific\ OpenSSL\ options.\ These\ default\ to\ \`{}\`{}ssl.OP\_NO\_SSLv2\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}ssl.OP\_NO\_SSLv3\`{}\`{},\ \`{}\`{}ssl.OP\_NO\_COMPRESSION\`{}\`{},\ and\ \`{}\`{}ssl.OP\_NO\_TICKET\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00254}00254\ \textcolor{stringliteral}{\ \ \ \ :param\ ciphers:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Which\ cipher\ suites\ to\ allow\ the\ server\ to\ select.\ Defaults\ to\ either\ system\ configured}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ciphers\ if\ OpenSSL\ 1.1.1+,\ otherwise\ uses\ a\ secure\ default\ set\ of\ ciphers.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00257}00257\ \textcolor{stringliteral}{\ \ \ \ :param\ verify\_flags:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ flags\ for\ certificate\ verification\ operations.\ These\ default\ to}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00259}00259\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}ssl.VERIFY\_X509\_PARTIAL\_CHAIN\`{}\`{}\ and\ \`{}\`{}ssl.VERIFY\_X509\_STRICT\`{}\`{}\ for\ Python\ 3.13+.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00260}00260\ \textcolor{stringliteral}{\ \ \ \ :returns:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Constructed\ SSLContext\ object\ with\ specified\ options}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00262}00262\ \textcolor{stringliteral}{\ \ \ \ :rtype:\ SSLContext}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00264}00264\ \ \ \ \ \textcolor{keywordflow}{if}\ SSLContext\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{"{}Can't\ create\ an\ SSLContext\ object\ without\ an\ ssl\ module"{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00267}00267\ \ \ \ \ \textcolor{comment}{\#\ This\ means\ 'ssl\_version'\ was\ specified\ as\ an\ exact\ value.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00268}00268\ \ \ \ \ \textcolor{keywordflow}{if}\ ssl\_version\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{keywordtype}{None},\ PROTOCOL\_TLS,\ PROTOCOL\_TLS\_CLIENT):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Disallow\ setting\ 'ssl\_version'\ and\ 'ssl\_minimum|maximum\_version'}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ avoid\ conflicts.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ssl\_minimum\_version\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ ssl\_maximum\_version\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can't\ specify\ both\ 'ssl\_version'\ and\ either\ "{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'ssl\_minimum\_version'\ or\ 'ssl\_maximum\_version'"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 'ssl\_version'\ is\ deprecated\ and\ will\ be\ removed\ in\ the\ future.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ 'ssl\_minimum\_version'\ and\ 'ssl\_maximum\_version'\ instead.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_minimum\_version\ =\ \_SSL\_VERSION\_TO\_TLS\_VERSION.get(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_version,\ TLSVersion.MINIMUM\_SUPPORTED}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_maximum\_version\ =\ \_SSL\_VERSION\_TO\_TLS\_VERSION.get(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_version,\ TLSVersion.MAXIMUM\_SUPPORTED}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ warning\ message\ is\ pushing\ users\ to\ use\ 'ssl\_minimum\_version'}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead\ of\ both\ min/max.\ Best\ practice\ is\ to\ only\ set\ the\ minimum\ version\ and}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ keep\ the\ maximum\ version\ to\ be\ it's\ default\ value:\ 'TLSVersion.MAXIMUM\_SUPPORTED'}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'ssl\_version'\ option\ is\ deprecated\ and\ will\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}removed\ in\ urllib3\ v2.6.0.\ Instead\ use\ 'ssl\_minimum\_version'"{}},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ category=DeprecationWarning,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stacklevel=2,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00296}00296\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00297}00297\ \ \ \ \ \textcolor{comment}{\#\ PROTOCOL\_TLS\ is\ deprecated\ in\ Python\ 3.10\ so\ we\ always\ use\ PROTOCOL\_TLS\_CLIENT}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00298}00298\ \ \ \ \ context\ =\ SSLContext(PROTOCOL\_TLS\_CLIENT)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00300}00300\ \ \ \ \ \textcolor{keywordflow}{if}\ ssl\_minimum\_version\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00301}00301\ \ \ \ \ \ \ \ \ context.minimum\_version\ =\ ssl\_minimum\_version}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00302}00302\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ Python\ <3.10\ defaults\ to\ 'MINIMUM\_SUPPORTED'\ so\ explicitly\ set\ TLSv1.2\ here}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00303}00303\ \ \ \ \ \ \ \ \ context.minimum\_version\ =\ TLSVersion.TLSv1\_2}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00305}00305\ \ \ \ \ \textcolor{keywordflow}{if}\ ssl\_maximum\_version\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00306}00306\ \ \ \ \ \ \ \ \ context.maximum\_version\ =\ ssl\_maximum\_version}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00307}00307\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00308}00308\ \ \ \ \ \textcolor{comment}{\#\ Unless\ we're\ given\ ciphers\ defer\ to\ either\ system\ ciphers\ in}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00309}00309\ \ \ \ \ \textcolor{comment}{\#\ the\ case\ of\ OpenSSL\ 1.1.1+\ or\ use\ our\ own\ secure\ default\ ciphers.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00310}00310\ \ \ \ \ \textcolor{keywordflow}{if}\ ciphers:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00311}00311\ \ \ \ \ \ \ \ \ context.set\_ciphers(ciphers)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00312}00312\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00313}00313\ \ \ \ \ \textcolor{comment}{\#\ Setting\ the\ default\ here,\ as\ we\ may\ have\ no\ ssl\ module\ on\ import}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00314}00314\ \ \ \ \ cert\_reqs\ =\ ssl.CERT\_REQUIRED\ \textcolor{keywordflow}{if}\ cert\_reqs\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ cert\_reqs}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00316}00316\ \ \ \ \ \textcolor{keywordflow}{if}\ options\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00317}00317\ \ \ \ \ \ \ \ \ options\ =\ 0}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ SSLv2\ is\ easily\ broken\ and\ is\ considered\ harmful\ and\ dangerous}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00319}00319\ \ \ \ \ \ \ \ \ options\ |=\ OP\_NO\_SSLv2}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ SSLv3\ has\ several\ problems\ and\ is\ now\ dangerous}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00321}00321\ \ \ \ \ \ \ \ \ options\ |=\ OP\_NO\_SSLv3}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Disable\ compression\ to\ prevent\ CRIME\ attacks\ for\ OpenSSL\ 1.0+}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (issue\ \#309)}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00324}00324\ \ \ \ \ \ \ \ \ options\ |=\ OP\_NO\_COMPRESSION}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TLSv1.2\ only.\ Unless\ set\ explicitly,\ do\ not\ request\ tickets.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ may\ save\ some\ bandwidth\ on\ wire,\ and\ although\ the\ ticket\ is\ encrypted,}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ there\ is\ a\ risk\ associated\ with\ it\ being\ on\ wire,}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ the\ server\ is\ not\ rotating\ its\ ticketing\ keys\ properly.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00329}00329\ \ \ \ \ \ \ \ \ options\ |=\ OP\_NO\_TICKET}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00330}00330\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00331}00331\ \ \ \ \ context.options\ |=\ options}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00333}00333\ \ \ \ \ \textcolor{keywordflow}{if}\ verify\_flags\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00334}00334\ \ \ \ \ \ \ \ \ verify\_flags\ =\ 0}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ Python\ 3.13+\ ssl.create\_default\_context()\ sets\ VERIFY\_X509\_PARTIAL\_CHAIN}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ VERIFY\_X509\_STRICT\ so\ we\ do\ the\ same}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sys.version\_info\ >=\ (3,\ 13):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ verify\_flags\ |=\ VERIFY\_X509\_PARTIAL\_CHAIN}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ verify\_flags\ |=\ VERIFY\_X509\_STRICT}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00341}00341\ \ \ \ \ context.verify\_flags\ |=\ verify\_flags}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00342}00342\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00343}00343\ \ \ \ \ \textcolor{comment}{\#\ Enable\ post-\/handshake\ authentication\ for\ TLS\ 1.3,\ see\ GH\ \#1634.\ PHA\ is}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00344}00344\ \ \ \ \ \textcolor{comment}{\#\ necessary\ for\ conditional\ client\ cert\ authentication\ with\ TLS\ 1.3.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00345}00345\ \ \ \ \ \textcolor{comment}{\#\ The\ attribute\ is\ None\ for\ OpenSSL\ <=\ 1.1.0\ or\ does\ not\ exist\ when\ using}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00346}00346\ \ \ \ \ \textcolor{comment}{\#\ an\ SSLContext\ created\ by\ pyOpenSSL.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00347}00347\ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(context,\ \textcolor{stringliteral}{"{}post\_handshake\_auth"{}},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00348}00348\ \ \ \ \ \ \ \ \ context.post\_handshake\_auth\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00349}00349\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00350}00350\ \ \ \ \ \textcolor{comment}{\#\ The\ order\ of\ the\ below\ lines\ setting\ verify\_mode\ and\ check\_hostname}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00351}00351\ \ \ \ \ \textcolor{comment}{\#\ matter\ due\ to\ safe-\/guards\ SSLContext\ has\ to\ prevent\ an\ SSLContext\ with}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00352}00352\ \ \ \ \ \textcolor{comment}{\#\ check\_hostname=True,\ verify\_mode=NONE/OPTIONAL.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00353}00353\ \ \ \ \ \textcolor{comment}{\#\ We\ always\ set\ 'check\_hostname=False'\ for\ pyOpenSSL\ so\ we\ rely\ on\ our\ own}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00354}00354\ \ \ \ \ \textcolor{comment}{\#\ 'ssl.match\_hostname()'\ implementation.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00355}00355\ \ \ \ \ \textcolor{keywordflow}{if}\ cert\_reqs\ ==\ ssl.CERT\_REQUIRED\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ IS\_PYOPENSSL:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00356}00356\ \ \ \ \ \ \ \ \ context.verify\_mode\ =\ cert\_reqs}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00357}00357\ \ \ \ \ \ \ \ \ context.check\_hostname\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00358}00358\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00359}00359\ \ \ \ \ \ \ \ \ context.check\_hostname\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00360}00360\ \ \ \ \ \ \ \ \ context.verify\_mode\ =\ cert\_reqs}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00361}00361\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00362}00362\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00363}00363\ \ \ \ \ \ \ \ \ context.hostname\_checks\_common\_name\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00364}00364\ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:\ \ \textcolor{comment}{\#\ Defensive:\ for\ CPython\ <\ 3.9.3;\ for\ PyPy\ <\ 7.3.8}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00367}00367\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}SSLKEYLOGFILE"{}}\ \textcolor{keywordflow}{in}\ os.environ:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00368}00368\ \ \ \ \ \ \ \ \ sslkeylogfile\ =\ os.path.expandvars(os.environ.get(\textcolor{stringliteral}{"{}SSLKEYLOGFILE"{}}))}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00369}00369\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00370}00370\ \ \ \ \ \ \ \ \ sslkeylogfile\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00371}00371\ \ \ \ \ \textcolor{keywordflow}{if}\ sslkeylogfile:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00372}00372\ \ \ \ \ \ \ \ \ context.keylog\_filename\ =\ sslkeylogfile}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00373}00373\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00374}00374\ \ \ \ \ \textcolor{keywordflow}{return}\ context}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00375}00375\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00377}00377\ \textcolor{preprocessor}{@typing.overload}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00378}00378\ \textcolor{keyword}{def\ }ssl\_wrap\_socket(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00379}00379\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00380}00380\ \ \ \ \ keyfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00381}00381\ \ \ \ \ certfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00382}00382\ \ \ \ \ cert\_reqs:\ int\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00383}00383\ \ \ \ \ ca\_certs:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00384}00384\ \ \ \ \ server\_hostname:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00385}00385\ \ \ \ \ ssl\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00386}00386\ \ \ \ \ ciphers:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00387}00387\ \ \ \ \ ssl\_context:\ ssl.SSLContext\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00388}00388\ \ \ \ \ ca\_cert\_dir:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00389}00389\ \ \ \ \ key\_password:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00390}00390\ \ \ \ \ ca\_cert\_data:\ \textcolor{keywordtype}{None}\ |\ str\ |\ bytes\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00391}00391\ \ \ \ \ tls\_in\_tls:\ typing.Literal[\textcolor{keyword}{False}]\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00392}00392\ )\ -\/>\ ssl.SSLSocket:\ ...}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00394}00394\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00395}00395\ \textcolor{preprocessor}{@typing.overload}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00396}00396\ \textcolor{keyword}{def\ }ssl\_wrap\_socket(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00397}00397\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00398}00398\ \ \ \ \ keyfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00399}00399\ \ \ \ \ certfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00400}00400\ \ \ \ \ cert\_reqs:\ int\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00401}00401\ \ \ \ \ ca\_certs:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00402}00402\ \ \ \ \ server\_hostname:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00403}00403\ \ \ \ \ ssl\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00404}00404\ \ \ \ \ ciphers:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00405}00405\ \ \ \ \ ssl\_context:\ ssl.SSLContext\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00406}00406\ \ \ \ \ ca\_cert\_dir:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00407}00407\ \ \ \ \ key\_password:\ str\ |\ \textcolor{keywordtype}{None}\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00408}00408\ \ \ \ \ ca\_cert\_data:\ \textcolor{keywordtype}{None}\ |\ str\ |\ bytes\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00409}00409\ \ \ \ \ tls\_in\_tls:\ bool\ =\ ...,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00410}00410\ )\ -\/>\ ssl.SSLSocket\ |\ SSLTransportType:\ ...}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00411}00411\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00412}00412\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00413}00413\ \textcolor{keyword}{def\ }ssl\_wrap\_socket(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00414}00414\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00415}00415\ \ \ \ \ keyfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00416}00416\ \ \ \ \ certfile:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00417}00417\ \ \ \ \ cert\_reqs:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00418}00418\ \ \ \ \ ca\_certs:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00419}00419\ \ \ \ \ server\_hostname:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00420}00420\ \ \ \ \ ssl\_version:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00421}00421\ \ \ \ \ ciphers:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00422}00422\ \ \ \ \ ssl\_context:\ ssl.SSLContext\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00423}00423\ \ \ \ \ ca\_cert\_dir:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00424}00424\ \ \ \ \ key\_password:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00425}00425\ \ \ \ \ ca\_cert\_data:\ \textcolor{keywordtype}{None}\ |\ str\ |\ bytes\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00426}00426\ \ \ \ \ tls\_in\_tls:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00427}00427\ )\ -\/>\ ssl.SSLSocket\ |\ SSLTransportType:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00428}00428\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00429}00429\ \textcolor{stringliteral}{\ \ \ \ All\ arguments\ except\ for\ server\_hostname,\ ssl\_context,\ tls\_in\_tls,\ ca\_cert\_data\ and}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00430}00430\ \textcolor{stringliteral}{\ \ \ \ ca\_cert\_dir\ have\ the\ same\ meaning\ as\ they\ do\ when\ using}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00431}00431\ \textcolor{stringliteral}{\ \ \ \ :func:\`{}ssl.create\_default\_context\`{},\ :meth:\`{}ssl.SSLContext.load\_cert\_chain\`{},}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00432}00432\ \textcolor{stringliteral}{\ \ \ \ :meth:\`{}ssl.SSLContext.set\_ciphers\`{}\ and\ :meth:\`{}ssl.SSLContext.wrap\_socket\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00433}00433\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00434}00434\ \textcolor{stringliteral}{\ \ \ \ :param\ server\_hostname:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00435}00435\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ When\ SNI\ is\ supported,\ the\ expected\ hostname\ of\ the\ certificate}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00436}00436\ \textcolor{stringliteral}{\ \ \ \ :param\ ssl\_context:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00437}00437\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ pre-\/made\ :class:\`{}SSLContext\`{}\ object.\ If\ none\ is\ provided,\ one\ will}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00438}00438\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ created\ using\ :func:\`{}create\_urllib3\_context\`{}.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00439}00439\ \textcolor{stringliteral}{\ \ \ \ :param\ ciphers:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00440}00440\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ string\ of\ ciphers\ we\ wish\ the\ client\ to\ support.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00441}00441\ \textcolor{stringliteral}{\ \ \ \ :param\ ca\_cert\_dir:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00442}00442\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ directory\ containing\ CA\ certificates\ in\ multiple\ separate\ files,\ as}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00443}00443\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ supported\ by\ OpenSSL's\ -\/CApath\ flag\ or\ the\ capath\ argument\ to}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00444}00444\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ SSLContext.load\_verify\_locations().}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00445}00445\ \textcolor{stringliteral}{\ \ \ \ :param\ key\_password:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00446}00446\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Optional\ password\ if\ the\ keyfile\ is\ encrypted.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00447}00447\ \textcolor{stringliteral}{\ \ \ \ :param\ ca\_cert\_data:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00448}00448\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Optional\ string\ containing\ CA\ certificates\ in\ PEM\ format\ suitable\ for}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ passing\ as\ the\ cadata\ parameter\ to\ SSLContext.load\_verify\_locations()}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00450}00450\ \textcolor{stringliteral}{\ \ \ \ :param\ tls\_in\_tls:}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ SSLTransport\ to\ wrap\ the\ existing\ socket.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00452}00452\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00453}00453\ \ \ \ \ context\ =\ ssl\_context}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00454}00454\ \ \ \ \ \textcolor{keywordflow}{if}\ context\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ This\ branch\ of\ code\ and\ all\ the\ variables\ in\ it\ are\ only\ used\ in\ tests.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ should\ consider\ deprecating\ and\ removing\ this\ code.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00457}00457\ \ \ \ \ \ \ \ \ context\ =\ create\_urllib3\_context(ssl\_version,\ cert\_reqs,\ ciphers=ciphers)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00458}00458\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00459}00459\ \ \ \ \ \textcolor{keywordflow}{if}\ ca\_certs\ \textcolor{keywordflow}{or}\ ca\_cert\_dir\ \textcolor{keywordflow}{or}\ ca\_cert\_data:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_verify\_locations(ca\_certs,\ ca\_cert\_dir,\ ca\_cert\_data)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(e)\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00464}00464\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00465}00465\ \ \ \ \ \textcolor{keywordflow}{elif}\ ssl\_context\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ hasattr(context,\ \textcolor{stringliteral}{"{}load\_default\_certs"{}}):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ try\ to\ load\ OS\ default\ certs;\ works\ well\ on\ Windows.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00467}00467\ \ \ \ \ \ \ \ \ context.load\_default\_certs()}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00469}00469\ \ \ \ \ \textcolor{comment}{\#\ Attempt\ to\ detect\ if\ we\ get\ the\ goofy\ behavior\ of\ the}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00470}00470\ \ \ \ \ \textcolor{comment}{\#\ keyfile\ being\ encrypted\ and\ OpenSSL\ asking\ for\ the}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00471}00471\ \ \ \ \ \textcolor{comment}{\#\ passphrase\ via\ the\ terminal\ and\ instead\ error\ out.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00472}00472\ \ \ \ \ \textcolor{keywordflow}{if}\ keyfile\ \textcolor{keywordflow}{and}\ key\_password\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \_is\_key\_file\_encrypted(keyfile):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_s_s_l_error}{SSLError}}(\textcolor{stringliteral}{"{}Client\ private\ key\ is\ encrypted,\ password\ is\ required"{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00474}00474\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00475}00475\ \ \ \ \ \textcolor{keywordflow}{if}\ certfile:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ key\_password\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_cert\_chain(certfile,\ keyfile)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_cert\_chain(certfile,\ keyfile,\ key\_password)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00480}00480\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00481}00481\ \ \ \ \ context.set\_alpn\_protocols(ALPN\_PROTOCOLS)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00483}00483\ \ \ \ \ ssl\_sock\ =\ \_ssl\_wrap\_socket\_impl(sock,\ context,\ tls\_in\_tls,\ server\_hostname)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00484}00484\ \ \ \ \ \textcolor{keywordflow}{return}\ ssl\_sock}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00487}00487\ \textcolor{keyword}{def\ }is\_ipaddress(hostname:\ str\ |\ bytes)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00488}00488\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Detects\ whether\ the\ hostname\ given\ is\ an\ IPv4\ or\ IPv6\ address.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00489}00489\ \textcolor{stringliteral}{\ \ \ \ Also\ detects\ IPv6\ addresses\ with\ Zone\ IDs.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00490}00490\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ :param\ str\ hostname:\ Hostname\ to\ examine.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ :return:\ True\ if\ the\ hostname\ is\ an\ IP\ address,\ False\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00494}00494\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(hostname,\ bytes):}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ IDN\ A-\/label\ bytes\ are\ ASCII\ compatible.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00496}00496\ \ \ \ \ \ \ \ \ hostname\ =\ hostname.decode(\textcolor{stringliteral}{"{}ascii"{}})}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00497}00497\ \ \ \ \ \textcolor{keywordflow}{return}\ bool(\_IPV4\_RE.match(hostname)\ \textcolor{keywordflow}{or}\ \_BRACELESS\_IPV6\_ADDRZ\_RE.match(hostname))}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00499}00499\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00500}00500\ \textcolor{keyword}{def\ }\_is\_key\_file\_encrypted(key\_file:\ str)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00501}00501\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Detects\ if\ a\ key\ file\ is\ encrypted\ or\ not."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00502}00502\ \ \ \ \ \textcolor{keyword}{with}\ open(key\_file)\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ f:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Look\ for\ Proc-\/Type:\ 4,ENCRYPTED}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}ENCRYPTED"{}}\ \textcolor{keywordflow}{in}\ line:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00508}00508\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00509}00509\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00511}00511\ \textcolor{keyword}{def\ }\_ssl\_wrap\_socket\_impl(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00512}00512\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00513}00513\ \ \ \ \ ssl\_context:\ ssl.SSLContext,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00514}00514\ \ \ \ \ tls\_in\_tls:\ bool,}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00515}00515\ \ \ \ \ server\_hostname:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00516}00516\ )\ -\/>\ ssl.SSLSocket\ |\ SSLTransportType:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00517}00517\ \ \ \ \ \textcolor{keywordflow}{if}\ tls\_in\_tls:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ SSLTransport:}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Import\ error,\ ssl\ is\ not\ available.}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1exceptions_1_1_proxy_scheme_unsupported}{ProxySchemeUnsupported}}(}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}TLS\ in\ TLS\ requires\ support\ for\ the\ 'ssl'\ module"{}}}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00524}00524\ \ \ \ \ \ \ \ \ SSLTransport.\_validate\_ssl\_context\_for\_tls\_in\_tls(ssl\_context)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1urllib3_1_1util_1_1ssltransport_1_1_s_s_l_transport}{SSLTransport}}(sock,\ ssl\_context,\ server\_hostname)}
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00526}00526\ }
+\DoxyCodeLine{\Hypertarget{ssl___8py_source_l00527}00527\ \ \ \ \ \textcolor{keywordflow}{return}\ ssl\_context.wrap\_socket(sock,\ server\_hostname=server\_hostname)}
+
+\end{DoxyCode}

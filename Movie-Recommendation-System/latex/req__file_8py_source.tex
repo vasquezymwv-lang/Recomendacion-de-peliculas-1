@@ -1,0 +1,628 @@
+\doxysection{req\+\_\+file.\+py}
+\hypertarget{req__file_8py_source}{}\label{req__file_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/req/req\_file.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/req/req\_file.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00001}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00002}00002\ \textcolor{stringliteral}{Requirements\ file\ parsing}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00003}00003\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00007}00007\ \textcolor{keyword}{import}\ codecs}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00008}00008\ \textcolor{keyword}{import}\ locale}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00009}00009\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00010}00010\ \textcolor{keyword}{import}\ optparse}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00011}00011\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00012}00012\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00013}00013\ \textcolor{keyword}{import}\ shlex}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00014}00014\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00015}00015\ \textcolor{keyword}{import}\ urllib.parse}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Generator,\ Iterable}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00017}00017\ \textcolor{keyword}{from}\ dataclasses\ \textcolor{keyword}{import}\ dataclass}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00018}00018\ \textcolor{keyword}{from}\ optparse\ \textcolor{keyword}{import}\ Values}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00019}00019\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00020}00020\ \ \ \ \ TYPE\_CHECKING,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00021}00021\ \ \ \ \ Any,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00022}00022\ \ \ \ \ Callable,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00023}00023\ \ \ \ \ NoReturn,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00024}00024\ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli}{pip.\_internal.cli}}\ \textcolor{keyword}{import}\ cmdoptions}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1exceptions}{pip.\_internal.exceptions}}\ \textcolor{keyword}{import}\ InstallationError,\ RequirementsFileParseError}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00028}00028\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1models_1_1release__control}{pip.\_internal.models.release\_control}}\ \textcolor{keyword}{import}\ ReleaseControl}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1models_1_1search__scope}{pip.\_internal.models.search\_scope}}\ \textcolor{keyword}{import}\ SearchScope}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00031}00031\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1index_1_1package__finder}{pip.\_internal.index.package\_finder}}\ \textcolor{keyword}{import}\ PackageFinder}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00033}00033\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1session}{pip.\_internal.network.session}}\ \textcolor{keyword}{import}\ PipSession}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00035}00035\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{"{}parse\_requirements"{}}]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00037}00037\ ReqFileLines\ =\ Iterable[tuple[int,\ str]]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00039}00039\ LineParser\ =\ Callable[[str],\ tuple[str,\ Values]]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00041}00041\ SCHEME\_RE\ =\ re.compile(\textcolor{stringliteral}{r"{}\string^(http|https|file):"{}},\ re.I)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00042}00042\ COMMENT\_RE\ =\ re.compile(\textcolor{stringliteral}{r"{}(\string^|\(\backslash\)s+)\#.*\$"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00044}00044\ \textcolor{comment}{\#\ Matches\ environment\ variable-\/style\ values\ in\ '\$\{MY\_VARIABLE\_1\}'\ with\ the}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00045}00045\ \textcolor{comment}{\#\ variable\ name\ consisting\ of\ only\ uppercase\ letters,\ digits\ or\ the\ '\_'}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00046}00046\ \textcolor{comment}{\#\ (underscore).\ This\ follows\ the\ POSIX\ standard\ defined\ in\ IEEE\ Std\ 1003.1,}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00047}00047\ \textcolor{comment}{\#\ 2013\ Edition.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00048}00048\ ENV\_VAR\_RE\ =\ re.compile(\textcolor{stringliteral}{r"{}(?P<var>\(\backslash\)\$\(\backslash\)\{(?P<name>[A-\/Z0-\/9\_]+)\(\backslash\)\})"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00050}00050\ SUPPORTED\_OPTIONS:\ list[Callable[...,\ optparse.Option]]\ =\ [}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00051}00051\ \ \ \ \ cmdoptions.index\_url,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00052}00052\ \ \ \ \ cmdoptions.extra\_index\_url,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00053}00053\ \ \ \ \ cmdoptions.no\_index,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00054}00054\ \ \ \ \ cmdoptions.constraints,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00055}00055\ \ \ \ \ cmdoptions.requirements,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00056}00056\ \ \ \ \ cmdoptions.editable,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00057}00057\ \ \ \ \ cmdoptions.find\_links,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00058}00058\ \ \ \ \ cmdoptions.no\_binary,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00059}00059\ \ \ \ \ cmdoptions.only\_binary,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00060}00060\ \ \ \ \ cmdoptions.prefer\_binary,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00061}00061\ \ \ \ \ cmdoptions.require\_hashes,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00062}00062\ \ \ \ \ cmdoptions.pre,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00063}00063\ \ \ \ \ cmdoptions.all\_releases,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00064}00064\ \ \ \ \ cmdoptions.only\_final,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00065}00065\ \ \ \ \ cmdoptions.trusted\_host,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00066}00066\ \ \ \ \ cmdoptions.use\_new\_feature,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00067}00067\ ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00069}00069\ \textcolor{comment}{\#\ options\ to\ be\ passed\ to\ requirements}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00070}00070\ SUPPORTED\_OPTIONS\_REQ:\ list[Callable[...,\ optparse.Option]]\ =\ [}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00071}00071\ \ \ \ \ cmdoptions.hash,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00072}00072\ \ \ \ \ cmdoptions.config\_settings,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00073}00073\ ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00075}00075\ SUPPORTED\_OPTIONS\_EDITABLE\_REQ:\ list[Callable[...,\ optparse.Option]]\ =\ [}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00076}00076\ \ \ \ \ cmdoptions.config\_settings,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00077}00077\ ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00078}00078\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00079}00079\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00080}00080\ \textcolor{comment}{\#\ the\ 'dest'\ string\ values}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00081}00081\ SUPPORTED\_OPTIONS\_REQ\_DEST\ =\ [str(o().dest)\ \textcolor{keywordflow}{for}\ o\ \textcolor{keywordflow}{in}\ SUPPORTED\_OPTIONS\_REQ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00082}00082\ SUPPORTED\_OPTIONS\_EDITABLE\_REQ\_DEST\ =\ [}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00083}00083\ \ \ \ \ str(o().dest)\ \textcolor{keywordflow}{for}\ o\ \textcolor{keywordflow}{in}\ SUPPORTED\_OPTIONS\_EDITABLE\_REQ}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00084}00084\ ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00086}00086\ \textcolor{comment}{\#\ order\ of\ BOMS\ is\ important:\ codecs.BOM\_UTF16\_LE\ is\ a\ prefix\ of\ codecs.BOM\_UTF32\_LE}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00087}00087\ \textcolor{comment}{\#\ so\ data.startswith(BOM\_UTF16\_LE)\ would\ be\ true\ for\ UTF32\_LE\ data}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00088}00088\ BOMS:\ list[tuple[bytes,\ str]]\ =\ [}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00089}00089\ \ \ \ \ (codecs.BOM\_UTF8,\ \textcolor{stringliteral}{"{}utf-\/8"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00090}00090\ \ \ \ \ (codecs.BOM\_UTF32,\ \textcolor{stringliteral}{"{}utf-\/32"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00091}00091\ \ \ \ \ (codecs.BOM\_UTF32\_BE,\ \textcolor{stringliteral}{"{}utf-\/32-\/be"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00092}00092\ \ \ \ \ (codecs.BOM\_UTF32\_LE,\ \textcolor{stringliteral}{"{}utf-\/32-\/le"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00093}00093\ \ \ \ \ (codecs.BOM\_UTF16,\ \textcolor{stringliteral}{"{}utf-\/16"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00094}00094\ \ \ \ \ (codecs.BOM\_UTF16\_BE,\ \textcolor{stringliteral}{"{}utf-\/16-\/be"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00095}00095\ \ \ \ \ (codecs.BOM\_UTF16\_LE,\ \textcolor{stringliteral}{"{}utf-\/16-\/le"{}}),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00096}00096\ ]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00098}00098\ PEP263\_ENCODING\_RE\ =\ re.compile(rb\textcolor{stringliteral}{"{}coding[:=]\(\backslash\)s*([-\/\(\backslash\)w.]+)"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00099}00099\ DEFAULT\_ENCODING\ =\ \textcolor{stringliteral}{"{}utf-\/8"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00101}00101\ logger\ =\ logging.getLogger(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00104}00104\ \textcolor{preprocessor}{@dataclass(frozen=True,\ slots=True)}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00105}\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_requirement}{00105}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_requirement}{ParsedRequirement}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00106}00106\ \ \ \ \ requirement:\ str}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00107}00107\ \ \ \ \ is\_editable:\ bool}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00108}00108\ \ \ \ \ comes\_from:\ str}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00109}00109\ \ \ \ \ constraint:\ bool}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00110}00110\ \ \ \ \ options:\ dict[str,\ Any]\ |\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00111}00111\ \ \ \ \ line\_source:\ str\ |\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00114}00114\ \textcolor{preprocessor}{@dataclass(frozen=True,\ slots=True)}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00115}\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line}{00115}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line}{ParsedLine}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00116}00116\ \ \ \ \ filename:\ str}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00117}00117\ \ \ \ \ lineno:\ int}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00118}00118\ \ \ \ \ args:\ str}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00119}00119\ \ \ \ \ opts:\ Values}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00120}00120\ \ \ \ \ constraint:\ bool}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00122}00122\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00123}00123\ \ \ \ \ \textcolor{keyword}{def\ }is\_editable(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ bool(self.opts.editables)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00126}00126\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00127}00127\ \ \ \ \ \textcolor{keyword}{def\ }requirement(self)\ -\/>\ str\ |\ None:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line_adc856a812046f20fad409f7398ba1b6d}{args}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line_adc856a812046f20fad409f7398ba1b6d}{args}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line_a42f72e31dd03cf5f4d23e688390f0461}{is\_editable}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ don't\ support\ multiple\ -\/e\ on\ one\ line}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.opts.editables[0]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00136}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a46b4d94ae038ecf211ccf8c5fbd01a85}{00136}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a46b4d94ae038ecf211ccf8c5fbd01a85}{parse\_requirements}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00137}00137\ \ \ \ \ filename:\ str,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00138}00138\ \ \ \ \ session:\ PipSession,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00139}00139\ \ \ \ \ finder:\ PackageFinder\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00140}00140\ \ \ \ \ options:\ optparse.Values\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00141}00141\ \ \ \ \ constraint:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00142}00142\ )\ -\/>\ Generator[ParsedRequirement,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00143}00143\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Parse\ a\ requirements\ file\ and\ yield\ ParsedRequirement\ instances.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00144}00144\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ :param\ filename:\ \ \ \ Path\ or\ url\ of\ requirements\ file.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ :param\ session:\ \ \ \ \ PipSession\ instance.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ :param\ finder:\ \ \ \ \ \ Instance\ of\ pip.index.PackageFinder.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ :param\ options:\ \ \ \ \ cli\ options.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ :param\ constraint:\ \ If\ true,\ parsing\ a\ constraint\ file\ rather\ than}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ requirements\ file.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00152}00152\ \ \ \ \ line\_parser\ =\ get\_line\_parser(finder)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00153}00153\ \ \ \ \ parser\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser}{RequirementsFileParser}}(session,\ line\_parser)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00155}00155\ \ \ \ \ \textcolor{keywordflow}{for}\ parsed\_line\ \textcolor{keywordflow}{in}\ parser.parse(filename,\ constraint):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ parsed\_req\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a37b1cbc35353f61916c94c2aacadf048}{handle\_line}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ parsed\_line,\ options=options,\ finder=finder,\ session=session}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_req\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ parsed\_req}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00163}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_abd393a75b3aa32c810d71d9b2ed15c8a}{00163}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_abd393a75b3aa32c810d71d9b2ed15c8a}{preprocess}}(content:\ str)\ -\/>\ ReqFileLines:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00164}00164\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Split,\ filter,\ and\ join\ lines,\ and\ return\ a\ line\ iterator}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00165}00165\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ :param\ content:\ the\ content\ of\ the\ requirements\ file}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00168}00168\ \ \ \ \ lines\_enum:\ ReqFileLines\ =\ enumerate(content.splitlines(),\ start=1)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00169}00169\ \ \ \ \ lines\_enum\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a27ea1b373ec62ae92ab1c6863dd92399}{join\_lines}}(lines\_enum)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00170}00170\ \ \ \ \ lines\_enum\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aff44639760cd502c7d257458e5f570d9}{ignore\_comments}}(lines\_enum)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00171}00171\ \ \ \ \ lines\_enum\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a857846b9ba07a368cc0c79102c4872fd}{expand\_env\_variables}}(lines\_enum)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00172}00172\ \ \ \ \ \textcolor{keywordflow}{return}\ lines\_enum}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00173}00173\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00175}00175\ \textcolor{keyword}{def\ }handle\_requirement\_line(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00176}00176\ \ \ \ \ line:\ ParsedLine,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00177}00177\ \ \ \ \ options:\ optparse.Values\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00178}00178\ )\ -\/>\ ParsedRequirement:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00179}00179\ \ \ \ \ \textcolor{comment}{\#\ preserve\ for\ the\ nested\ code\ path}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00180}00180\ \ \ \ \ line\_comes\_from\ =\ \textcolor{stringliteral}{"{}\{\}\ \{\}\ (line\ \{\})"{}}.format(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/c"{}}\ \textcolor{keywordflow}{if}\ line.constraint\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}-\/r"{}},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ line.filename,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ line.lineno,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00184}00184\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{assert}\ line.requirement\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00188}00188\ \ \ \ \ \textcolor{comment}{\#\ get\ the\ options\ that\ apply\ to\ requirements}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00189}00189\ \ \ \ \ \textcolor{keywordflow}{if}\ line.is\_editable:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ supported\_dest\ =\ SUPPORTED\_OPTIONS\_EDITABLE\_REQ\_DEST}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00191}00191\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ supported\_dest\ =\ SUPPORTED\_OPTIONS\_REQ\_DEST}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00193}00193\ \ \ \ \ req\_options\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00194}00194\ \ \ \ \ \textcolor{keywordflow}{for}\ dest\ \textcolor{keywordflow}{in}\ supported\_dest:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ dest\ \textcolor{keywordflow}{in}\ line.opts.\_\_dict\_\_\ \textcolor{keywordflow}{and}\ line.opts.\_\_dict\_\_[dest]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ req\_options[dest]\ =\ line.opts.\_\_dict\_\_[dest]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00197}00197\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00198}00198\ \ \ \ \ line\_source\ =\ f\textcolor{stringliteral}{"{}line\ \{line.lineno\}\ of\ \{line.filename\}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00199}00199\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_requirement}{ParsedRequirement}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ requirement=line.requirement,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ is\_editable=line.is\_editable,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ comes\_from=line\_comes\_from,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ constraint=line.constraint,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ options=req\_options,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ line\_source=line\_source,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00206}00206\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00209}00209\ \textcolor{keyword}{def\ }handle\_option\_line(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00210}00210\ \ \ \ \ opts:\ Values,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00211}00211\ \ \ \ \ filename:\ str,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00212}00212\ \ \ \ \ lineno:\ int,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00213}00213\ \ \ \ \ finder:\ PackageFinder\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00214}00214\ \ \ \ \ options:\ optparse.Values\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00215}00215\ \ \ \ \ session:\ PipSession\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00216}00216\ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00217}00217\ \ \ \ \ \textcolor{keywordflow}{if}\ opts.hashes:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ logger.warning(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s\ line\ \%s\ has\ -\/-\/hash\ but\ no\ requirement,\ and\ will\ be\ ignored."{}},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ filename,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ lineno,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00224}00224\ \ \ \ \ \textcolor{keywordflow}{if}\ options:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ percolate\ options\ upward}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.require\_hashes:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ options.require\_hashes\ =\ opts.require\_hashes}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.features\_enabled:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ options.features\_enabled.extend(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ opts.features\_enabled\ \textcolor{keywordflow}{if}\ f\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ options.features\_enabled}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00233}00233\ \ \ \ \ \textcolor{comment}{\#\ set\ finder\ options}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00234}00234\ \ \ \ \ \textcolor{keywordflow}{if}\ finder:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ find\_links\ =\ finder.find\_links}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ index\_urls\ =\ finder.index\_urls}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ no\_index\ =\ finder.search\_scope.no\_index}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.no\_index\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ no\_index\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ index\_urls\ =\ []}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.index\_url\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ no\_index:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ index\_urls\ =\ [opts.index\_url]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.extra\_index\_urls\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ no\_index:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ index\_urls.extend(opts.extra\_index\_urls)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.find\_links:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ FIXME:\ it\ would\ be\ nice\ to\ keep\ track\ of\ the\ source}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ the\ find\_links:\ support\ a\ find-\/links\ local\ path}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ relative\ to\ a\ requirements\ file.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ opts.find\_links[0]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ req\_dir\ =\ os.path.dirname(os.path.abspath(filename))}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ relative\_to\_reqs\_file\ =\ os.path.join(req\_dir,\ value)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(relative\_to\_reqs\_file):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ relative\_to\_reqs\_file}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ find\_links.append(value)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00255}00255\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ session:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ need\ to\ update\ the\ auth\ urls\ in\ session}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ session.update\_index\_urls(index\_urls)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00259}00259\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ search\_scope\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1models_1_1search__scope_1_1_search_scope}{SearchScope}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ find\_links=find\_links,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ index\_urls=index\_urls,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ no\_index=no\_index,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ finder.search\_scope\ =\ search\_scope}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Transform\ -\/-\/pre\ into\ -\/-\/all-\/releases\ :all:}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.pre:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ opts.release\_control:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ opts.release\_control\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1models_1_1release__control_1_1_release_control}{ReleaseControl}}()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ opts.release\_control.all\_releases.add(\textcolor{stringliteral}{"{}:all:"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.release\_control:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ finder.release\_control:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ First\ time\ seeing\ release\_control,\ set\ it\ on\ finder}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ finder.set\_release\_control(opts.release\_control)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ opts.prefer\_binary:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ finder.set\_prefer\_binary()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ session:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ host\ \textcolor{keywordflow}{in}\ opts.trusted\_hosts\ \textcolor{keywordflow}{or}\ []:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ source\ =\ f\textcolor{stringliteral}{"{}line\ \{lineno\}\ of\ \{filename\}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ session.add\_trusted\_host(host,\ source=source)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00285}00285\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00287}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a37b1cbc35353f61916c94c2aacadf048}{00287}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a37b1cbc35353f61916c94c2aacadf048}{handle\_line}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00288}00288\ \ \ \ \ line:\ ParsedLine,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00289}00289\ \ \ \ \ options:\ optparse.Values\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00290}00290\ \ \ \ \ finder:\ PackageFinder\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00291}00291\ \ \ \ \ session:\ PipSession\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00292}00292\ )\ -\/>\ ParsedRequirement\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00293}00293\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Handle\ a\ single\ parsed\ requirements\ line;\ This\ can\ result\ in}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ creating/yielding\ requirements,\ or\ updating\ the\ finder.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00295}00295\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ :param\ line:\ \ \ \ \ \ \ \ The\ parsed\ line\ to\ be\ processed.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ :param\ options:\ \ \ \ \ CLI\ options.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ :param\ finder:\ \ \ \ \ \ The\ finder\ -\/\ updated\ by\ non-\/requirement\ lines.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ :param\ session:\ \ \ \ \ The\ session\ -\/\ updated\ by\ non-\/requirement\ lines.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00300}00300\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00301}00301\ \textcolor{stringliteral}{\ \ \ \ Returns\ a\ ParsedRequirement\ object\ if\ the\ line\ is\ a\ requirement\ line,}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00302}00302\ \textcolor{stringliteral}{\ \ \ \ otherwise\ returns\ None.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00303}00303\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ For\ lines\ that\ contain\ requirements,\ the\ only\ options\ that\ have\ an\ effect}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00305}00305\ \textcolor{stringliteral}{\ \ \ \ are\ from\ SUPPORTED\_OPTIONS\_REQ,\ and\ they\ are\ scoped\ to\ the}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ requirement.\ Other\ options\ from\ SUPPORTED\_OPTIONS\ may\ be\ present,\ but\ are}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ ignored.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00308}00308\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ For\ lines\ that\ do\ not\ contain\ requirements,\ the\ only\ options\ that\ have\ an}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ effect\ are\ from\ SUPPORTED\_OPTIONS.\ Options\ from\ SUPPORTED\_OPTIONS\_REQ\ may}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ be\ present,\ but\ are\ ignored.\ These\ lines\ may\ contain\ multiple\ options}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ (although\ our\ docs\ imply\ only\ one\ is\ supported),\ and\ all\ our\ parsed\ and}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00313}00313\ \textcolor{stringliteral}{\ \ \ \ affect\ the\ finder.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00316}00316\ \ \ \ \ \textcolor{keywordflow}{if}\ line.requirement\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ parsed\_req\ =\ handle\_requirement\_line(line,\ options)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ parsed\_req}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00319}00319\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ handle\_option\_line(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ line.opts,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ line.filename,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ line.lineno,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ finder,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ options,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ session,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00329}00329\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00330}00330\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00331}\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser}{00331}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser}{RequirementsFileParser}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00332}00332\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ session:\ PipSession,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ line\_parser:\ LineParser,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00336}00336\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a12e0aa851f1e65ef585372af0d269bdb}{\_session}}\ =\ session}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a4112b83222f4e2642b3b4fd2d4f2791f}{\_line\_parser}}\ =\ line\_parser}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00339}00339\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00340}\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a45e102eb2449deab68834c1490c44898}{00340}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a45e102eb2449deab68834c1490c44898}{parse}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ self,\ filename:\ str,\ constraint:\ bool}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00342}00342\ \ \ \ \ )\ -\/>\ Generator[ParsedLine,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Parse\ a\ given\ file,\ yielding\ parsed\ lines."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_af301002e13185b13efa3fe5c9fa3e8c8}{\_parse\_and\_recurse}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ filename,\ constraint,\ [\{os.path.abspath(filename):\ \textcolor{keywordtype}{None}\}]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00348}00348\ \ \ \ \ \textcolor{keyword}{def\ }\_parse\_and\_recurse(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ filename:\ str,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ constraint:\ bool,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ parsed\_files\_stack:\ list[dict[str,\ str\ |\ \textcolor{keywordtype}{None}]],}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00353}00353\ \ \ \ \ )\ -\/>\ Generator[ParsedLine,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a3be46209b7aea493e7026d2354154d16}{\_parse\_file}}(filename,\ constraint):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ line.requirement\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ line.opts.requirements\ \textcolor{keywordflow}{or}\ line.opts.constraints}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ parse\ a\ nested\ requirements\ file}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ line.opts.requirements:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path\ =\ line.opts.requirements[0]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ nested\_constraint\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path\ =\ line.opts.constraints[0]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ nested\_constraint\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ original\ file\ is\ over\ http}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ SCHEME\_RE.search(filename):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ do\ a\ url\ join\ so\ relative\ paths\ work}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path\ =\ urllib.parse.urljoin(filename,\ req\_path)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ original\ file\ and\ nested\ file\ are\ paths}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ SCHEME\_RE.search(req\_path):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ do\ a\ join\ so\ relative\ paths\ work}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ then\ abspath\ so\ that\ we\ can\ identify\ recursive\ references}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path\ =\ os.path.abspath(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.join(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.dirname(filename),}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parsed\_files\ =\ parsed\_files\_stack[0]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ req\_path\ \textcolor{keywordflow}{in}\ parsed\_files:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ initial\_file\ =\ parsed\_files[req\_path]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tail\ =\ (}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ and\ again\ in\ \{initial\_file\}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ initial\_file\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_requirements_file_parse_error}{RequirementsFileParseError}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{req\_path\}\ recursively\ references\ itself\ in\ \{filename\}\{tail\}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Keeping\ a\ track\ where\ was\ each\ file\ first\ included\ in}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_parsed\_files\ =\ parsed\_files.copy()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_parsed\_files[req\_path]\ =\ filename}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_af301002e13185b13efa3fe5c9fa3e8c8}{\_parse\_and\_recurse}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req\_path,\ nested\_constraint,\ [new\_parsed\_files,\ *parsed\_files\_stack]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00399}00399\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00400}00400\ \ \ \ \ \textcolor{keyword}{def\ }\_parse\_file(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ self,\ filename:\ str,\ constraint:\ bool}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00402}00402\ \ \ \ \ )\ -\/>\ Generator[ParsedLine,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \_,\ content\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_ae0069182b8492a3fdf8cec3ccc59d799}{get\_file\_content}}(filename,\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a12e0aa851f1e65ef585372af0d269bdb}{\_session}},\ constraint=constraint)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ lines\_enum\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_abd393a75b3aa32c810d71d9b2ed15c8a}{preprocess}}(content)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\_number,\ line\ \textcolor{keywordflow}{in}\ lines\_enum:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args\_str,\ opts\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_requirements_file_parser_a4112b83222f4e2642b3b4fd2d4f2791f}{\_line\_parser}}(line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OptionParsingError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ add\ offending\ line}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ f\textcolor{stringliteral}{"{}Invalid\ requirement:\ \{line\}\(\backslash\)n\{e.msg\}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_requirements_file_parse_error}{RequirementsFileParseError}}(msg)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_parsed_line}{ParsedLine}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filename,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ line\_number,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args\_str,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ opts,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ constraint,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00423}00423\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00424}00424\ \textcolor{keyword}{def\ }get\_line\_parser(finder:\ PackageFinder\ |\ \textcolor{keywordtype}{None})\ -\/>\ LineParser:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00425}00425\ \ \ \ \ \textcolor{keyword}{def\ }parse\_line(line:\ str)\ -\/>\ tuple[str,\ Values]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Build\ new\ parser\ for\ each\ line\ since\ it\ accumulates\ appendable}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ options.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ parser\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a7b0dcfe8b96cde936771aee44acb21fb}{build\_parser}}()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ defaults\ =\ parser.get\_default\_values()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ defaults.index\_url\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ finder:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ defaults.format\_control\ =\ finder.format\_control}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ defaults.release\_control\ =\ finder.release\_control}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ args\_str,\ options\_str\ =\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aa511491bf7214f62c29f0176708ba4a6}{break\_args\_options}}(line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ options\ =\ shlex.split(options\_str)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_option_parsing_error}{OptionParsingError}}(f\textcolor{stringliteral}{"{}Could\ not\ split\ options:\ \{options\_str\}"{}})\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00441}00441\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ opts,\ \_\ =\ parser.parse\_args(options,\ defaults)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00443}00443\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ args\_str,\ opts}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00445}00445\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00446}00446\ \ \ \ \ \textcolor{keywordflow}{return}\ parse\_line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00447}00447\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00448}00448\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00449}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aa511491bf7214f62c29f0176708ba4a6}{00449}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aa511491bf7214f62c29f0176708ba4a6}{break\_args\_options}}(line:\ str)\ -\/>\ tuple[str,\ str]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00450}00450\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Break\ up\ the\ line\ into\ an\ args\ and\ options\ string.\ \ We\ only\ want\ to\ shlex}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ (and\ then\ optparse)\ the\ options,\ not\ the\ args.\ \ args\ can\ contain\ markers}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00452}00452\ \textcolor{stringliteral}{\ \ \ \ which\ are\ corrupted\ by\ shlex.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00453}00453\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00454}00454\ \ \ \ \ tokens\ =\ line.split(\textcolor{stringliteral}{"{}\ "{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00455}00455\ \ \ \ \ args\ =\ []}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00456}00456\ \ \ \ \ options\ =\ tokens[:]}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00457}00457\ \ \ \ \ \textcolor{keywordflow}{for}\ token\ \textcolor{keywordflow}{in}\ tokens:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ token.startswith((\textcolor{stringliteral}{"{}-\/"{}},\ \textcolor{stringliteral}{"{}-\/-\/"{}})):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ args.append(token)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ options.pop(0)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00463}00463\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\ "{}}.join(args),\ \textcolor{stringliteral}{"{}\ "{}}.join(options)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00464}00464\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00466}\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_option_parsing_error}{00466}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_option_parsing_error}{OptionParsingError}}(Exception):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00467}00467\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ msg:\ str)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_option_parsing_error_ac3ece318e60a6f5434428928d2b296fe}{msg}}\ =\ msg}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00469}00469\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00471}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a7b0dcfe8b96cde936771aee44acb21fb}{00471}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a7b0dcfe8b96cde936771aee44acb21fb}{build\_parser}}()\ -\/>\ optparse.OptionParser:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00472}00472\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00473}00473\ \textcolor{stringliteral}{\ \ \ \ Return\ a\ parser\ for\ parsing\ requirement\ lines}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00474}00474\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00475}00475\ \ \ \ \ parser\ =\ optparse.OptionParser(add\_help\_option=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00477}00477\ \ \ \ \ option\_factories\ =\ SUPPORTED\_OPTIONS\ +\ SUPPORTED\_OPTIONS\_REQ}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00478}00478\ \ \ \ \ \textcolor{keywordflow}{for}\ option\_factory\ \textcolor{keywordflow}{in}\ option\_factories:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ option\ =\ option\_factory()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ parser.add\_option(option)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00481}00481\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00482}00482\ \ \ \ \ \textcolor{comment}{\#\ By\ default\ optparse\ sys.exits\ on\ parsing\ errors.\ We\ want\ to\ wrap}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00483}00483\ \ \ \ \ \textcolor{comment}{\#\ that\ in\ our\ own\ exception.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00484}00484\ \ \ \ \ \textcolor{keyword}{def\ }parser\_exit(self:\ Any,\ msg:\ str)\ -\/>\ NoReturn:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1req_1_1req__file_1_1_option_parsing_error}{OptionParsingError}}(msg)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00487}00487\ \ \ \ \ \textcolor{comment}{\#\ NOTE:\ mypy\ disallows\ assigning\ to\ a\ method}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00488}00488\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ https://github.com/python/mypy/issues/2427}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00489}00489\ \ \ \ \ parser.exit\ =\ parser\_exit\ \ \textcolor{comment}{\#\ type:\ ignore}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00490}00490\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00491}00491\ \ \ \ \ \textcolor{keywordflow}{return}\ parser}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00492}00492\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00493}00493\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00494}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a27ea1b373ec62ae92ab1c6863dd92399}{00494}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a27ea1b373ec62ae92ab1c6863dd92399}{join\_lines}}(lines\_enum:\ ReqFileLines)\ -\/>\ ReqFileLines:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00495}00495\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Joins\ a\ line\ ending\ in\ '\(\backslash\)'\ with\ the\ previous\ line\ (except\ when\ following}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00496}00496\ \textcolor{stringliteral}{\ \ \ \ comments).\ \ The\ joined\ line\ takes\ on\ the\ index\ of\ the\ first\ line.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00497}00497\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00498}00498\ \ \ \ \ primary\_line\_number\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00499}00499\ \ \ \ \ new\_line:\ list[str]\ =\ []}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00500}00500\ \ \ \ \ \textcolor{keywordflow}{for}\ line\_number,\ line\ \textcolor{keywordflow}{in}\ lines\_enum:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ line.endswith(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}})\ \textcolor{keywordflow}{or}\ COMMENT\_RE.match(line):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ COMMENT\_RE.match(line):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ this\ ensures\ comments\ are\ always\ matched\ later}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ line\ =\ \textcolor{stringliteral}{"{}\ "{}}\ +\ line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ new\_line:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_line.append(line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ primary\_line\_number\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ primary\_line\_number,\ \textcolor{stringliteral}{"{}"{}}.join(new\_line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_line\ =\ []}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ line\_number,\ line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ new\_line:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_line\_number\ =\ line\_number}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ new\_line.append(line.strip(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}}))}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00516}00516\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00517}00517\ \ \ \ \ \textcolor{comment}{\#\ last\ line\ contains\ \(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00518}00518\ \ \ \ \ \textcolor{keywordflow}{if}\ new\_line:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ primary\_line\_number\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ primary\_line\_number,\ \textcolor{stringliteral}{"{}"{}}.join(new\_line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00521}00521\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00522}00522\ \ \ \ \ \textcolor{comment}{\#\ TODO:\ handle\ space\ after\ '\(\backslash\)'.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00524}00524\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00525}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aff44639760cd502c7d257458e5f570d9}{00525}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_aff44639760cd502c7d257458e5f570d9}{ignore\_comments}}(lines\_enum:\ ReqFileLines)\ -\/>\ ReqFileLines:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00526}00526\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00527}00527\ \textcolor{stringliteral}{\ \ \ \ Strips\ comments\ and\ filter\ empty\ lines.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00528}00528\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00529}00529\ \ \ \ \ \textcolor{keywordflow}{for}\ line\_number,\ line\ \textcolor{keywordflow}{in}\ lines\_enum:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ line\ =\ COMMENT\_RE.sub(\textcolor{stringliteral}{"{}"{}},\ line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ line\ =\ line.strip()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ line:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ line\_number,\ line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00534}00534\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00535}00535\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00536}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a857846b9ba07a368cc0c79102c4872fd}{00536}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_a857846b9ba07a368cc0c79102c4872fd}{expand\_env\_variables}}(lines\_enum:\ ReqFileLines)\ -\/>\ ReqFileLines:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00537}00537\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Replace\ all\ environment\ variables\ that\ can\ be\ retrieved\ via\ \`{}os.getenv\`{}.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00538}00538\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00539}00539\ \textcolor{stringliteral}{\ \ \ \ The\ only\ allowed\ format\ for\ environment\ variables\ defined\ in\ the}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00540}00540\ \textcolor{stringliteral}{\ \ \ \ requirement\ file\ is\ \`{}\$\{MY\_VARIABLE\_1\}\`{}\ to\ ensure\ two\ things:}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00541}00541\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00542}00542\ \textcolor{stringliteral}{\ \ \ \ 1.\ Strings\ that\ contain\ a\ \`{}\$\`{}\ aren't\ accidentally\ (partially)\ expanded.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00543}00543\ \textcolor{stringliteral}{\ \ \ \ 2.\ Ensure\ consistency\ across\ platforms\ for\ requirement\ files.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00544}00544\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00545}00545\ \textcolor{stringliteral}{\ \ \ \ These\ points\ are\ the\ result\ of\ a\ discussion\ on\ the\ \`{}github\ pull}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00546}00546\ \textcolor{stringliteral}{\ \ \ \ request\ \#3514\ <https://github.com/pypa/pip/pull/3514>\`{}\_.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00547}00547\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00548}00548\ \textcolor{stringliteral}{\ \ \ \ Valid\ characters\ in\ variable\ names\ follow\ the\ \`{}POSIX\ standard}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00549}00549\ \textcolor{stringliteral}{\ \ \ \ <http://pubs.opengroup.org/onlinepubs/9699919799/>\`{}\_\ and\ are\ limited}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00550}00550\ \textcolor{stringliteral}{\ \ \ \ to\ uppercase\ letter,\ digits\ and\ the\ \`{}\_\`{}\ (underscore).}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00551}00551\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00552}00552\ \ \ \ \ \textcolor{keywordflow}{for}\ line\_number,\ line\ \textcolor{keywordflow}{in}\ lines\_enum:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ env\_var,\ var\_name\ \textcolor{keywordflow}{in}\ ENV\_VAR\_RE.findall(line):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ os.getenv(var\_name)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ value:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00557}00557\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ line\ =\ line.replace(env\_var,\ value)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00559}00559\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ line\_number,\ line}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00561}00561\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00563}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_ae0069182b8492a3fdf8cec3ccc59d799}{00563}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__file_ae0069182b8492a3fdf8cec3ccc59d799}{get\_file\_content}}(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00564}00564\ \ \ \ \ url:\ str,\ session:\ PipSession,\ *,\ constraint:\ bool\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00565}00565\ )\ -\/>\ tuple[str,\ str]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00566}00566\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Gets\ the\ content\ of\ a\ file;\ it\ may\ be\ a\ filename,\ file:\ URL,\ or}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ http:\ URL.\ \ Returns\ (location,\ content).\ \ Content\ is\ unicode.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00568}00568\ \textcolor{stringliteral}{\ \ \ \ Respects\ \#\ -\/*-\/\ coding:\ declarations\ on\ the\ retrieved\ files.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00569}00569\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00570}00570\ \textcolor{stringliteral}{\ \ \ \ :param\ url:\ \ \ \ \ \ \ \ \ File\ path\ or\ url.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00571}00571\ \textcolor{stringliteral}{\ \ \ \ :param\ session:\ \ \ \ \ PipSession\ instance.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00573}00573\ \ \ \ \ scheme\ =\ urllib.parse.urlsplit(url).scheme}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00574}00574\ \ \ \ \ \textcolor{comment}{\#\ Pip\ has\ special\ support\ for\ file://\ URLs\ (LocalFSAdapter).}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00575}00575\ \ \ \ \ \textcolor{keywordflow}{if}\ scheme\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}http"{}},\ \textcolor{stringliteral}{"{}https"{}},\ \textcolor{stringliteral}{"{}file"{}}]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Delay\ importing\ heavy\ network\ modules\ until\ absolutely\ necessary.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1utils}{pip.\_internal.network.utils}}\ \textcolor{keyword}{import}\ raise\_for\_status}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00578}00578\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ resp\ =\ session.get(url)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ raise\_for\_status(resp)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ resp.url,\ resp.text}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00583}00583\ \ \ \ \ \textcolor{comment}{\#\ Assume\ this\ is\ a\ bare\ path.}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00584}00584\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(url,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ raw\_content\ =\ f.read()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00587}00587\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ kind\ =\ \textcolor{stringliteral}{"{}constraint"{}}\ \textcolor{keywordflow}{if}\ constraint\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}requirements"{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_installation_error}{InstallationError}}(f\textcolor{stringliteral}{"{}Could\ not\ open\ \{kind\}\ file:\ \{exc\}"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00590}00590\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00591}00591\ \ \ \ \ content\ =\ \_decode\_req\_file(raw\_content,\ url)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00592}00592\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00593}00593\ \ \ \ \ \textcolor{keywordflow}{return}\ url,\ content}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00594}00594\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00595}00595\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00596}00596\ \textcolor{keyword}{def\ }\_decode\_req\_file(data:\ bytes,\ url:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00597}00597\ \ \ \ \ \textcolor{keywordflow}{for}\ bom,\ encoding\ \textcolor{keywordflow}{in}\ BOMS:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ data.startswith(bom):}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data[len(bom)\ :].decode(encoding)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00600}00600\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00601}00601\ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ data.split(b\textcolor{stringliteral}{"{}\(\backslash\)n"{}})[:2]:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ line[0:1]\ ==\ b\textcolor{stringliteral}{"{}\#"{}}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ PEP263\_ENCODING\_RE.search(line)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ result\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encoding\ =\ result.groups()[0].decode(\textcolor{stringliteral}{"{}ascii"{}})}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data.decode(encoding)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00607}00607\ }
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00608}00608\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data.decode(DEFAULT\_ENCODING)}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00610}00610\ \ \ \ \ \textcolor{keywordflow}{except}\ UnicodeDecodeError:}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ locale\_encoding\ =\ locale.getpreferredencoding(\textcolor{keyword}{False})\ \textcolor{keywordflow}{or}\ sys.getdefaultencoding()}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ logging.warning(}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}unable\ to\ decode\ data\ from\ \%s\ with\ default\ encoding\ \%s,\ "{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}falling\ back\ to\ encoding\ from\ locale:\ \%s.\ "{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}If\ this\ is\ intentional\ you\ should\ specify\ the\ encoding\ with\ a\ "{}}}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PEP-\/263\ style\ comment,\ e.g.\ '\#\ -\/*-\/\ coding:\ \%s\ -\/*-\/'"{}},}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ url,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ DEFAULT\_ENCODING,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ locale\_encoding,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ locale\_encoding,}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{req__file_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ data.decode(locale\_encoding)}
+
+\end{DoxyCode}

@@ -1,0 +1,219 @@
+\doxysection{libarchive.\+py}
+\hypertarget{libarchive_8py_source}{}\label{libarchive_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/implementations/libarchive.py@{venv/lib/python3.13/site-\/packages/fsspec/implementations/libarchive.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00001}00001\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ contextmanager}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00002}00002\ \textcolor{keyword}{from}\ ctypes\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00003}00003\ \ \ \ \ CFUNCTYPE,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00004}00004\ \ \ \ \ POINTER,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00005}00005\ \ \ \ \ c\_int,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00006}00006\ \ \ \ \ c\_longlong,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00007}00007\ \ \ \ \ c\_void\_p,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00008}00008\ \ \ \ \ cast,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00009}00009\ \ \ \ \ create\_string\_buffer,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00010}00010\ )}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00012}00012\ \textcolor{keyword}{import}\ libarchive}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00013}00013\ \textcolor{keyword}{import}\ libarchive.ffi\ \textcolor{keyword}{as}\ ffi}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00015}00015\ \textcolor{keyword}{from}\ fsspec\ \textcolor{keyword}{import}\ open\_files}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1archive}{fsspec.archive}}\ \textcolor{keyword}{import}\ AbstractArchiveFileSystem}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1implementations_1_1memory}{fsspec.implementations.memory}}\ \textcolor{keyword}{import}\ MemoryFile}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1utils}{fsspec.utils}}\ \textcolor{keyword}{import}\ DEFAULT\_BLOCK\_SIZE}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00020}00020\ \textcolor{comment}{\#\ Libarchive\ requires\ seekable\ files\ or\ memory\ only\ for\ certain\ archive}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00021}00021\ \textcolor{comment}{\#\ types.\ However,\ since\ we\ read\ the\ directory\ first\ to\ cache\ the\ contents}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00022}00022\ \textcolor{comment}{\#\ and\ also\ allow\ random\ access\ to\ any\ file,\ the\ file-\/like\ object\ needs}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00023}00023\ \textcolor{comment}{\#\ to\ be\ seekable\ no\ matter\ what.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00025}00025\ \textcolor{comment}{\#\ Seek\ call-\/backs\ (not\ provided\ in\ the\ libarchive\ python\ wrapper)}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00026}00026\ SEEK\_CALLBACK\ =\ CFUNCTYPE(c\_longlong,\ c\_int,\ c\_void\_p,\ c\_longlong,\ c\_int)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00027}00027\ read\_set\_seek\_callback\ =\ ffi.ffi(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00028}00028\ \ \ \ \ \textcolor{stringliteral}{"{}read\_set\_seek\_callback"{}},\ [ffi.c\_archive\_p,\ SEEK\_CALLBACK],\ c\_int,\ ffi.check\_int}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00029}00029\ )}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00030}00030\ new\_api\ =\ hasattr(ffi,\ \textcolor{stringliteral}{"{}NO\_OPEN\_CB"{}})}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00033}00033\ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00034}00034\ \textcolor{keyword}{def\ }custom\_reader(file,\ format\_name="{}all"{},\ filter\_name="{}all"{},\ block\_size=ffi.page\_size):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Read\ an\ archive\ from\ a\ seekable\ file-\/like\ object.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00036}00036\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ The\ \`{}file\`{}\ object\ must\ support\ the\ standard\ \`{}readinto\`{}\ and\ 'seek'\ methods.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00039}00039\ \ \ \ \ buf\ =\ create\_string\_buffer(block\_size)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00040}00040\ \ \ \ \ buf\_p\ =\ cast(buf,\ c\_void\_p)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00042}00042\ \ \ \ \ \textcolor{keyword}{def\ }read\_func(archive\_p,\ context,\ ptrptr):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ readinto\ the\ buffer,\ returns\ number\ of\ bytes\ read}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ length\ =\ file.readinto(buf)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ write\ the\ address\ of\ the\ buffer\ into\ the\ pointer}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ ptrptr\ =\ cast(ptrptr,\ POINTER(c\_void\_p))}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ ptrptr[0]\ =\ buf\_p}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ tell\ libarchive\ how\ much\ data\ was\ written\ into\ the\ buffer}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ length}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00051}00051\ \ \ \ \ \textcolor{keyword}{def\ }seek\_func(archive\_p,\ context,\ offset,\ whence):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ file.seek(offset,\ whence)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ tell\ libarchvie\ the\ current\ position}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ file.tell()}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00056}00056\ \ \ \ \ read\_cb\ =\ ffi.READ\_CALLBACK(read\_func)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00057}00057\ \ \ \ \ seek\_cb\ =\ SEEK\_CALLBACK(seek\_func)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00059}00059\ \ \ \ \ \textcolor{keywordflow}{if}\ new\_api:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ open\_cb\ =\ ffi.NO\_OPEN\_CB}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ close\_cb\ =\ ffi.NO\_CLOSE\_CB}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00062}00062\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ open\_cb\ =\ libarchive.read.OPEN\_CALLBACK(ffi.VOID\_CB)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ close\_cb\ =\ libarchive.read.CLOSE\_CALLBACK(ffi.VOID\_CB)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00066}00066\ \ \ \ \ \textcolor{keyword}{with}\ libarchive.read.new\_archive\_read(format\_name,\ filter\_name)\ \textcolor{keyword}{as}\ archive\_p:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ read\_set\_seek\_callback(archive\_p,\ seek\_cb)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ ffi.read\_open(archive\_p,\ \textcolor{keywordtype}{None},\ open\_cb,\ read\_cb,\ close\_cb)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ libarchive.read.ArchiveRead(archive\_p)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00072}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system}{00072}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system}{LibArchiveFileSystem}}(\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system}{AbstractArchiveFileSystem}}):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00073}00073\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Compressed\ archives\ as\ a\ file-\/system\ (read-\/only)}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00074}00074\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ Supports\ the\ following\ formats:}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ tar,\ pax\ ,\ cpio,\ ISO9660,\ zip,\ mtree,\ shar,\ ar,\ raw,\ xar,\ lha/lzh,\ rar}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ Microsoft\ CAB,\ 7-\/Zip,\ WARC}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00078}00078\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ See\ the\ libarchive\ documentation\ for\ further\ restrictions.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ https://www.libarchive.org/}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00081}00081\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ Keeps\ file\ object\ open\ while\ instance\ lives.\ It\ only\ works\ in\ seekable}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ file-\/like\ objects.\ In\ case\ the\ filesystem\ does\ not\ support\ this\ kind\ of}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ file\ object,\ it\ is\ recommended\ to\ cache\ locally.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00085}00085\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ This\ class\ is\ pickleable,\ but\ not\ necessarily\ thread-\/safe\ (depends\ on\ the}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ platform).\ See\ libarchive\ documentation\ for\ details.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00090}00090\ \ \ \ \ root\_marker\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00091}00091\ \ \ \ \ protocol\ =\ \textcolor{stringliteral}{"{}libarchive"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00092}00092\ \ \ \ \ cachable\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00093}00093\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00094}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_aedf90a4e1ecaf4627502aa7213117bc2}{00094}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_aedf90a4e1ecaf4627502aa7213117bc2}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ fo="{}"{},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ mode="{}r"{},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ target\_protocol=None,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ target\_options=None,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ block\_size=DEFAULT\_BLOCK\_SIZE,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00102}00102\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ fo:\ str\ or\ file-\/like}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Contains\ ZIP,\ and\ must\ exist.\ If\ a\ str,\ will\ fetch\ file\ using}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ :meth:\`{}\string~fsspec.open\_files\`{},\ which\ must\ return\ one\ file\ exactly.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00109}00109\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ mode:\ str}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Currently,\ only\ 'r'\ accepted}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ target\_protocol:\ str\ (optional)}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ \`{}\`{}fo\`{}\`{}\ is\ a\ string,\ this\ value\ can\ be\ used\ to\ override\ the}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ FS\ protocol\ inferred\ from\ a\ URL}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ target\_options:\ dict\ (optional)}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Kwargs\ passed\ when\ instantiating\ the\ target\ FS,\ if\ \`{}\`{}fo\`{}\`{}\ is}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ a\ string.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_aedf90a4e1ecaf4627502aa7213117bc2}{\_\_init\_\_}}(self,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mode\ !=\ \textcolor{stringliteral}{"{}r"{}}:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Only\ read\ from\ archive\ files\ accepted"{}})}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(fo,\ str):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ files\ =\ open\_files(fo,\ protocol=target\_protocol,\ **(target\_options\ \textcolor{keywordflow}{or}\ \{\}))}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(files)\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{'Path\ "{}\{fo\}"{}\ did\ not\ resolve\ to\ exactly\ one\ file:\ "{}\{files\}"{}'}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ fo\ =\ files[0]}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a38d98705813a4b3f204a4860d0b75169}{of}}\ =\ fo}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a1aa75d49dfbebe0cc94b2ff2ac95c3a0}{fo}}\ =\ fo.\_\_enter\_\_()\ \ \textcolor{comment}{\#\ the\ whole\ instance\ is\ a\ context}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a9c77ae4d70fa4c93d4b9355313cbb43f}{block\_size}}\ =\ block\_size}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00133}00133\ \ \ \ \ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00134}00134\ \ \ \ \ \textcolor{keyword}{def\ }\_open\_archive(self):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a1aa75d49dfbebe0cc94b2ff2ac95c3a0}{fo}}.seek(0)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ custom\_reader(self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a1aa75d49dfbebe0cc94b2ff2ac95c3a0}{fo}},\ block\_size=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a9c77ae4d70fa4c93d4b9355313cbb43f}{block\_size}})\ \textcolor{keyword}{as}\ arc:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ arc}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00139}00139\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00140}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a61a773fda54156b69790e307d23ba564}{00140}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a61a773fda54156b69790e307d23ba564}{\_strip\_protocol}}(cls,\ path):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ file\ paths\ are\ always\ relative\ to\ the\ archive\ root}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a61a773fda54156b69790e307d23ba564}{\_strip\_protocol}}(path).lstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00144}00144\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_dirs(self):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ fields\ =\ \{}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ \textcolor{stringliteral}{"{}pathname"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}size"{}}:\ \textcolor{stringliteral}{"{}size"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}created"{}}:\ \textcolor{stringliteral}{"{}ctime"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}mode"{}}:\ \textcolor{stringliteral}{"{}mode"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}uid"{}}:\ \textcolor{stringliteral}{"{}uid"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}gid"{}}:\ \textcolor{stringliteral}{"{}gid"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}mtime"{}}:\ \textcolor{stringliteral}{"{}mtime"{}},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ list\_names\ =\ []}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_af23c3b450cd71a22bada8c5e7eb26978}{\_open\_archive}}()\ \textcolor{keyword}{as}\ arc:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ entry\ \textcolor{keywordflow}{in}\ arc:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ entry.isdir\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ entry.isfile:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Skip\ symbolic\ links,\ fifo\ entries,\ etc.}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}.update(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirname:\ \{\textcolor{stringliteral}{"{}name"{}}:\ dirname,\ \textcolor{stringliteral}{"{}size"{}}:\ 0,\ \textcolor{stringliteral}{"{}type"{}}:\ \textcolor{stringliteral}{"{}directory"{}}\}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dirname\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a6617f19d07185d19af8a76810cf9fda9}{\_all\_dirnames}}(set(entry.name))}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\ =\ \{key:\ getattr(entry,\ fields[key])\ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ fields\}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f[\textcolor{stringliteral}{"{}type"{}}]\ =\ \textcolor{stringliteral}{"{}directory"{}}\ \textcolor{keywordflow}{if}\ entry.isdir\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ list\_names.append(entry.name)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}[f[\textcolor{stringliteral}{"{}name"{}}]]\ =\ f}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ libarchive\ does\ not\ seem\ to\ return\ an\ entry\ for\ the\ directories\ (at\ least}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ in\ all\ formats),\ so\ get\ the\ directories\ names\ from\ the\ files\ names}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a7a914f23f3109d16de3dda7d6db87f2e}{dir\_cache}}.update(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirname:\ \{\textcolor{stringliteral}{"{}name"{}}:\ dirname,\ \textcolor{stringliteral}{"{}size"{}}:\ 0,\ \textcolor{stringliteral}{"{}type"{}}:\ \textcolor{stringliteral}{"{}directory"{}}\}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dirname\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1archive_1_1_abstract_archive_file_system_a6617f19d07185d19af8a76810cf9fda9}{\_all\_dirnames}}(list\_names)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00185}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a6048f0690779ba754a5fd49ddc650ce6}{00185}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a6048f0690779ba754a5fd49ddc650ce6}{\_open}}(}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ mode="{}rb"{},}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ block\_size=None,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ autocommit=True,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ cache\_options=None,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00193}00193\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_a61a773fda54156b69790e307d23ba564}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mode\ !=\ \textcolor{stringliteral}{"{}rb"{}}:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00197}00197\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ data\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1libarchive_1_1_lib_archive_file_system_af23c3b450cd71a22bada8c5e7eb26978}{\_open\_archive}}()\ \textcolor{keyword}{as}\ arc:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ entry\ \textcolor{keywordflow}{in}\ arc:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ entry.pathname\ !=\ path:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ entry.size\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ empty\ file,\ so\ there\ are\ no\ blocks}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ block\ \textcolor{keywordflow}{in}\ entry.get\_blocks(entry.size):}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ block}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{libarchive_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1memory_1_1_memory_file}{MemoryFile}}(fs=self,\ path=path,\ data=data)}
+
+\end{DoxyCode}

@@ -1,0 +1,134 @@
+\doxysection{cache.\+py}
+\hypertarget{pip_2__internal_2network_2cache_8py_source}{}\label{pip_2__internal_2network_2cache_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/network/cache.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/network/cache.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00001}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}HTTP\ cache\ implementation."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00003}00003\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00005}00005\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00006}00006\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Generator}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00008}00008\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ contextmanager}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00009}00009\ \textcolor{keyword}{from}\ datetime\ \textcolor{keyword}{import}\ datetime}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00010}00010\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ Any,\ BinaryIO,\ Callable}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1cachecontrol_1_1cache}{pip.\_vendor.cachecontrol.cache}}\ \textcolor{keyword}{import}\ SeparateBodyBaseCache}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1cachecontrol_1_1caches}{pip.\_vendor.cachecontrol.caches}}\ \textcolor{keyword}{import}\ SeparateBodyFileCache}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1requests_1_1models}{pip.\_vendor.requests.models}}\ \textcolor{keyword}{import}\ Response}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1filesystem}{pip.\_internal.utils.filesystem}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00017}00017\ \ \ \ \ adjacent\_tmp\_file,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00018}00018\ \ \ \ \ copy\_directory\_permissions,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00019}00019\ \ \ \ \ replace,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00020}00020\ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1misc}{pip.\_internal.utils.misc}}\ \textcolor{keyword}{import}\ ensure\_dir}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00024}00024\ \textcolor{keyword}{def\ }is\_from\_cache(response:\ Response)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00025}00025\ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(response,\ \textcolor{stringliteral}{"{}from\_cache"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00028}00028\ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00029}\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{00029}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}()\ -\/>\ Generator[None,\ None,\ None]:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00030}00030\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}If\ we\ can't\ access\ the\ cache\ then\ we\ can\ just\ skip\ caching\ and\ process}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ requests\ as\ if\ caching\ wasn't\ enabled.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00032}00032\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00033}00033\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00035}00035\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00039}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache}{00039}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache}{SafeFileCache}}(\doxymbox{\hyperlink{classpip_1_1__vendor_1_1cachecontrol_1_1cache_1_1_separate_body_base_cache}{SeparateBodyBaseCache}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00040}00040\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ A\ file\ based\ cache\ which\ is\ safe\ to\ use\ even\ when\ the\ target\ directory\ may}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ not\ be\ accessible\ or\ writable.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00043}00043\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ There\ is\ a\ race\ condition\ when\ two\ processes\ try\ to\ write\ and/or\ read\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ same\ entry\ at\ the\ same\ time,\ since\ each\ entry\ consists\ of\ two\ separate}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ files\ (https://github.com/psf/cachecontrol/issues/324).\ \ We\ therefore\ have}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ additional\ logic\ that\ makes\ sure\ that\ both\ files\ to\ be\ present\ before}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ returning\ an\ entry;\ this\ fixes\ the\ read\ side\ of\ the\ race\ condition.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00049}00049\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ For\ the\ write\ side,\ we\ assume\ that\ the\ server\ will\ only\ ever\ return\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ same\ data\ for\ the\ same\ URL,\ which\ ought\ to\ be\ the\ case\ for\ files\ pip\ is}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ downloading.\ \ PyPI\ does\ not\ have\ a\ mechanism\ to\ swap\ out\ a\ wheel\ for}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ another\ wheel,\ for\ example.\ \ If\ this\ assumption\ is\ not\ true,\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ CacheControl\ issue\ will\ need\ to\ be\ fixed.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00057}00057\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ directory:\ str)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ directory\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None},\ \textcolor{stringliteral}{"{}Cache\ directory\ must\ not\ be\ None."{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a62ff25cd7db4f2f2651454fe827dc8f2}{directory}}\ =\ directory}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00062}00062\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_cache\_path(self,\ name:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ From\ cachecontrol.caches.file\_cache.FileCache.\_fn,\ brought\ into\ our}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ class\ for\ backwards-\/compatibility\ and\ to\ avoid\ using\ a\ non-\/public}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ method.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ hashed\ =\ SeparateBodyFileCache.encode(name)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ parts\ =\ list(hashed[:5])\ +\ [hashed]}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.join(self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a62ff25cd7db4f2f2651454fe827dc8f2}{directory}},\ *parts)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00070}00070\ \ \ \ \ \textcolor{keyword}{def\ }get(self,\ key:\ str)\ -\/>\ bytes\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ cache\ entry\ is\ only\ valid\ if\ both\ metadata\ and\ body\ exist.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ metadata\_path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ body\_path\ =\ metadata\_path\ +\ \textcolor{stringliteral}{"{}.body"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (os.path.exists(metadata\_path)\ \textcolor{keywordflow}{and}\ os.path.exists(body\_path)):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(metadata\_path,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f.read()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00079}00079\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00080}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9528d44c4e542ac9e001f066bc25cc89}{00080}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9528d44c4e542ac9e001f066bc25cc89}{\_write\_to\_file}}(self,\ path:\ str,\ writer\_func:\ Callable[[BinaryIO],\ Any])\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Common\ file\ writing\ logic\ with\ proper\ permissions\ and\ atomic\ replacement."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ ensure\_dir(os.path.dirname(path))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00084}00084\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ adjacent\_tmp\_file(path)\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ writer\_func(f)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Inherit\ the\ read/write\ permissions\ of\ the\ cache\ directory}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ enable\ multi-\/user\ cache\ use-\/cases.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ copy\_directory\_permissions(self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a62ff25cd7db4f2f2651454fe827dc8f2}{directory}},\ f)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ replace(f.name,\ path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00093}00093\ \ \ \ \ \textcolor{keyword}{def\ }\_write(self,\ path:\ str,\ data:\ bytes)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9528d44c4e542ac9e001f066bc25cc89}{\_write\_to\_file}}(path,\ \textcolor{keyword}{lambda}\ f:\ f.write(data))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00096}00096\ \ \ \ \ \textcolor{keyword}{def\ }\_write\_from\_io(self,\ path:\ str,\ source\_file:\ BinaryIO)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9528d44c4e542ac9e001f066bc25cc89}{\_write\_to\_file}}(path,\ \textcolor{keyword}{lambda}\ f:\ shutil.copyfileobj(source\_file,\ f))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00099}00099\ \ \ \ \ \textcolor{keyword}{def\ }set(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ self,\ key:\ str,\ value:\ bytes,\ expires:\ int\ |\ datetime\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00101}00101\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9f525ad384a979433e1a4d4ad3f4256c}{\_write}}(path,\ value)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00105}00105\ \ \ \ \ \textcolor{keyword}{def\ }delete(self,\ key:\ str)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ os.remove(path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ os.remove(path\ +\ \textcolor{stringliteral}{"{}.body"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00112}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a32179808bdecb9a7676dad4c596562d1}{00112}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a32179808bdecb9a7676dad4c596562d1}{get\_body}}(self,\ key:\ str)\ -\/>\ BinaryIO\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ cache\ entry\ is\ only\ valid\ if\ both\ metadata\ and\ body\ exist.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ metadata\_path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ body\_path\ =\ metadata\_path\ +\ \textcolor{stringliteral}{"{}.body"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (os.path.exists(metadata\_path)\ \textcolor{keywordflow}{and}\ os.path.exists(body\_path)):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1cache_ab56c0d718a997990eea8498e24d60432}{suppressed\_cache\_errors}}():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ open(body\_path,\ \textcolor{stringliteral}{"{}rb"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00120}00120\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00121}00121\ \ \ \ \ \textcolor{keyword}{def\ }set\_body(self,\ key:\ str,\ body:\ bytes)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)\ +\ \textcolor{stringliteral}{"{}.body"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a9f525ad384a979433e1a4d4ad3f4256c}{\_write}}(path,\ body)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00125}\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a73595c529a3fec3b6baedc18bc3a9e51}{00125}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a73595c529a3fec3b6baedc18bc3a9e51}{set\_body\_from\_io}}(self,\ key:\ str,\ body\_file:\ BinaryIO)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Set\ the\ body\ of\ the\ cache\ entry\ from\ a\ file\ object."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a6a4b8f0c19087ff30a659eab7b2000ee}{\_get\_cache\_path}}(key)\ +\ \textcolor{stringliteral}{"{}.body"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2network_2cache_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1network_1_1cache_1_1_safe_file_cache_a3a239fe18a2931031cb06c8e64e850ce}{\_write\_from\_io}}(path,\ body\_file)}
+
+\end{DoxyCode}

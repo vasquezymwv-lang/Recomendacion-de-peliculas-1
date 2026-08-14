@@ -1,0 +1,659 @@
+\doxysection{util.\+py}
+\hypertarget{gunicorn_2util_8py_source}{}\label{gunicorn_2util_8py_source}\index{venv/lib/python3.13/site-\/packages/gunicorn/util.py@{venv/lib/python3.13/site-\/packages/gunicorn/util.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00001}00001\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00002}00002\ \textcolor{comment}{\#\ This\ file\ is\ part\ of\ gunicorn\ released\ under\ the\ MIT\ license.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00003}00003\ \textcolor{comment}{\#\ See\ the\ NOTICE\ for\ more\ information.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00004}00004\ \textcolor{keyword}{import}\ ast}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00005}00005\ \textcolor{keyword}{import}\ email.utils}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00006}00006\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00007}00007\ \textcolor{keyword}{import}\ fcntl}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00008}00008\ \textcolor{keyword}{import}\ html}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00009}00009\ \textcolor{keyword}{import}\ importlib}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00010}00010\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00011}00011\ \textcolor{keyword}{import}\ io}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00012}00012\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00013}00013\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00014}00014\ \textcolor{keyword}{import}\ pwd}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00015}00015\ \textcolor{keyword}{import}\ random}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00016}00016\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00017}00017\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00018}00018\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00019}00019\ \textcolor{keyword}{import}\ textwrap}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00020}00020\ \textcolor{keyword}{import}\ time}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00021}00021\ \textcolor{keyword}{import}\ traceback}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00022}00022\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00024}00024\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00025}00025\ \ \ \ \ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespaceimportlib_1_1metadata}{importlib.metadata}}\ \textcolor{keyword}{as}\ importlib\_metadata}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00026}00026\ \textcolor{keywordflow}{except}\ (ModuleNotFoundError,\ ImportError):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00027}00027\ \ \ \ \ \textcolor{keyword}{import}\ importlib\_metadata}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacegunicorn_1_1errors}{gunicorn.errors}}\ \textcolor{keyword}{import}\ AppImportError}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00030}00030\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacegunicorn_1_1workers}{gunicorn.workers}}\ \textcolor{keyword}{import}\ SUPPORTED\_WORKERS}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00031}00031\ \textcolor{keyword}{import}\ urllib.parse}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00033}00033\ REDIRECT\_TO\ =\ getattr(os,\ \textcolor{stringliteral}{'devnull'},\ \textcolor{stringliteral}{'/dev/null'})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00035}00035\ \textcolor{comment}{\#\ Server\ and\ Date\ aren't\ technically\ hop-\/by-\/hop}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00036}00036\ \textcolor{comment}{\#\ headers,\ but\ they\ are\ in\ the\ purview\ of\ the}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00037}00037\ \textcolor{comment}{\#\ origin\ server\ which\ the\ WSGI\ spec\ says\ we\ should}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00038}00038\ \textcolor{comment}{\#\ act\ like.\ So\ we\ drop\ them\ and\ add\ our\ own.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00039}00039\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00040}00040\ \textcolor{comment}{\#\ In\ the\ future,\ concatenation\ server\ header\ values}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00041}00041\ \textcolor{comment}{\#\ might\ be\ better,\ but\ nothing\ else\ does\ it\ and}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00042}00042\ \textcolor{comment}{\#\ dropping\ them\ is\ easier.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00043}00043\ hop\_headers\ =\ set(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ connection\ keep-\/alive\ proxy-\/authenticate\ proxy-\/authorization}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ te\ trailers\ transfer-\/encoding\ upgrade}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ server\ date}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}.split())}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00049}00049\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00050}00050\ \ \ \ \ \textcolor{keyword}{from}\ setproctitle\ \textcolor{keyword}{import}\ setproctitle}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00052}00052\ \ \ \ \ \textcolor{keyword}{def\ }\_setproctitle(title):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ setproctitle(\textcolor{stringliteral}{"{}gunicorn:\ \%s"{}}\ \%\ title)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00054}00054\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00055}00055\ \ \ \ \ \textcolor{keyword}{def\ }\_setproctitle(title):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00059}00059\ \textcolor{keyword}{def\ }load\_entry\_point(distribution,\ group,\ name):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00060}00060\ \ \ \ \ dist\_obj\ =\ importlib\_metadata.distribution(distribution)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00061}00061\ \ \ \ \ eps\ =\ [ep\ \textcolor{keywordflow}{for}\ ep\ \textcolor{keywordflow}{in}\ dist\_obj.entry\_points}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ep.group\ ==\ group\ \textcolor{keywordflow}{and}\ ep.name\ ==\ name]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00063}00063\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ eps:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ImportError(\textcolor{stringliteral}{"{}Entry\ point\ \%r\ not\ found"{}}\ \%\ ((group,\ name),))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00065}00065\ \ \ \ \ \textcolor{keywordflow}{return}\ eps[0].load()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00068}00068\ \textcolor{keyword}{def\ }load\_class(uri,\ default="{}gunicorn.workers.sync.SyncWorker"{},}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ section="{}gunicorn.workers"{}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00070}00070\ \ \ \ \ \textcolor{keywordflow}{if}\ inspect.isclass(uri):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ uri}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{if}\ uri.startswith(\textcolor{stringliteral}{"{}egg:"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ uses\ entry\ points}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ entry\_str\ =\ uri.split(\textcolor{stringliteral}{"{}egg:"{}})[1]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ dist,\ name\ =\ entry\_str.rsplit(\textcolor{stringliteral}{"{}\#"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ dist\ =\ entry\_str}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ name\ =\ default}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ load\_entry\_point(dist,\ section,\ name)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ exc\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}class\ uri\ \%r\ invalid\ or\ not\ found:\ \(\backslash\)n\(\backslash\)n[\%s]"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(msg\ \%\ (uri,\ exc))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00087}00087\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ components\ =\ uri.split(\textcolor{stringliteral}{'.'})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(components)\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ uri.startswith(\textcolor{stringliteral}{"{}\#"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ uri\ =\ uri[1:]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00093}00093\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ uri\ \textcolor{keywordflow}{in}\ SUPPORTED\_WORKERS:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ components\ =\ SUPPORTED\_WORKERS[uri].split(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ load\_entry\_point(}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}gunicorn"{}},\ section,\ uri}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exc\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}class\ uri\ \%r\ invalid\ or\ not\ found:\ \(\backslash\)n\(\backslash\)n[\%s]"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(msg\ \%\ (uri,\ exc))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ klass\ =\ components.pop(-\/1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ mod\ =\ importlib.import\_module(\textcolor{stringliteral}{'.'}.join(components))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ exc\ =\ traceback.format\_exc()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}class\ uri\ \%r\ invalid\ or\ not\ found:\ \(\backslash\)n\(\backslash\)n[\%s]"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(msg\ \%\ (uri,\ exc))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(mod,\ klass)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00118}00118\ positionals\ =\ (}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00119}00119\ \ \ \ \ inspect.Parameter.POSITIONAL\_ONLY,}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00120}00120\ \ \ \ \ inspect.Parameter.POSITIONAL\_OR\_KEYWORD,}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00121}00121\ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00124}00124\ \textcolor{keyword}{def\ }get\_arity(f):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00125}00125\ \ \ \ \ sig\ =\ inspect.signature(f)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00126}00126\ \ \ \ \ arity\ =\ 0}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00128}00128\ \ \ \ \ \textcolor{keywordflow}{for}\ param\ \textcolor{keywordflow}{in}\ sig.parameters.values():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ param.kind\ \textcolor{keywordflow}{in}\ positionals:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ arity\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00132}00132\ \ \ \ \ \textcolor{keywordflow}{return}\ arity}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00135}00135\ \textcolor{keyword}{def\ }get\_username(uid):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00136}00136\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\ get\ the\ username\ for\ a\ user\ id"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00137}00137\ \ \ \ \ \textcolor{keywordflow}{return}\ pwd.getpwuid(uid).pw\_name}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00140}00140\ \textcolor{keyword}{def\ }set\_owner\_process(uid,\ gid,\ initgroups=False):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00141}00141\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\ set\ user\ and\ group\ of\ workers\ processes\ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00142}00142\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00143}00143\ \ \ \ \ \textcolor{keywordflow}{if}\ gid:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ uid:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ username\ =\ get\_username(uid)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ initgroups\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ versions\ of\ python\ <\ 2.6.2\ don't\ manage\ unsigned\ int\ for}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ groups\ like\ on\ osx\ or\ fedora}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ gid\ =\ abs(gid)\ \&\ 0x7FFFFFFF}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00153}00153\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ initgroups:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ os.initgroups(username,\ gid)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ gid\ !=\ os.getgid():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ os.setgid(gid)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00159}00159\ \ \ \ \ \textcolor{keywordflow}{if}\ uid\ \textcolor{keywordflow}{and}\ uid\ !=\ os.getuid():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ os.setuid(uid)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00163}00163\ \textcolor{keyword}{def\ }chown(path,\ uid,\ gid):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00164}00164\ \ \ \ \ os.chown(path,\ uid,\ gid)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00167}00167\ \textcolor{keywordflow}{if}\ sys.platform.startswith(\textcolor{stringliteral}{"{}win"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00168}00168\ \ \ \ \ \textcolor{keyword}{def\ }\_waitfor(func,\ pathname,\ waitall=False):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Perform\ the\ operation}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ func(pathname)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Now\ setup\ the\ wait\ loop}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ waitall:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ dirname\ =\ pathname}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ dirname,\ name\ =\ os.path.split(pathname)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ dirname\ =\ dirname\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{'.'}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ for\ \`{}pathname`\ to\ be\ removed\ from\ the\ filesystem.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ exponential\ backoff\ of\ the\ timeout\ amounts\ to\ a\ total}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ \string~1\ second\ after\ which\ the\ deletion\ is\ probably\ an\ error}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ anyway.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Testing\ on\ a\ i7@4.3GHz\ shows\ that\ usually\ only\ 1\ iteration\ is}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ required\ when\ contention\ occurs.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ timeout\ =\ 0.001}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ timeout\ <\ 1.0:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note\ we\ are\ only\ testing\ for\ the\ existence\ of\ the\ file(s)\ in}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ contents\ of\ the\ directory\ regardless\ of\ any\ security\ or}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ access\ rights.\ \ If\ we\ have\ made\ it\ this\ far,\ we\ have\ sufficient}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ permissions\ to\ do\ that\ much\ using\ Python's\ equivalent\ of\ the}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Windows\ API\ FindFirstFile.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Other\ Windows\ APIs\ can\ fail\ or\ give\ incorrect\ results\ when}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dealing\ with\ files\ that\ are\ pending\ deletion.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ L\ =\ os.listdir(dirname)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ L\ \textcolor{keywordflow}{if}\ waitall\ \textcolor{keywordflow}{else}\ name\ \textcolor{keywordflow}{in}\ L:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Increase\ the\ timeout\ and\ try\ again}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ time.sleep(timeout)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ timeout\ *=\ 2}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{'tests\ may\ fail,\ delete\ still\ pending\ for\ '}\ +\ pathname,}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RuntimeWarning,\ stacklevel=4)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00200}00200\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00201}00201\ \ \ \ \ \textcolor{keyword}{def\ }\_unlink(filename):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \_waitfor(os.unlink,\ filename)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00203}00203\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00204}00204\ \ \ \ \ \_unlink\ =\ os.unlink}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00207}00207\ \textcolor{keyword}{def\ }unlink(filename):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00208}00208\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \_unlink(filename)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00210}00210\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ error:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ filename\ need\ not\ exist.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ error.errno\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (errno.ENOENT,\ errno.ENOTDIR):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00215}00215\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00216}00216\ \textcolor{keyword}{def\ }is\_ipv6(addr):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00217}00217\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ socket.inet\_pton(socket.AF\_INET6,\ addr)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00219}00219\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:\ \ \textcolor{comment}{\#\ not\ a\ valid\ address}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00221}00221\ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:\ \ \textcolor{comment}{\#\ ipv6\ not\ supported\ on\ this\ platform}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00223}00223\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00224}00224\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00226}00226\ \textcolor{keyword}{def\ }parse\_address(netloc,\ default\_port='8000'):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00227}00227\ \ \ \ \ \textcolor{keywordflow}{if}\ re.match(\textcolor{stringliteral}{r'unix:(//)?'},\ netloc):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ re.split(\textcolor{stringliteral}{r'unix:(//)?'},\ netloc)[-\/1]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00229}00229\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00230}00230\ \ \ \ \ \textcolor{keywordflow}{if}\ netloc.startswith(\textcolor{stringliteral}{"{}fd://"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ fd\ =\ netloc[5:]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ int(fd)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}\%r\ is\ not\ a\ valid\ file\ descriptor."{}}\ \%\ fd)\ \textcolor{keyword}{from}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00236}00236\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00237}00237\ \ \ \ \ \textcolor{keywordflow}{if}\ netloc.startswith(\textcolor{stringliteral}{"{}tcp://"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ netloc\ =\ netloc.split(\textcolor{stringliteral}{"{}tcp://"{}})[1]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00239}00239\ \ \ \ \ host,\ port\ =\ netloc,\ default\_port}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00241}00241\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'['}\ \textcolor{keywordflow}{in}\ netloc\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{']'}\ \textcolor{keywordflow}{in}\ netloc:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ host\ =\ netloc.split(\textcolor{stringliteral}{']'})[0][1:]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ port\ =\ (netloc.split(\textcolor{stringliteral}{']:'})\ +\ [default\_port])[1]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00244}00244\ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{stringliteral}{':'}\ \textcolor{keywordflow}{in}\ netloc:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ host,\ port\ =\ (netloc.split(\textcolor{stringliteral}{':'})\ +\ [default\_port])[:2]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00246}00246\ \ \ \ \ \textcolor{keywordflow}{elif}\ netloc\ ==\ \textcolor{stringliteral}{"{}"{}}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ host,\ port\ =\ \textcolor{stringliteral}{"{}0.0.0.0"{}},\ default\_port}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00249}00249\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ port\ =\ int(port)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00251}00251\ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}\%r\ is\ not\ a\ valid\ port\ number."{}}\ \%\ port)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00254}00254\ \ \ \ \ \textcolor{keywordflow}{return}\ host.lower(),\ port}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00255}00255\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00256}00256\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00257}00257\ \textcolor{keyword}{def\ }close\_on\_exec(fd):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00258}00258\ \ \ \ \ flags\ =\ fcntl.fcntl(fd,\ fcntl.F\_GETFD)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00259}00259\ \ \ \ \ flags\ |=\ fcntl.FD\_CLOEXEC}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00260}00260\ \ \ \ \ fcntl.fcntl(fd,\ fcntl.F\_SETFD,\ flags)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00263}00263\ \textcolor{keyword}{def\ }set\_non\_blocking(fd):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00264}00264\ \ \ \ \ flags\ =\ fcntl.fcntl(fd,\ fcntl.F\_GETFL)\ |\ os.O\_NONBLOCK}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00265}00265\ \ \ \ \ fcntl.fcntl(fd,\ fcntl.F\_SETFL,\ flags)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00267}00267\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00268}00268\ \textcolor{keyword}{def\ }close(sock):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00269}00269\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ sock.close()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00271}00271\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00273}00273\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00275}00275\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00276}00276\ \ \ \ \ \textcolor{keyword}{from}\ os\ \textcolor{keyword}{import}\ closerange}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00277}00277\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00278}00278\ \ \ \ \ \textcolor{keyword}{def\ }closerange(fd\_low,\ fd\_high):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Iterate\ through\ and\ close\ all\ file\ descriptors.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fd\ \textcolor{keywordflow}{in}\ range(fd\_low,\ fd\_high):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.close(fd)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:\ \ \textcolor{comment}{\#\ ERROR,\ fd\ wasn't\ open\ to\ begin\ with\ (ignored)}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00285}00285\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00287}00287\ \textcolor{keyword}{def\ }write\_chunk(sock,\ data):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00288}00288\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(data,\ str):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ data\ =\ data.encode(\textcolor{stringliteral}{'utf-\/8'})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00290}00290\ \ \ \ \ chunk\_size\ =\ \textcolor{stringliteral}{"{}\%X\(\backslash\)r\(\backslash\)n"{}}\ \%\ len(data)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00291}00291\ \ \ \ \ chunk\ =\ b\textcolor{stringliteral}{"{}"{}}.join([chunk\_size.encode(\textcolor{stringliteral}{'utf-\/8'}),\ data,\ b\textcolor{stringliteral}{"{}\(\backslash\)r\(\backslash\)n"{}}])}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00292}00292\ \ \ \ \ sock.sendall(chunk)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00294}00294\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00295}00295\ \textcolor{keyword}{def\ }write(sock,\ data,\ chunked=False):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00296}00296\ \ \ \ \ \textcolor{keywordflow}{if}\ chunked:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ write\_chunk(sock,\ data)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00298}00298\ \ \ \ \ sock.sendall(data)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00301}00301\ \textcolor{keyword}{def\ }write\_nonblock(sock,\ data,\ chunked=False):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00302}00302\ \ \ \ \ timeout\ =\ sock.gettimeout()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00303}00303\ \ \ \ \ \textcolor{keywordflow}{if}\ timeout\ !=\ 0.0:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ sock.setblocking(0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ write(sock,\ data,\ chunked)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ sock.setblocking(1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00309}00309\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ write(sock,\ data,\ chunked)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00312}00312\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00313}00313\ \textcolor{keyword}{def\ }write\_error(sock,\ status\_int,\ reason,\ mesg):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00314}00314\ \ \ \ \ html\_error\ =\ textwrap.dedent(\textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ <html>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ \ \ <head>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ <title>\%(reason)s</title>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ \ \ </head>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ \ \ <body>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00320}00320\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ <h1><p>\%(reason)s</p></h1>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00321}00321\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \%(mesg)s}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00322}00322\ \textcolor{stringliteral}{\ \ \ \ \ \ </body>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00323}00323\ \textcolor{stringliteral}{\ \ \ \ </html>}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00324}00324\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}})\ \%\ \{\textcolor{stringliteral}{"{}reason"{}}:\ reason,\ \textcolor{stringliteral}{"{}mesg"{}}:\ html.escape(mesg)\}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00326}00326\ \ \ \ \ http\ =\ textwrap.dedent(\textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00327}00327\ \textcolor{stringliteral}{\ \ \ \ HTTP/1.1\ \%s\ \%s\(\backslash\)r}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00328}00328\ \textcolor{stringliteral}{\ \ \ \ Connection:\ close\(\backslash\)r}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00329}00329\ \textcolor{stringliteral}{\ \ \ \ Content-\/Type:\ text/html\(\backslash\)r}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00330}00330\ \textcolor{stringliteral}{\ \ \ \ Content-\/Length:\ \%d\(\backslash\)r}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ \(\backslash\)r}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ \%s"{}"{}"{}})\ \%\ (str(status\_int),\ reason,\ len(html\_error),\ html\_error)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00333}00333\ \ \ \ \ write\_nonblock(sock,\ http.encode(\textcolor{stringliteral}{'latin1'}))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00334}00334\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00336}00336\ \textcolor{keyword}{def\ }\_called\_with\_wrong\_args(f):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00337}00337\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Check\ whether\ calling\ a\ function\ raised\ a\ \`{}\`{}TypeError\`{}\`{}\ because}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ the\ call\ failed\ or\ because\ something\ in\ the\ function\ raised\ the}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ error.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00340}00340\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ :param\ f:\ The\ function\ that\ was\ called.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ :return:\ \`{}\`{}True\`{}\`{}\ if\ the\ call\ failed.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00344}00344\ \ \ \ \ tb\ =\ sys.exc\_info()[2]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00345}00345\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00346}00346\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ tb\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ tb.tb\_frame.f\_code\ \textcolor{keywordflow}{is}\ f.\_\_code\_\_:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ the\ function,\ it\ was\ called\ successfully.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ tb\ =\ tb.tb\_next}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00353}00353\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Didn't\ reach\ the\ function.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00356}00356\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Delete\ tb\ to\ break\ a\ circular\ reference\ in\ Python\ 2.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://docs.python.org/2/library/sys.html\#sys.exc\_info}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ del\ tb}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00360}00360\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00361}00361\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00362}00362\ \textcolor{keyword}{def\ }import\_app(module):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00363}00363\ \ \ \ \ parts\ =\ module.split(\textcolor{stringliteral}{"{}:"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00364}00364\ \ \ \ \ \textcolor{keywordflow}{if}\ len(parts)\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ obj\ =\ \textcolor{stringliteral}{"{}application"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00366}00366\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ module,\ obj\ =\ parts[0],\ parts[1]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00368}00368\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00369}00369\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ mod\ =\ importlib.import\_module(module)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00371}00371\ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ module.endswith(\textcolor{stringliteral}{"{}.py"{}})\ \textcolor{keywordflow}{and}\ os.path.exists(module):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Failed\ to\ find\ application,\ did\ you\ mean\ '\%s:\%s'?"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ImportError(msg\ \%\ (module.rsplit(\textcolor{stringliteral}{"{}."{}},\ 1)[0],\ obj))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00377}00377\ \ \ \ \ \textcolor{comment}{\#\ Parse\ obj\ as\ a\ single\ expression\ to\ determine\ if\ it's\ a\ valid}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00378}00378\ \ \ \ \ \textcolor{comment}{\#\ attribute\ name\ or\ function\ call.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00379}00379\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ expression\ =\ ast.parse(obj,\ mode=\textcolor{stringliteral}{"{}eval"{}}).body}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00381}00381\ \ \ \ \ \textcolor{keywordflow}{except}\ SyntaxError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Failed\ to\ parse\ \%r\ as\ an\ attribute\ name\ or\ function\ call."{}}\ \%\ obj}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00385}00385\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00386}00386\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(expression,\ ast.Name):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ name\ =\ expression.id}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ args\ =\ kwargs\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00389}00389\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(expression,\ ast.Call):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ the\ function\ name\ is\ an\ attribute\ name\ only.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(expression.func,\ ast.Name):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(\textcolor{stringliteral}{"{}Function\ reference\ must\ be\ a\ simple\ name:\ \%r"{}}\ \%\ obj)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ name\ =\ expression.func.id}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Parse\ the\ positional\ and\ keyword\ arguments\ as\ literals.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [ast.literal\_eval(arg)\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ expression.args]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{kw.arg:\ ast.literal\_eval(kw.value)\ \textcolor{keywordflow}{for}\ kw\ \textcolor{keywordflow}{in}\ expression.keywords\}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ literal\_eval\ gives\ cryptic\ error\ messages,\ show\ a\ generic}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ message\ with\ the\ full\ expression\ instead.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Failed\ to\ parse\ arguments\ as\ literal\ values:\ \%r"{}}\ \%\ obj}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00406}00406\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Failed\ to\ parse\ \%r\ as\ an\ attribute\ name\ or\ function\ call."{}}\ \%\ obj}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00410}00410\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00411}00411\ \ \ \ \ is\_debug\ =\ logging.root.level\ ==\ logging.DEBUG}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00412}00412\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ app\ =\ getattr(mod,\ name)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00414}00414\ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_debug:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ traceback.print\_exception(*sys.exc\_info())}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(\textcolor{stringliteral}{"{}Failed\ to\ find\ attribute\ \%r\ in\ \%r."{}}\ \%\ (name,\ module))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00418}00418\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00419}00419\ \ \ \ \ \textcolor{comment}{\#\ If\ the\ expression\ was\ a\ function\ call,\ call\ the\ retrieved\ object}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00420}00420\ \ \ \ \ \textcolor{comment}{\#\ to\ get\ the\ real\ application.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00421}00421\ \ \ \ \ \textcolor{keywordflow}{if}\ args\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ app\ =\ app(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ TypeError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ TypeError\ was\ due\ to\ bad\ arguments\ to\ the\ factory}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ function,\ show\ Python's\ nice\ error\ message\ without\ a}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ traceback.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_called\_with\_wrong\_args(app):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}}.join(traceback.format\_exception\_only(TypeError,\ e)).strip()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise\ it\ was\ raised\ from\ within\ the\ function,\ show\ the}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ full\ traceback.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00437}00437\ \ \ \ \ \textcolor{keywordflow}{if}\ app\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(\textcolor{stringliteral}{"{}Failed\ to\ find\ application\ object:\ \%r"{}}\ \%\ obj)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00439}00439\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00440}00440\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(app):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AppImportError(\textcolor{stringliteral}{"{}Application\ object\ must\ be\ callable."{}})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00442}00442\ \ \ \ \ \textcolor{keywordflow}{return}\ app}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00443}00443\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00444}00444\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00445}00445\ \textcolor{keyword}{def\ }getcwd():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00446}00446\ \ \ \ \ \textcolor{comment}{\#\ get\ current\ path,\ try\ to\ use\ PWD\ env\ first}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00447}00447\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ a\ =\ os.stat(os.environ[\textcolor{stringliteral}{'PWD'}])}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ b\ =\ os.stat(os.getcwd())}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ a.st\_ino\ ==\ b.st\_ino\ \textcolor{keywordflow}{and}\ a.st\_dev\ ==\ b.st\_dev:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ cwd\ =\ os.environ[\textcolor{stringliteral}{'PWD'}]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ cwd\ =\ os.getcwd()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00454}00454\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ cwd\ =\ os.getcwd()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00456}00456\ \ \ \ \ \textcolor{keywordflow}{return}\ cwd}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00457}00457\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00458}00458\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00459}00459\ \textcolor{keyword}{def\ }http\_date(timestamp=None):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00460}00460\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ current\ date\ and\ time\ formatted\ for\ a\ message\ header."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00461}00461\ \ \ \ \ \textcolor{keywordflow}{if}\ timestamp\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ timestamp\ =\ time.time()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00463}00463\ \ \ \ \ s\ =\ email.utils.formatdate(timestamp,\ localtime=\textcolor{keyword}{False},\ usegmt=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00464}00464\ \ \ \ \ \textcolor{keywordflow}{return}\ s}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00467}00467\ \textcolor{keyword}{def\ }is\_hoppish(header):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00468}00468\ \ \ \ \ \textcolor{keywordflow}{return}\ header.lower().strip()\ \textcolor{keywordflow}{in}\ hop\_headers}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00469}00469\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00471}00471\ \textcolor{keyword}{def\ }daemonize(enable\_stdio\_inheritance=False):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00472}00472\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\(\backslash\)}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00473}00473\ \textcolor{stringliteral}{\ \ \ \ Standard\ daemonization\ of\ a\ process.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00474}00474\ \textcolor{stringliteral}{\ \ \ \ http://www.faqs.org/faqs/unix-\/faq/programmer/faq/\ section\ 1.7}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00475}00475\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00476}00476\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{'GUNICORN\_FD'}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ os.environ:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.fork():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ os.\_exit(0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ os.setsid()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00480}00480\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.fork():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ os.\_exit(0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00483}00483\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ os.umask(0o22)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ both\ the\ following\ any\ file\ descriptors\ above\ stdin}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ stdout\ and\ stderr\ are\ left\ untouched.\ The\ inheritance}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ option\ simply\ allows\ one\ to\ have\ output\ go\ to\ a\ file}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ specified\ by\ way\ of\ shell\ redirection\ when\ not\ wanting}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ use\ -\/-\/error-\/log\ option.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00491}00491\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ enable\_stdio\_inheritance:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Remap\ all\ of\ stdin,\ stdout\ and\ stderr\ on\ to}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ /dev/null.\ The\ expectation\ is\ that\ users\ have}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ specified\ the\ -\/-\/error-\/log\ option.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00496}00496\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ closerange(0,\ 3)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ fd\_null\ =\ os.open(REDIRECT\_TO,\ os.O\_RDWR)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ PEP\ 446,\ make\ fd\ for\ /dev/null\ inheritable}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ os.set\_inheritable(fd\_null,\ \textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ expect\ fd\_null\ to\ be\ always\ 0\ here,\ but\ in-\/case\ not\ ...}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fd\_null\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.dup2(fd\_null,\ 0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00506}00506\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ os.dup2(fd\_null,\ 1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ os.dup2(fd\_null,\ 2)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00509}00509\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ fd\_null\ =\ os.open(REDIRECT\_TO,\ os.O\_RDWR)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00512}00512\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Always\ redirect\ stdin\ to\ /dev/null\ as\ we\ would}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ never\ expect\ to\ need\ to\ read\ interactive\ input.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00515}00515\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fd\_null\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.close(0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.dup2(fd\_null,\ 0)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ stdout\ and\ stderr\ are\ still\ connected\ to}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ their\ original\ file\ descriptors\ we\ check\ to\ see}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ they\ are\ associated\ with\ terminal\ devices.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ When\ they\ are\ we\ map\ them\ to\ /dev/null\ so\ that}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ still\ detached\ from\ any\ controlling\ terminal}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ properly.\ If\ not\ we\ preserve\ them\ as\ they\ are.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ stdin\ and\ stdout\ were\ not\ hooked\ up\ to\ the}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ original\ file\ descriptors,\ then\ all\ bets\ are}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ off\ and\ all\ we\ can\ really\ do\ is\ leave\ them\ as}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ they\ were.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ will\ allow\ 'gunicorn\ ...\ >\ output.log\ 2>\&1'}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ work\ with\ stdout/stderr\ going\ to\ the\ file}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ expected.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ if\ using\ -\/-\/error-\/log\ option,\ the\ log}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ file\ specified\ through\ shell\ redirection\ will}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ only\ be\ used\ up\ until\ the\ log\ file\ specified}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ by\ the\ option\ takes\ over.\ As\ it\ replaces\ stdout}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ stderr\ at\ the\ file\ descriptor\ level,\ then}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ anything\ using\ stdout\ or\ stderr,\ including\ having}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cached\ a\ reference\ to\ them,\ will\ still\ work.}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00543}00543\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }redirect(stream,\ fd\_expect):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fd\ =\ stream.fileno()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fd\ ==\ fd\_expect\ \textcolor{keywordflow}{and}\ stream.isatty():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.close(fd)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.dup2(fd\_null,\ fd)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00552}00552\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ redirect(sys.stdout,\ 1)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ redirect(sys.stderr,\ 2)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00555}00555\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00556}00556\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00557}00557\ \textcolor{keyword}{def\ }seed():}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00558}00558\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ random.seed(os.urandom(64))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00560}00560\ \ \ \ \ \textcolor{keywordflow}{except}\ NotImplementedError:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ random.seed(\textcolor{stringliteral}{'\%s.\%s'}\ \%\ (time.time(),\ os.getpid()))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00564}00564\ \textcolor{keyword}{def\ }check\_is\_writable(path):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00565}00565\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(path,\ \textcolor{stringliteral}{'a'})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ f.close()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00568}00568\ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Error:\ '\%s'\ isn't\ writable\ [\%r]"{}}\ \%\ (path,\ e))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00570}00570\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00571}00571\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00572}00572\ \textcolor{keyword}{def\ }to\_bytestring(value,\ encoding="{}utf8"{}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00573}00573\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Converts\ a\ string\ argument\ to\ a\ byte\ string"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00574}00574\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(value,\ bytes):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00576}00576\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(value,\ str):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{'\%r\ is\ not\ a\ string'}\ \%\ value)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00578}00578\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00579}00579\ \ \ \ \ \textcolor{keywordflow}{return}\ value.encode(encoding)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00580}00580\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00581}00581\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00582}00582\ \textcolor{keyword}{def\ }has\_fileno(obj):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00583}00583\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(obj,\ \textcolor{stringliteral}{"{}fileno"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00586}00586\ \ \ \ \ \textcolor{comment}{\#\ check\ BytesIO\ case\ and\ maybe\ others}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00587}00587\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ obj.fileno()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00589}00589\ \ \ \ \ \textcolor{keywordflow}{except}\ (AttributeError,\ OSError,\ io.UnsupportedOperation):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00591}00591\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00592}00592\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00593}00593\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00594}00594\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00595}00595\ \textcolor{keyword}{def\ }warn(msg):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00596}00596\ \ \ \ \ print(\textcolor{stringliteral}{"{}!!!"{}},\ file=sys.stderr)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00597}00597\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00598}00598\ \ \ \ \ lines\ =\ msg.splitlines()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00599}00599\ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ line\ \textcolor{keywordflow}{in}\ enumerate(lines):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ i\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ line\ =\ \textcolor{stringliteral}{"{}WARNING:\ \%s"{}}\ \%\ line}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}!!!\ \%s"{}}\ \%\ line,\ file=sys.stderr)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00603}00603\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00604}00604\ \ \ \ \ print(\textcolor{stringliteral}{"{}!!!\(\backslash\)n"{}},\ file=sys.stderr)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00605}00605\ \ \ \ \ sys.stderr.flush()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00606}00606\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00607}00607\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00608}00608\ \textcolor{keyword}{def\ }make\_fail\_app(msg):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00609}00609\ \ \ \ \ msg\ =\ to\_bytestring(msg)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00611}00611\ \ \ \ \ \textcolor{keyword}{def\ }app(environ,\ start\_response):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ start\_response(\textcolor{stringliteral}{"{}500\ Internal\ Server\ Error"{}},\ [}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{"{}Content-\/Type"{}},\ \textcolor{stringliteral}{"{}text/plain"{}}),}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{"{}Content-\/Length"{}},\ str(len(msg)))}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ ])}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [msg]}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00617}00617\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00618}00618\ \ \ \ \ \textcolor{keywordflow}{return}\ app}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00619}00619\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00620}00620\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00621}00621\ \textcolor{keyword}{def\ }split\_request\_uri(uri):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00622}00622\ \ \ \ \ \textcolor{keywordflow}{if}\ uri.startswith(\textcolor{stringliteral}{"{}//"{}}):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ When\ the\ path\ starts\ with\ //,\ urlsplit\ considers\ it\ as\ a}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ relative\ uri\ while\ the\ RFC\ says\ we\ should\ consider\ it\ as\ abs\_path}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ http://www.w3.org/Protocols/rfc2616/rfc2616-\/sec5.html\#sec5.1.2}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ use\ temporary\ dot\ prefix\ to\ workaround\ this\ behaviour}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ parts\ =\ urllib.parse.urlsplit(\textcolor{stringliteral}{"{}."{}}\ +\ uri)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ parts.\_replace(path=parts.path[1:])}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00629}00629\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00630}00630\ \ \ \ \ \textcolor{keywordflow}{return}\ urllib.parse.urlsplit(uri)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00631}00631\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00633}00633\ \textcolor{comment}{\#\ From\ six.reraise}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00634}00634\ \textcolor{keyword}{def\ }reraise(tp,\ value,\ tb=None):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00635}00635\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ tp()}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value.\_\_traceback\_\_\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ tb:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ value.with\_traceback(tb)}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ value}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00641}00641\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ value\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ tb\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00644}00644\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00645}00645\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00646}00646\ \textcolor{keyword}{def\ }bytes\_to\_str(b):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00647}00647\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(b,\ str):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00649}00649\ \ \ \ \ \textcolor{keywordflow}{return}\ str(b,\ \textcolor{stringliteral}{'latin1'})}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00650}00650\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00652}00652\ \textcolor{keyword}{def\ }unquote\_to\_wsgi\_str(string):}
+\DoxyCodeLine{\Hypertarget{gunicorn_2util_8py_source_l00653}00653\ \ \ \ \ \textcolor{keywordflow}{return}\ urllib.parse.unquote\_to\_bytes(string).decode(\textcolor{stringliteral}{'latin-\/1'})}
+
+\end{DoxyCode}

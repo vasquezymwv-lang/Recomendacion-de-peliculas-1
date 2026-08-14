@@ -1,0 +1,396 @@
+\doxysection{resource\+\_\+tracker.\+py}
+\hypertarget{resource__tracker_8py_source}{}\label{resource__tracker_8py_source}\index{venv/lib/python3.13/site-\/packages/joblib/externals/loky/backend/resource\_tracker.py@{venv/lib/python3.13/site-\/packages/joblib/externals/loky/backend/resource\_tracker.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00001}00001\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00024}00024\ \textcolor{comment}{\#\ Finally,\ every\ other\ process\ connected\ to\ the\ resource\ tracker\ has\ a\ copy\ of}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00025}00025\ \textcolor{comment}{\#\ the\ writable\ end\ of\ the\ pipe\ used\ to\ communicate\ with\ it,\ so\ the\ resource}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00026}00026\ \textcolor{comment}{\#\ tracker\ gets\ EOF\ when\ all\ other\ processes\ have\ exited.\ Then\ the}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00027}00027\ \textcolor{comment}{\#\ resource\_tracker\ process\ unlinks\ any\ remaining\ leaked\ resources\ (with}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00028}00028\ \textcolor{comment}{\#\ reference\ count\ above\ 0)}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00030}00030\ \textcolor{comment}{\#\ For\ semaphores,\ this\ is\ important\ because\ the\ system\ only\ supports\ a\ limited}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00031}00031\ \textcolor{comment}{\#\ number\ of\ named\ semaphores,\ and\ they\ will\ not\ be\ automatically\ removed\ till}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00032}00032\ \textcolor{comment}{\#\ the\ next\ reboot.\ \ Without\ this\ resource\ tracker\ process,\ "{}killall\ python"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00033}00033\ \textcolor{comment}{\#\ would\ probably\ leave\ unlinked\ semaphores.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00035}00035\ \textcolor{comment}{\#\ Note\ that\ this\ behavior\ differs\ from\ CPython's\ resource\_tracker,\ which\ only}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00036}00036\ \textcolor{comment}{\#\ implements\ list\ of\ shared\ resources,\ and\ not\ a\ proper\ refcounting\ scheme.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00037}00037\ \textcolor{comment}{\#\ Also,\ CPython's\ resource\ tracker\ will\ only\ attempt\ to\ cleanup\ those\ shared}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00038}00038\ \textcolor{comment}{\#\ resources\ once\ all\ processes\ connected\ to\ the\ resource\ tracker\ have\ exited.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00041}00041\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00042}00042\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00043}00043\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00044}00044\ \textcolor{keyword}{import}\ signal}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00045}00045\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00046}00046\ \textcolor{keyword}{from}\ multiprocessing\ \textcolor{keyword}{import}\ util}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00047}00047\ \textcolor{keyword}{from}\ multiprocessing.resource\_tracker\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00048}00048\ \ \ \ \ ResourceTracker\ \textcolor{keyword}{as}\ \_ResourceTracker,}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00049}00049\ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00051}00051\ \textcolor{keyword}{from}\ .\ \textcolor{keyword}{import}\ spawn}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00053}00053\ \textcolor{keywordflow}{if}\ sys.platform\ ==\ \textcolor{stringliteral}{"{}win32"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00054}00054\ \ \ \ \ \textcolor{keyword}{import}\ \_winapi}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00055}00055\ \ \ \ \ \textcolor{keyword}{import}\ msvcrt}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00056}00056\ \ \ \ \ \textcolor{keyword}{from}\ multiprocessing.reduction\ \textcolor{keyword}{import}\ duplicate}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00059}00059\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{"{}ensure\_running"{}},\ \textcolor{stringliteral}{"{}register"{}},\ \textcolor{stringliteral}{"{}unregister"{}}]}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00061}00061\ \_HAVE\_SIGMASK\ =\ hasattr(signal,\ \textcolor{stringliteral}{"{}pthread\_sigmask"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00062}00062\ \_IGNORED\_SIGNALS\ =\ (signal.SIGINT,\ signal.SIGTERM)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00065}00065\ \textcolor{keyword}{def\ }cleanup\_noop(name):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00066}00066\ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}noop\ should\ never\ be\ registered\ or\ cleaned\ up"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00069}00069\ \_CLEANUP\_FUNCS\ =\ \{}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00070}00070\ \ \ \ \ \textcolor{stringliteral}{"{}noop"{}}:\ cleanup\_noop,}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00071}00071\ \ \ \ \ \textcolor{stringliteral}{"{}folder"{}}:\ shutil.rmtree,}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00072}00072\ \ \ \ \ \textcolor{stringliteral}{"{}file"{}}:\ os.unlink,}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00073}00073\ \}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00075}00075\ \textcolor{keywordflow}{if}\ os.name\ ==\ \textcolor{stringliteral}{"{}posix"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00076}00076\ \ \ \ \ \textcolor{keyword}{import}\ \_multiprocessing}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00078}00078\ \ \ \ \ \textcolor{comment}{\#\ Use\ sem\_unlink()\ to\ clean\ up\ named\ semaphores.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00079}00079\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00080}00080\ \ \ \ \ \textcolor{comment}{\#\ sem\_unlink()\ may\ be\ missing\ if\ the\ Python\ build\ process\ detected\ the}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00081}00081\ \ \ \ \ \textcolor{comment}{\#\ absence\ of\ POSIX\ named\ semaphores.\ In\ that\ case,\ no\ named\ semaphores\ were}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00082}00082\ \ \ \ \ \textcolor{comment}{\#\ ever\ opened,\ so\ no\ cleanup\ would\ be\ necessary.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00083}00083\ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(\_multiprocessing,\ \textcolor{stringliteral}{"{}sem\_unlink"{}}):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \_CLEANUP\_FUNCS.update(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}semlock"{}}:\ \_multiprocessing.sem\_unlink,}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00091}00091\ VERBOSE\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00093}00093\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00094}\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker}{00094}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker}{ResourceTracker}}(\_ResourceTracker):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00095}00095\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Resource\ tracker\ with\ refcounting\ scheme.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00096}00096\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ This\ class\ is\ an\ extension\ of\ the\ multiprocessing\ ResourceTracker\ class}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ which\ implements\ a\ reference\ counting\ scheme\ to\ avoid\ unlinking\ shared}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ resources\ still\ in\ use\ in\ other\ processes.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00100}00100\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ This\ feature\ is\ notably\ used\ by\ \`{}joblib.Parallel\`{}\ to\ share\ temporary}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ folders\ and\ memory\ mapped\ files\ between\ the\ main\ process\ and\ the\ worker}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ processes.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00104}00104\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ The\ actual\ implementation\ of\ the\ refcounting\ scheme\ is\ in\ the\ main}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ function,\ which\ is\ run\ in\ a\ dedicated\ process.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00109}\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a70114ebc5294ae4aa9fe49117bd9b74b}{00109}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a70114ebc5294ae4aa9fe49117bd9b74b}{maybe\_unlink}}(self,\ name,\ rtype):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Decrement\ the\ refcount\ of\ a\ resource,\ and\ delete\ it\ if\ it\ hits\ 0"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ self.\_send(\textcolor{stringliteral}{"{}MAYBE\_UNLINK"{}},\ name,\ rtype)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00113}\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a75d1554e54aa10fe404607ac05da09de}{00113}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a75d1554e54aa10fe404607ac05da09de}{ensure\_running}}(self):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Make\ sure\ that\ resource\ tracker\ process\ is\ running.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00115}00115\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ can\ be\ run\ from\ any\ process.\ \ Usually\ a\ child\ process\ will\ use}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ resource\ created\ by\ its\ parent.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00118}00118\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ function\ is\ necessary\ for\ backward\ compatibility\ with\ python}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ versions\ before\ 3.13.7.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_afff42b55781e399069e71fa49fcb805b}{\_ensure\_running\_and\_write}}()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00124}00124\ \ \ \ \ \textcolor{keyword}{def\ }\_teardown\_dead\_process(self):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Override\ this\ function\ for\ compatibility\ with\ windows\ and}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ python\ version\ before\ 3.13.7}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ At\ this\ point,\ the\ resource\_tracker\ process\ has\ been\ killed}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ or\ crashed.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ os.close(self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a64ae23ebc2beea74353f0e08c231ab60}{\_fd}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Let's\ remove\ the\ process\ entry\ from\ the\ process\ table\ on\ POSIX\ system}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ avoid\ zombie\ processes.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.name\ ==\ \textcolor{stringliteral}{"{}posix"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \_pid\ can\ be\ None\ if\ this\ process\ is\ a\ child\ from\ another}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ python\ process,\ which\ has\ started\ the\ resource\_tracker.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a90724d7f1aa252fb944c17dba5d92bb8}{\_pid}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.waitpid(self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a90724d7f1aa252fb944c17dba5d92bb8}{\_pid}},\ 0)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ resource\_tracker\ has\ already\ been\ terminated.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a64ae23ebc2beea74353f0e08c231ab60}{\_fd}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a90724d7f1aa252fb944c17dba5d92bb8}{\_pid}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00145}00145\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}resource\_tracker:\ process\ died\ unexpectedly,\ relaunching.\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Some\ folders/semaphores\ might\ leak."{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00151}00151\ \ \ \ \ \textcolor{keyword}{def\ }\_launch(self):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ is\ the\ overridden\ part\ of\ the\ resource\ tracker,\ which\ launches}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ loky's\ version,\ which\ is\ compatible\ with\ windows\ and\ allow\ to\ track}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ folders\ with\ external\ ref\ counting.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ fds\_to\_pass\ =\ []}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ fds\_to\_pass.append(sys.stderr.fileno())}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Create\ a\ pipe\ for\ posix\ and\ windows}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ r,\ w\ =\ os.pipe()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sys.platform\ ==\ \textcolor{stringliteral}{"{}win32"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \_r\ =\ duplicate(msvcrt.get\_osfhandle(r),\ inheritable=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ os.close(r)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ r\ =\ \_r}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ cmd\ =\ f\textcolor{stringliteral}{"{}from\ \{main.\_\_module\_\_\}\ import\ main;\ main(\{r\},\ \{VERBOSE\})"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ fds\_to\_pass.append(r)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ process\ will\ out\ live\ us,\ so\ no\ need\ to\ wait\ on\ pid}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ exe\ =\ spawn.get\_executable()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [exe,\ *util.\_args\_from\_interpreter\_flags(),\ \textcolor{stringliteral}{"{}-\/c"{}},\ cmd]}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(f\textcolor{stringliteral}{"{}launching\ resource\ tracker:\ \{args\}"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ bpo-\/33613:\ Register\ a\ signal\ mask\ that\ will\ block\ the}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ signals.\ \ This\ signal\ mask\ will\ be\ inherited\ by\ the\ child}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ is\ going\ to\ be\ spawned\ and\ will\ protect\ the\ child\ from\ a}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ race\ condition\ that\ can\ make\ the\ child\ die\ before\ it}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ registers\ signal\ handlers\ for\ SIGINT\ and\ SIGTERM.\ The\ mask\ is}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unregistered\ after\ spawning\ the\ child.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_HAVE\_SIGMASK:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ signal.pthread\_sigmask(signal.SIG\_BLOCK,\ \_IGNORED\_SIGNALS)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pid\ =\ spawnv\_passfds(exe,\ args,\ fds\_to\_pass)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_HAVE\_SIGMASK:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ signal.pthread\_sigmask(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ signal.SIG\_UNBLOCK,\ \_IGNORED\_SIGNALS}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ os.close(w)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a64ae23ebc2beea74353f0e08c231ab60}{\_fd}}\ =\ w}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a90724d7f1aa252fb944c17dba5d92bb8}{\_pid}}\ =\ pid}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sys.platform\ ==\ \textcolor{stringliteral}{"{}win32"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_winapi.CloseHandle(r)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.close(r)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00202}00202\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00203}\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_afff42b55781e399069e71fa49fcb805b}{00203}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_afff42b55781e399069e71fa49fcb805b}{\_ensure\_running\_and\_write}}(self,\ msg=None):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Make\ sure\ that\ resource\ tracker\ process\ is\ running.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00205}00205\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ can\ be\ run\ from\ any\ process.\ \ Usually\ a\ child\ process\ will\ use}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ resource\ created\ by\ its\ parent.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00208}00208\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00209}00209\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ function\ is\ added\ for\ compatibility\ with\ python\ version\ before\ 3.13.7.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_ae4bb19059fa2c33bd8e27fe6917c8041}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a64ae23ebc2beea74353f0e08c231ab60}{\_fd}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ ):\ \ \textcolor{comment}{\#\ resource\ tracker\ was\ launched\ before,\ is\ it\ still\ running?}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ msg\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ to\_send\ =\ b\textcolor{stringliteral}{"{}PROBE:0:noop\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ to\_send\ =\ msg}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a62004d0c9bd112726bf0b95615321817}{\_write}}(to\_send)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a4b8bc4323e10e40b5941ea9984c334ff}{\_teardown\_dead\_process}}()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_abd1672e6150f34e51d6ba0fd46b2dcaf}{\_launch}}()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ message\ was\ sent\ in\ probe}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_abd1672e6150f34e51d6ba0fd46b2dcaf}{\_launch}}()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00229}00229\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ msg\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a62004d0c9bd112726bf0b95615321817}{\_write}}(msg)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00233}00233\ \ \ \ \ \textcolor{keyword}{def\ }\_write(self,\ msg):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ nbytes\ =\ os.write(self.\doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker_a64ae23ebc2beea74353f0e08c231ab60}{\_fd}},\ msg)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ nbytes\ ==\ len(msg),\ f\textcolor{stringliteral}{"{}\{nbytes=\}\ !=\ \{len(msg)=\}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00236}00236\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00237}00237\ \ \ \ \ \textcolor{keyword}{def\ }\_\_del\_\_(self):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ignore\ error\ due\ to\ trying\ to\ clean\ up\ child\ process\ which\ has\ already\ been}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ shutdown\ on\ windows.\ See\ https://github.com/joblib/loky/pull/450}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ is\ only\ required\ if\ \_\_del\_\_\ is\ defined}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(\_ResourceTracker,\ \textcolor{stringliteral}{"{}\_\_del\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ super().\_\_del\_\_()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ChildProcessError:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00247}00247\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00248}00248\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00249}00249\ \_resource\_tracker\ =\ \doxymbox{\hyperlink{classjoblib_1_1externals_1_1loky_1_1backend_1_1resource__tracker_1_1_resource_tracker}{ResourceTracker}}()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00250}00250\ ensure\_running\ =\ \_resource\_tracker.ensure\_running}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00251}00251\ register\ =\ \_resource\_tracker.register}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00252}00252\ maybe\_unlink\ =\ \_resource\_tracker.maybe\_unlink}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00253}00253\ unregister\ =\ \_resource\_tracker.unregister}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00254}00254\ getfd\ =\ \_resource\_tracker.getfd}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00255}00255\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00256}00256\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00257}00257\ \textcolor{keyword}{def\ }main(fd,\ verbose=0):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00258}00258\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Run\ resource\ tracker."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00259}00259\ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ util.log\_to\_stderr(level=util.DEBUG)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00262}00262\ \ \ \ \ \textcolor{comment}{\#\ protect\ the\ process\ from\ \string^C\ and\ "{}killall\ python"{}\ etc}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00263}00263\ \ \ \ \ signal.signal(signal.SIGINT,\ signal.SIG\_IGN)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00264}00264\ \ \ \ \ signal.signal(signal.SIGTERM,\ signal.SIG\_IGN)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00266}00266\ \ \ \ \ \textcolor{keywordflow}{if}\ \_HAVE\_SIGMASK:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ signal.pthread\_sigmask(signal.SIG\_UNBLOCK,\ \_IGNORED\_SIGNALS)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00268}00268\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00269}00269\ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ (sys.stdin,\ sys.stdout):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ f.close()}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00275}00275\ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ util.debug(\textcolor{stringliteral}{"{}Main\ resource\ tracker\ is\ running"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00278}00278\ \ \ \ \ registry\ =\ \{rtype:\ \{\}\ \textcolor{keywordflow}{for}\ rtype\ \textcolor{keywordflow}{in}\ \_CLEANUP\_FUNCS.keys()\}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00279}00279\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00280}00280\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sys.platform\ ==\ \textcolor{stringliteral}{"{}win32"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ fd\ =\ msvcrt.open\_osfhandle(fd,\ os.O\_RDONLY)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ keep\ track\ of\ registered/unregistered\ resources}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(fd,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ f:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ splitted\ =\ line.strip().decode(\textcolor{stringliteral}{"{}ascii"{}}).split(\textcolor{stringliteral}{"{}:"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ name\ can\ potentially\ contain\ separator\ symbols\ (for}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instance\ folders\ on\ Windows)}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cmd,\ name,\ rtype\ =\ (}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ splitted[0],}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}:"{}}.join(splitted[1:-\/1]),}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ splitted[-\/1],}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00295}00295\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rtype\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \_CLEANUP\_FUNCS:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Cannot\ register\ \{name\}\ for\ automatic\ cleanup:\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}unknown\ resource\ type\ (\{rtype\}).\ Resource\ type\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}should\ be\ one\ of\ the\ following:\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{list(\_CLEANUP\_FUNCS.keys())\}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00303}00303\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cmd\ ==\ \textcolor{stringliteral}{"{}PROBE"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ cmd\ ==\ \textcolor{stringliteral}{"{}REGISTER"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ registry[rtype]:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ registry[rtype][name]\ =\ 1}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ registry[rtype][name]\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00311}00311\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}[ResourceTracker]\ incremented\ refcount\ of\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{rtype\}\ \{name\}\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}(current\ \{registry[rtype][name]\})"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ cmd\ ==\ \textcolor{stringliteral}{"{}UNREGISTER"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ registry[rtype][name]}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}[ResourceTracker]\ unregister\ \{name\}\ \{rtype\}:\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}registry(\{len(registry)\})"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ cmd\ ==\ \textcolor{stringliteral}{"{}MAYBE\_UNLINK"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ registry[rtype][name]\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}[ResourceTracker]\ decremented\ refcount\ of\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{rtype\}\ \{name\}\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}(current\ \{registry[rtype][name]\})"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ registry[rtype][name]\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ registry[rtype][name]}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}[ResourceTracker]\ unlink\ \{name\}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_CLEANUP\_FUNCS[rtype](name)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}resource\_tracker:\ \{name\}:\ \{e!r\}"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00346}00346\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(f\textcolor{stringliteral}{"{}unrecognized\ command\ \{cmd!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sys.excepthook(*sys.exc\_info())}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00354}00354\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ all\ processes\ have\ terminated;\ cleanup\ any\ remaining\ resources}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_unlink\_resources(rtype\_registry,\ rtype):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rtype\_registry:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}resource\_tracker:\ There\ appear\ to\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{len(rtype\_registry)\}\ leaked\ \{rtype\}\ objects\ to\ "{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}clean\ up\ at\ shutdown"{}}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ name\ \textcolor{keywordflow}{in}\ rtype\_registry:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ some\ reason\ the\ process\ which\ created\ and\ registered\ this}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ resource\ has\ failed\ to\ unregister\ it.\ Presumably\ it\ has}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ died.\ \ We\ therefore\ clean\ it\ up.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_CLEANUP\_FUNCS[rtype](name)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ util.debug(f\textcolor{stringliteral}{"{}[ResourceTracker]\ unlink\ \{name\}"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(f\textcolor{stringliteral}{"{}resource\_tracker:\ \{name\}:\ \{e!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ rtype,\ rtype\_registry\ \textcolor{keywordflow}{in}\ registry.items():}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rtype\ ==\ \textcolor{stringliteral}{"{}folder"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_unlink\_resources(rtype\_registry,\ rtype)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ default\ cleanup\ routine\ for\ folders\ deletes\ everything\ inside}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ those\ folders\ recursively,\ which\ can\ include\ other\ resources\ tracked}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ by\ the\ resource\ tracker).\ To\ limit\ the\ risk\ of\ the\ resource\ tracker}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ attempting\ to\ delete\ twice\ a\ resource\ (once\ as\ part\ of\ a\ tracked}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ folder,\ and\ once\ as\ a\ resource),\ we\ delete\ the\ folders\ after\ all}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ other\ resource\ types.}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}folder"{}}\ \textcolor{keywordflow}{in}\ registry:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \_unlink\_resources(registry[\textcolor{stringliteral}{"{}folder"{}}],\ \textcolor{stringliteral}{"{}folder"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00392}00392\ \ \ \ \ \textcolor{keywordflow}{if}\ verbose:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ util.debug(\textcolor{stringliteral}{"{}resource\ tracker\ shut\ down"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00394}00394\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00396}00396\ \textcolor{keyword}{def\ }spawnv\_passfds(path,\ args,\ passfds):}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00397}00397\ \ \ \ \ \textcolor{keywordflow}{if}\ sys.platform\ !=\ \textcolor{stringliteral}{"{}win32"{}}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ args\ =\ [arg.encode(\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args]}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ path\ =\ path.encode(\textcolor{stringliteral}{"{}utf-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ util.spawnv\_passfds(path,\ args,\ passfds)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00401}00401\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ passfds\ =\ sorted(passfds)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ cmd\ =\ \textcolor{stringliteral}{"{}\ "{}}.join(f\textcolor{stringliteral}{'"{}\{x\}"{}'}\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ args)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ ht,\ pid,\ \_\ =\ \_winapi.CreateProcess(}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path,\ cmd,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keyword}{True},\ 0,\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \_winapi.CloseHandle(ht)}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{resource__tracker_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ pid}
+
+\end{DoxyCode}

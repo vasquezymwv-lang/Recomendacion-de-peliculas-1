@@ -1,0 +1,1135 @@
+\doxysection{\+\_\+differentiate.\+py}
+\hypertarget{__differentiate_8py_source}{}\label{__differentiate_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/differentiate/\_differentiate.py@{venv/lib/python3.13/site-\/packages/scipy/differentiate/\_differentiate.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00001}00001\ \textcolor{comment}{\#\ mypy:\ disable-\/error-\/code="{}attr-\/defined"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00002}00002\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00003}00003\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00004}00004\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__elementwise__iterative__method}{scipy.\_lib.\_elementwise\_iterative\_method}}\ \textcolor{keyword}{as}\ eim}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__util}{scipy.\_lib.\_util}}\ \textcolor{keyword}{import}\ \_RichResult}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00006}00006\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1__array__api}{scipy.\_lib.\_array\_api}}\ \textcolor{keyword}{import}\ array\_namespace,\ xp\_copy,\ xp\_promote}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00007}00007\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacescipy_1_1__lib_1_1array__api__extra}{scipy.\_lib.array\_api\_extra}}\ \textcolor{keyword}{as}\ xpx}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00009}00009\ \_EERRORINCREASE\ =\ -\/1\ \ \textcolor{comment}{\#\ used\ in\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00011}00011\ \textcolor{keyword}{def\ }\_derivative\_iv(f,\ x,\ args,\ tolerances,\ maxiter,\ order,\ initial\_step,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00012}00012\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor,\ step\_direction,\ preserve\_shape,\ callback):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00013}00013\ \ \ \ \ \textcolor{comment}{\#\ Input\ validation\ for\ \`{}derivative`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00014}00014\ \ \ \ \ xp\ =\ array\_namespace(x)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00016}00016\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ callable(f):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00017}00017\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{'\`{}f`\ must\ be\ callable.'})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00019}00019\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ np.iterable(args):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00020}00020\ \ \ \ \ \ \ \ \ args\ =\ (args,)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00022}00022\ \ \ \ \ tolerances\ =\ \{\}\ \textcolor{keywordflow}{if}\ tolerances\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ tolerances}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00023}00023\ \ \ \ \ atol\ =\ tolerances.get(\textcolor{stringliteral}{'atol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00024}00024\ \ \ \ \ rtol\ =\ tolerances.get(\textcolor{stringliteral}{'rtol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00026}00026\ \ \ \ \ \textcolor{comment}{\#\ tolerances\ are\ floats,\ not\ arrays;\ OK\ to\ use\ NumPy}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00027}00027\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'Tolerances\ and\ step\ parameters\ must\ be\ non-\/negative\ scalars.'}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00028}00028\ \ \ \ \ tols\ =\ np.asarray([atol\ \textcolor{keywordflow}{if}\ atol\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ 1,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00029}00029\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rtol\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ 1,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00030}00030\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00031}00031\ \ \ \ \ \textcolor{keywordflow}{if}\ (\textcolor{keywordflow}{not}\ np.issubdtype(tols.dtype,\ np.number)\ \textcolor{keywordflow}{or}\ np.any(tols\ <\ 0)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ np.any(np.isnan(tols))\ \textcolor{keywordflow}{or}\ tols.shape\ !=\ (3,)):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00034}00034\ \ \ \ \ step\_factor\ =\ float(tols[2])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00036}00036\ \ \ \ \ maxiter\_int\ =\ int(maxiter)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00037}00037\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ !=\ maxiter\_int\ \textcolor{keywordflow}{or}\ maxiter\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{'\`{}maxiter`\ must\ be\ a\ positive\ integer.'})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00040}00040\ \ \ \ \ order\_int\ =\ int(order)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00041}00041\ \ \ \ \ \textcolor{keywordflow}{if}\ order\_int\ !=\ order\ \textcolor{keywordflow}{or}\ order\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{'\`{}order`\ must\ be\ a\ positive\ integer.'})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00044}00044\ \ \ \ \ step\_direction\ =\ xp.asarray(step\_direction)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00045}00045\ \ \ \ \ initial\_step\ =\ xp.asarray(initial\_step)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00046}00046\ \ \ \ \ temp\ =\ xp.broadcast\_arrays(x,\ step\_direction,\ initial\_step)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00047}00047\ \ \ \ \ x,\ step\_direction,\ initial\_step\ =\ temp}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00049}00049\ \ \ \ \ message\ =\ \textcolor{stringliteral}{'\`{}preserve\_shape`\ must\ be\ True\ or\ False.'}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00050}00050\ \ \ \ \ \textcolor{keywordflow}{if}\ preserve\_shape\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \{\textcolor{keyword}{True},\ \textcolor{keyword}{False}\}:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00053}00053\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ callable(callback):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{'\`{}callback`\ must\ be\ callable.'})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00056}00056\ \ \ \ \ \textcolor{keywordflow}{return}\ (f,\ x,\ args,\ atol,\ rtol,\ maxiter\_int,\ order\_int,\ initial\_step,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor,\ step\_direction,\ preserve\_shape,\ callback)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00060}00060\ \textcolor{keyword}{def\ }derivative(f,\ x,\ *,\ args=(),\ tolerances=\textcolor{keywordtype}{None},\ maxiter=10,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ order=8,\ initial\_step=0.5,\ step\_factor=2.0,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_direction=0,\ preserve\_shape=\textcolor{keyword}{False},\ callback=\textcolor{keywordtype}{None}):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00063}00063\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Evaluate\ the\ derivative\ of\ a\ elementwise,\ real\ scalar\ function\ numerically.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00064}00064\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ For\ each\ element\ of\ the\ output\ of\ \`{}f\`{},\ \`{}derivative\`{}\ approximates\ the\ first}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ derivative\ of\ \`{}f\`{}\ at\ the\ corresponding\ element\ of\ \`{}x\`{}\ using\ finite\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ differentiation.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00068}00068\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ This\ function\ works\ elementwise\ when\ \`{}x\`{},\ \`{}step\_direction\`{},\ and\ \`{}args\`{}\ contain}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ (broadcastable)\ arrays.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00071}00071\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ f\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ whose\ derivative\ is\ desired.\ The\ signature\ must\ be::}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00076}00076\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ f(xi:\ ndarray,\ *argsi)\ -\/>\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00078}00078\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ each\ element\ of\ \`{}\`{}xi\`{}\`{}\ is\ a\ finite\ real\ number\ and\ \`{}\`{}argsi\`{}\`{}\ is\ a\ tuple,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ which\ may\ contain\ an\ arbitrary\ number\ of\ arrays\ that\ are\ broadcastable\ with}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}xi\`{}\`{}.\ \`{}f\`{}\ must\ be\ an\ elementwise\ function:\ each\ scalar\ element\ \`{}\`{}f(xi)[j]\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ equal\ \`{}\`{}f(xi[j])\`{}\`{}\ for\ valid\ indices\ \`{}\`{}j\`{}\`{}.\ It\ must\ not\ mutate\ the\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}xi\`{}\`{}\ or\ the\ arrays\ in\ \`{}\`{}argsi\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ x\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Abscissae\ at\ which\ to\ evaluate\ the\ derivative.\ Must\ be\ broadcastable\ with}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}args\`{}\ and\ \`{}step\_direction\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ args\ :\ tuple\ of\ array\_like,\ optional}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Additional\ positional\ array\ arguments\ to\ be\ passed\ to\ \`{}f\`{}.\ Arrays}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ be\ broadcastable\ with\ one\ another\ and\ the\ arrays\ of\ \`{}init\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ the\ callable\ for\ which\ the\ root\ is\ desired\ requires\ arguments\ that\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ not\ broadcastable\ with\ \`{}x\`{},\ wrap\ that\ callable\ with\ \`{}f\`{}\ such\ that\ \`{}f\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ accepts\ only\ \`{}x\`{}\ and\ broadcastable\ \`{}\`{}*args\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ tolerances\ :\ dictionary\ of\ floats,\ optional}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Absolute\ and\ relative\ tolerances.\ Valid\ keys\ of\ the\ dictionary\ are:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00095}00095\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}atol\`{}\`{}\ -\/\ absolute\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}rtol\`{}\`{}\ -\/\ relative\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00098}00098\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Iteration\ will\ stop\ when\ \`{}\`{}res.error\ <\ atol\ +\ rtol\ *\ abs(res.df)\`{}\`{}.\ The\ default}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}atol\`{}\ is\ the\ smallest\ normal\ number\ of\ the\ appropriate\ dtype,\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ default\ \`{}rtol\`{}\ is\ the\ square\ root\ of\ the\ precision\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ appropriate\ dtype.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ order\ :\ int,\ default:\ 8}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (positive\ integer)\ order\ of\ the\ finite\ difference\ formula\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ used.\ Odd\ integers\ will\ be\ rounded\ up\ to\ the\ next\ even\ integer.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ initial\_step\ :\ float\ array\_like,\ default:\ 0.5}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (absolute)\ initial\ step\ size\ for\ the\ finite\ difference\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ approximation.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00109}00109\ \textcolor{stringliteral}{\ \ \ \ step\_factor\ :\ float,\ default:\ 2.0}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ factor\ by\ which\ the\ step\ size\ is\ *reduced*\ in\ each\ iteration;\ i.e.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ step\ size\ in\ iteration\ 1\ is\ \`{}\`{}initial\_step/step\_factor\`{}\`{}.\ If}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}step\_factor\ <\ 1\`{}\`{},\ subsequent\ steps\ will\ be\ greater\ than\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ step;\ this\ may\ be\ useful\ if\ steps\ smaller\ than\ some\ threshold\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ undesirable\ (e.g.\ due\ to\ subtractive\ cancellation\ error).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int,\ default:\ 10}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ iterations\ of\ the\ algorithm\ to\ perform.\ See}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Notes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ step\_direction\ :\ integer\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ array\ representing\ the\ direction\ of\ the\ finite\ difference\ steps\ (for}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ use\ when\ \`{}x\`{}\ lies\ near\ to\ the\ boundary\ of\ the\ domain\ of\ the\ function.)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Must\ be\ broadcastable\ with\ \`{}x\`{}\ and\ all\ \`{}args\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Where\ 0\ (default),\ central\ differences\ are\ used;\ where\ negative\ (e.g.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/1),\ steps\ are\ non-\/positive;\ and\ where\ positive\ (e.g.\ 1),\ all\ steps\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ non-\/negative.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ preserve\_shape\ :\ bool,\ default:\ False}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ the\ following,\ "{}arguments\ of\ \`{}f\`{}"{}\ refers\ to\ the\ array\ \`{}\`{}xi\`{}\`{}\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ any\ arrays\ within\ \`{}\`{}argsi\`{}\`{}.\ Let\ \`{}\`{}shape\`{}\`{}\ be\ the\ broadcasted\ shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00128}00128\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ \`{}x\`{}\ and\ all\ elements\ of\ \`{}args\`{}\ (which\ is\ conceptually}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00129}00129\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ distinct\ from\ \`{}\`{}xi\`{}\ and\ \`{}\`{}argsi\`{}\`{}\ passed\ into\ \`{}f\`{}).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00130}00130\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ When\ \`{}\`{}preserve\_shape=False\`{}\`{}\ (default),\ \`{}f\`{}\ must\ accept\ arguments}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ of\ *any*\ broadcastable\ shapes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00133}00133\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00134}00134\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ When\ \`{}\`{}preserve\_shape=True\`{}\`{},\ \`{}f\`{}\ must\ accept\ arguments\ of\ shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00135}00135\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \`{}\`{}shape\`{}\`{}\ *or*\ \`{}\`{}shape\ +\ (n,)\`{}\`{},\ where\ \`{}\`{}(n,)\`{}\`{}\ is\ the\ number\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00136}00136\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ abscissae\ at\ which\ the\ function\ is\ being\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00137}00137\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00138}00138\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ either\ case,\ for\ each\ scalar\ element\ \`{}\`{}xi[j]\`{}\`{}\ within\ \`{}\`{}xi\`{}\`{},\ the\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00139}00139\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ returned\ by\ \`{}f\`{}\ must\ include\ the\ scalar\ \`{}\`{}f(xi[j])\`{}\`{}\ at\ the\ same\ index.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Consequently,\ the\ shape\ of\ the\ output\ is\ always\ the\ shape\ of\ the\ input}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00141}00141\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}xi\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00142}00142\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ See\ Examples.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ callable,\ optional}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ optional\ user-\/supplied\ function\ to\ be\ called\ before\ the\ first}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ iteration\ and\ after\ each\ iteration.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Called\ as\ \`{}\`{}callback(res)\`{}\`{},\ where\ \`{}\`{}res\`{}\`{}\ is\ a\ \`{}\`{}\_RichResult\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ similar\ to\ that\ returned\ by\ \`{}derivative\`{}\ (but\ containing\ the\ current}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ iterate's\ values\ of\ all\ variables).\ If\ \`{}callback\`{}\ raises\ a}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}StopIteration\`{}\`{},\ the\ algorithm\ will\ terminate\ immediately\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}derivative\`{}\ will\ return\ a\ result.\ \`{}callback\`{}\ must\ not\ mutate}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}res\`{}\ or\ its\ attributes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00153}00153\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ res\ :\ \_RichResult}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ object\ similar\ to\ an\ instance\ of\ \`{}scipy.optimize.OptimizeResult\`{}\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ following\ attributes.\ The\ descriptions\ are\ written\ as\ though\ the\ values\ will}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ scalars;\ however,\ if\ \`{}f\`{}\ returns\ an\ array,\ the\ outputs\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arrays\ of\ the\ same\ shape.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00161}00161\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ success\ :\ bool\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}True\`{}\`{}\ where\ the\ algorithm\ terminated\ successfully\ (status\ \`{}\`{}0\`{}\`{});}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ status\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ integer\ representing\ the\ exit\ status\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00167}00167\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}0\`{}\`{}\ :\ The\ algorithm\ converged\ to\ the\ specified\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/1\`{}\`{}\ :\ The\ error\ estimate\ increased,\ so\ iteration\ was\ terminated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/2\`{}\`{}\ :\ The\ maximum\ number\ of\ iterations\ was\ reached.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/3\`{}\`{}\ :\ A\ non-\/finite\ value\ was\ encountered.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/4\`{}\`{}\ :\ Iteration\ was\ terminated\ by\ \`{}callback\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}1\`{}\`{}\ :\ The\ algorithm\ is\ proceeding\ normally\ (in\ \`{}callback\`{}\ only).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00174}00174\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ df\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ derivative\ of\ \`{}f\`{}\ at\ \`{}x\`{},\ if\ the\ algorithm\ terminated}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ successfully.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ error:\ the\ magnitude\ of\ the\ difference\ between}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ current\ estimate\ of\ the\ derivative\ and\ the\ estimate\ in\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ previous\ iteration.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nit\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ iterations\ of\ the\ algorithm\ that\ were\ performed.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nfev\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00186}00186\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ x\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ value\ at\ which\ the\ derivative\ of\ \`{}f\`{}\ was\ evaluated}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ (after\ broadcasting\ with\ \`{}args\`{}\ and\ \`{}step\_direction\`{}).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00189}00189\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ jacobian,\ hessian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00193}00193\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ The\ implementation\ was\ inspired\ by\ jacobi\ [1]\_,\ numdifftools\ [2]\_,\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ DERIVEST\ [3]\_,\ but\ the\ implementation\ follows\ the\ theory\ of\ Taylor\ series}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ more\ straightforwardly\ (and\ arguably\ naively\ so).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ In\ the\ first\ iteration,\ the\ derivative\ is\ estimated\ using\ a\ finite}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ difference\ formula\ of\ order\ \`{}order\`{}\ with\ maximum\ step\ size\ \`{}initial\_step\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ Each\ subsequent\ iteration,\ the\ maximum\ step\ size\ is\ reduced\ by}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ \`{}step\_factor\`{},\ and\ the\ derivative\ is\ estimated\ again\ until\ a\ termination}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00203}00203\ \textcolor{stringliteral}{\ \ \ \ condition\ is\ reached.\ The\ error\ estimate\ is\ the\ magnitude\ of\ the\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ between\ the\ current\ derivative\ approximation\ and\ that\ of\ the\ previous}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ iteration.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00206}00206\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ The\ stencils\ of\ the\ finite\ difference\ formulae\ are\ designed\ such\ that}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00208}00208\ \textcolor{stringliteral}{\ \ \ \ abscissae\ are\ "{}nested"{}:\ after\ \`{}f\`{}\ is\ evaluated\ at\ \`{}\`{}order\ +\ 1\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00209}00209\ \textcolor{stringliteral}{\ \ \ \ points\ in\ the\ first\ iteration,\ \`{}f\`{}\ is\ evaluated\ at\ only\ two\ new\ points}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ in\ each\ subsequent\ iteration;\ \`{}\`{}order\ -\/\ 1\`{}\`{}\ previously\ evaluated\ function}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ values\ required\ by\ the\ finite\ difference\ formula\ are\ reused,\ and\ two}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ function\ values\ (evaluations\ at\ the\ points\ furthest\ from\ \`{}x\`{})\ are\ unused.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00213}00213\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ Step\ sizes\ are\ absolute.\ When\ the\ step\ size\ is\ small\ relative\ to\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ magnitude\ of\ \`{}x\`{},\ precision\ is\ lost;\ for\ example,\ if\ \`{}x\`{}\ is\ \`{}\`{}1e20\`{}\`{},\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ default\ initial\ step\ size\ of\ \`{}\`{}0.5\`{}\`{}\ cannot\ be\ resolved.\ Accordingly,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ consider\ using\ larger\ initial\ step\ sizes\ for\ large\ magnitudes\ of\ \`{}x\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00218}00218\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ The\ default\ tolerances\ are\ challenging\ to\ satisfy\ at\ points\ where\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ true\ derivative\ is\ exactly\ zero.\ If\ the\ derivative\ may\ be\ exactly\ zero,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ consider\ specifying\ an\ absolute\ tolerance\ (e.g.\ \`{}\`{}atol=1e-\/12\`{}\`{})\ to}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ improve\ convergence.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00223}00223\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Hans\ Dembinski\ (@HDembinski).\ jacobi.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://github.com/HDembinski/jacobi}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ Per\ A.\ Brodtkorb\ and\ John\ D'Errico.\ numdifftools.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00229}00229\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://numdifftools.readthedocs.io/en/latest/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00230}00230\ \textcolor{stringliteral}{\ \ \ \ ..\ [3]\ John\ D'Errico.\ DERIVEST:\ Adaptive\ Robust\ Numerical\ Differentiation.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://www.mathworks.com/matlabcentral/fileexchange/13490-\/adaptive-\/robust-\/numerical-\/differentiation}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ ..\ [4]\ Numerical\ Differentition.\ Wikipedia.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Numerical\_differentiation}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00234}00234\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ Evaluate\ the\ derivative\ of\ \`{}\`{}np.exp\`{}\`{}\ at\ several\ points\ \`{}\`{}x\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00238}00238\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.differentiate\ import\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ >>>\ f\ =\ np.exp}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ >>>\ df\ =\ np.exp\ \ \#\ true\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.linspace(1,\ 2,\ 5)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ derivative(f,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.df\ \ \#\ approximation\ of\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ array([2.71828183,\ 3.49034296,\ 4.48168907,\ 5.75460268,\ 7.3890561\ ])}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.error\ \ \#\ estimate\ of\ the\ error}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ array([7.13740178e-\/12,\ 9.16600129e-\/12,\ 1.17594823e-\/11,\ 1.51061386e-\/11,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ 1.94262384e-\/11])}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00250}00250\ \textcolor{stringliteral}{\ \ \ \ >>>\ abs(res.df\ -\/\ df(x))\ \ \#\ true\ error}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00251}00251\ \textcolor{stringliteral}{\ \ \ \ array([2.53130850e-\/14,\ 3.55271368e-\/14,\ 5.77315973e-\/14,\ 5.59552404e-\/14,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ 6.92779167e-\/14])}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00253}00253\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00254}00254\ \textcolor{stringliteral}{\ \ \ \ Show\ the\ convergence\ of\ the\ approximation\ as\ the\ step\ size\ is\ reduced.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ Each\ iteration,\ the\ step\ size\ is\ reduced\ by\ \`{}step\_factor\`{},\ so\ for}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ sufficiently\ small\ initial\ step,\ each\ iteration\ reduces\ the\ error\ by\ a}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00257}00257\ \textcolor{stringliteral}{\ \ \ \ factor\ of\ \`{}\`{}1/step\_factor**order\`{}\`{}\ until\ finite\ precision\ arithmetic}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ inhibits\ further\ improvement.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00259}00259\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00260}00260\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ matplotlib.pyplot\ as\ plt}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ >>>\ iter\ =\ list(range(1,\ 12))\ \ \#\ maximum\ iterations}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00262}00262\ \textcolor{stringliteral}{\ \ \ \ >>>\ hfac\ =\ 2\ \ \#\ step\ size\ reduction\ per\ iteration}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ >>>\ hdir\ =\ [-\/1,\ 0,\ 1]\ \ \#\ compare\ left-\/,\ central-\/,\ and\ right-\/\ steps}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00264}00264\ \textcolor{stringliteral}{\ \ \ \ >>>\ order\ =\ 4\ \ \#\ order\ of\ differentiation\ formula}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ 1}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ df(x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ >>>\ errors\ =\ []\ \ \#\ true\ error}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00268}00268\ \textcolor{stringliteral}{\ \ \ \ >>>\ for\ i\ in\ iter:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ res\ =\ derivative(f,\ x,\ maxiter=i,\ step\_factor=hfac,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_direction=hdir,\ order=order,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00271}00271\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ prevent\ early\ termination}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00272}00272\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tolerances=dict(atol=0,\ rtol=0))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00273}00273\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ errors.append(abs(res.df\ -\/\ ref))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00274}00274\ \textcolor{stringliteral}{\ \ \ \ >>>\ errors\ =\ np.array(errors)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00275}00275\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.semilogy(iter,\ errors[:,\ 0],\ label='left\ differences')}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00276}00276\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.semilogy(iter,\ errors[:,\ 1],\ label='central\ differences')}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00277}00277\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.semilogy(iter,\ errors[:,\ 2],\ label='right\ differences')}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00278}00278\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.xlabel('iteration')}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.ylabel('error')}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.legend()}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00281}00281\ \textcolor{stringliteral}{\ \ \ \ >>>\ plt.show()}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ >>>\ (errors[1,\ 1]\ /\ errors[0,\ 1],\ 1\ /\ hfac**order)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00283}00283\ \textcolor{stringliteral}{\ \ \ \ (0.06215223140159822,\ 0.0625)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00284}00284\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00285}00285\ \textcolor{stringliteral}{\ \ \ \ The\ implementation\ is\ vectorized\ over\ \`{}x\`{},\ \`{}step\_direction\`{},\ and\ \`{}args\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ The\ function\ is\ evaluated\ once\ before\ the\ first\ iteration\ to\ perform\ input}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00287}00287\ \textcolor{stringliteral}{\ \ \ \ validation\ and\ standardization,\ and\ once\ per\ iteration\ thereafter.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00288}00288\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x,\ p):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ f.nit\ +=\ 1}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ x**p}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ >>>\ f.nit\ =\ 0}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ df(x,\ p):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ p*x**(p-\/1)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00295}00295\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.arange(1,\ 5)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ >>>\ p\ =\ np.arange(1,\ 6).reshape((-\/1,\ 1))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00297}00297\ \textcolor{stringliteral}{\ \ \ \ >>>\ hdir\ =\ np.arange(-\/1,\ 2).reshape((-\/1,\ 1,\ 1))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ derivative(f,\ x,\ args=(p,),\ step\_direction=hdir,\ maxiter=1)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.df,\ df(x,\ p))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00300}00300\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00301}00301\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.df.shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00302}00302\ \textcolor{stringliteral}{\ \ \ \ (3,\ 5,\ 4)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00303}00303\ \textcolor{stringliteral}{\ \ \ \ >>>\ f.nit}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ 2}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00305}00305\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ By\ default,\ \`{}preserve\_shape\`{}\ is\ False,\ and\ therefore\ the\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ \`{}f\`{}\ may\ be\ called\ with\ arrays\ of\ any\ broadcastable\ shapes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ For\ example:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00309}00309\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes\ =\ []}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x,\ c):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ shape\ =\ np.broadcast\_shapes(x.shape,\ c.shape)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00313}00313\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ shapes.append(shape)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ return\ np.sin(c*x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ >>>}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ >>>\ c\ =\ [1,\ 5,\ 10,\ 20]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ derivative(f,\ 0,\ args=(c,))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ [(4,),\ (4,\ 8),\ (4,\ 2),\ (3,\ 2),\ (2,\ 2),\ (1,\ 2)]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00320}00320\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00321}00321\ \textcolor{stringliteral}{\ \ \ \ To\ understand\ where\ these\ shapes\ are\ coming\ from\ -\/\ and\ to\ better}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00322}00322\ \textcolor{stringliteral}{\ \ \ \ understand\ how\ \`{}derivative\`{}\ computes\ accurate\ results\ -\/\ note\ that}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00323}00323\ \textcolor{stringliteral}{\ \ \ \ higher\ values\ of\ \`{}\`{}c\`{}\`{}\ correspond\ with\ higher\ frequency\ sinusoids.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00324}00324\ \textcolor{stringliteral}{\ \ \ \ The\ higher\ frequency\ sinusoids\ make\ the\ function's\ derivative\ change}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00325}00325\ \textcolor{stringliteral}{\ \ \ \ faster,\ so\ more\ function\ evaluations\ are\ required\ to\ achieve\ the\ target}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00326}00326\ \textcolor{stringliteral}{\ \ \ \ accuracy:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00327}00327\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00328}00328\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.nfev}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00329}00329\ \textcolor{stringliteral}{\ \ \ \ array([11,\ 13,\ 15,\ 17],\ dtype=int32)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00330}00330\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ The\ initial\ \`{}\`{}shape\`{}\`{},\ \`{}\`{}(4,)\`{}\`{},\ corresponds\ with\ evaluating\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ function\ at\ a\ single\ abscissa\ and\ all\ four\ frequencies;\ this\ is\ used}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00333}00333\ \textcolor{stringliteral}{\ \ \ \ for\ input\ validation\ and\ to\ determine\ the\ size\ and\ dtype\ of\ the\ arrays}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00334}00334\ \textcolor{stringliteral}{\ \ \ \ that\ store\ results.\ The\ next\ shape\ corresponds\ with\ evaluating\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ function\ at\ an\ initial\ grid\ of\ abscissae\ and\ all\ four\ frequencies.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ Successive\ calls\ to\ the\ function\ evaluate\ the\ function\ at\ two\ more}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ abscissae,\ increasing\ the\ effective\ order\ of\ the\ approximation\ by\ two.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ However,\ in\ later\ function\ evaluations,\ the\ function\ is\ evaluated\ at}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ fewer\ frequencies\ because\ the\ corresponding\ derivative\ has\ already}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00340}00340\ \textcolor{stringliteral}{\ \ \ \ converged\ to\ the\ required\ tolerance.\ This\ saves\ function\ evaluations\ to}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ improve\ performance,\ but\ it\ requires\ the\ function\ to\ accept\ arguments\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ any\ shape.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00343}00343\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ "{}Vector-\/valued"{}\ functions\ are\ unlikely\ to\ satisfy\ this\ requirement.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00345}00345\ \textcolor{stringliteral}{\ \ \ \ For\ example,\ consider}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00346}00346\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ return\ [x,\ np.sin(3*x),\ x+np.sin(10*x),\ np.sin(20*x)*(x-\/1)**2]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00349}00349\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ This\ integrand\ is\ not\ compatible\ with\ \`{}derivative\`{}\ as\ written;\ for\ instance,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ the\ shape\ of\ the\ output\ will\ not\ be\ the\ same\ as\ the\ shape\ of\ \`{}\`{}x\`{}\`{}.\ Such\ a}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ function\ *could*\ be\ converted\ to\ a\ compatible\ form\ with\ the\ introduction\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ additional\ parameters,\ but\ this\ would\ be\ inconvenient.\ In\ such\ cases,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ a\ simpler\ solution\ would\ be\ to\ use\ \`{}preserve\_shape\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00355}00355\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00356}00356\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes\ =\ []}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ shapes.append(x.shape)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00359}00359\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ x0,\ x1,\ x2,\ x3\ =\ x}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00360}00360\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ [x0,\ np.sin(3*x1),\ x2+np.sin(10*x2),\ np.sin(20*x3)*(x3-\/1)**2]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00361}00361\ \textcolor{stringliteral}{\ \ \ \ >>>}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00362}00362\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.zeros(4)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00363}00363\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ derivative(f,\ x,\ preserve\_shape=True)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00364}00364\ \textcolor{stringliteral}{\ \ \ \ >>>\ shapes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00365}00365\ \textcolor{stringliteral}{\ \ \ \ [(4,),\ (4,\ 8),\ (4,\ 2),\ (4,\ 2),\ (4,\ 2),\ (4,\ 2)]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00366}00366\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00367}00367\ \textcolor{stringliteral}{\ \ \ \ Here,\ the\ shape\ of\ \`{}\`{}x\`{}\`{}\ is\ \`{}\`{}(4,)\`{}\`{}.\ With\ \`{}\`{}preserve\_shape=True\`{}\`{},\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00368}00368\ \textcolor{stringliteral}{\ \ \ \ function\ may\ be\ called\ with\ argument\ \`{}\`{}x\`{}\`{}\ of\ shape\ \`{}\`{}(4,)\`{}\`{}\ or\ \`{}\`{}(4,\ n)\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ and\ this\ is\ what\ we\ observe.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00370}00370\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00372}00372\ \ \ \ \ \textcolor{comment}{\#\ TODO\ (followup):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00373}00373\ \ \ \ \ \textcolor{comment}{\#\ \ -\/\ investigate\ behavior\ at\ saddle\ points}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00374}00374\ \ \ \ \ \textcolor{comment}{\#\ \ -\/\ multivariate\ functions?}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00375}00375\ \ \ \ \ \textcolor{comment}{\#\ \ -\/\ relative\ steps?}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00376}00376\ \ \ \ \ \textcolor{comment}{\#\ \ -\/\ show\ example\ of\ \`{}np.vectorize`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00377}00377\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00378}00378\ \ \ \ \ res\ =\ \_derivative\_iv(f,\ x,\ args,\ tolerances,\ maxiter,\ order,\ initial\_step,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor,\ step\_direction,\ preserve\_shape,\ callback)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00380}00380\ \ \ \ \ (func,\ x,\ args,\ atol,\ rtol,\ maxiter,\ order,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00381}00381\ \ \ \ \ \ h0,\ fac,\ hdir,\ preserve\_shape,\ callback)\ =\ res}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00383}00383\ \ \ \ \ \textcolor{comment}{\#\ Initialization}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00384}00384\ \ \ \ \ \textcolor{comment}{\#\ Since\ f(x)\ (no\ step)\ is\ not\ needed\ for\ central\ differences,\ it\ may\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00385}00385\ \ \ \ \ \textcolor{comment}{\#\ possible\ to\ eliminate\ this\ function\ evaluation.\ However,\ it's\ useful\ for}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00386}00386\ \ \ \ \ \textcolor{comment}{\#\ input\ validation\ and\ standardization,\ and\ everything\ else\ is\ designed\ to}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00387}00387\ \ \ \ \ \textcolor{comment}{\#\ reduce\ function\ calls,\ so\ let's\ keep\ it\ simple.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00388}00388\ \ \ \ \ temp\ =\ eim.\_initialize(func,\ (x,),\ args,\ preserve\_shape=preserve\_shape)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00389}00389\ \ \ \ \ func,\ xs,\ fs,\ args,\ shape,\ dtype,\ xp\ =\ temp}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00391}00391\ \ \ \ \ finfo\ =\ xp.finfo(dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00392}00392\ \ \ \ \ atol\ =\ finfo.smallest\_normal\ \textcolor{keywordflow}{if}\ atol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ atol}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00393}00393\ \ \ \ \ rtol\ =\ finfo.eps**0.5\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ rtol\ \ \textcolor{comment}{\#\ keep\ same\ as\ \`{}hessian`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00394}00394\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00395}00395\ \ \ \ \ x,\ f\ =\ xs[0],\ fs[0]}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00396}00396\ \ \ \ \ df\ =\ xp.full\_like(f,\ xp.nan)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00398}00398\ \ \ \ \ \textcolor{comment}{\#\ Ideally\ we'd\ broadcast\ the\ shape\ of\ \`{}hdir`\ in\ \`{}\_elementwise\_algo\_init`,\ but}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00399}00399\ \ \ \ \ \textcolor{comment}{\#\ it's\ simpler\ to\ do\ it\ here\ than\ to\ generalize\ \`{}\_elementwise\_algo\_init`\ further.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00400}00400\ \ \ \ \ \textcolor{comment}{\#\ \`{}hdir`\ and\ \`{}x`\ are\ already\ broadcasted\ in\ \`{}\_derivative\_iv`,\ so\ we\ know}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00401}00401\ \ \ \ \ \textcolor{comment}{\#\ that\ \`{}hdir`\ can\ be\ broadcasted\ to\ the\ final\ shape.\ Same\ with\ \`{}h0`.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00402}00402\ \ \ \ \ hdir\ =\ xp.broadcast\_to(hdir,\ shape)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00403}00403\ \ \ \ \ hdir\ =\ xp.reshape(hdir,\ (-\/1,))}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00404}00404\ \ \ \ \ hdir\ =\ xp.astype(xp.sign(hdir),\ dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00405}00405\ \ \ \ \ h0\ =\ xp.broadcast\_to(h0,\ shape)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00406}00406\ \ \ \ \ h0\ =\ xp.reshape(h0,\ (-\/1,))}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00407}00407\ \ \ \ \ h0\ =\ xp.astype(h0,\ dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00408}00408\ \ \ \ \ h0\ =\ xpx.at(h0)[h0\ <=\ 0].set(xp.nan)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00410}00410\ \ \ \ \ status\ =\ xp.full\_like(x,\ eim.\_EINPROGRESS,\ dtype=xp.int32)\ \ \textcolor{comment}{\#\ in\ progress}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00411}00411\ \ \ \ \ nit,\ nfev\ =\ 0,\ 1\ \ \textcolor{comment}{\#\ one\ function\ evaluations\ performed\ above}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00412}00412\ \ \ \ \ \textcolor{comment}{\#\ Boolean\ indices\ of\ left,\ central,\ right,\ and\ (all)\ one-\/sided\ steps}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00413}00413\ \ \ \ \ il\ =\ hdir\ <\ 0}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00414}00414\ \ \ \ \ ic\ =\ hdir\ ==\ 0}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00415}00415\ \ \ \ \ ir\ =\ hdir\ >\ 0}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00416}00416\ \ \ \ \ io\ =\ il\ |\ ir}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00418}00418\ \ \ \ \ \textcolor{comment}{\#\ Most\ of\ these\ attributes\ are\ reasonably\ obvious,\ but:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00419}00419\ \ \ \ \ \textcolor{comment}{\#\ -\/\ \`{}fs`\ holds\ all\ the\ function\ values\ of\ all\ active\ \`{}x`.\ The\ zeroth}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00420}00420\ \ \ \ \ \textcolor{comment}{\#\ \ \ axis\ corresponds\ with\ active\ points\ \`{}x`,\ the\ first\ axis\ corresponds}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00421}00421\ \ \ \ \ \textcolor{comment}{\#\ \ \ with\ the\ different\ steps\ (in\ the\ order\ described\ in}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00422}00422\ \ \ \ \ \textcolor{comment}{\#\ \ \ \`{}\_derivative\_weights`).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00423}00423\ \ \ \ \ \textcolor{comment}{\#\ -\/\ \`{}terms`\ (which\ could\ probably\ use\ a\ better\ name)\ is\ half\ the\ \`{}order`,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00424}00424\ \ \ \ \ \textcolor{comment}{\#\ \ \ which\ is\ always\ even.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00425}00425\ \ \ \ \ work\ =\ \_RichResult(x=x,\ df=df,\ fs=f[:,\ xp.newaxis],\ error=xp.nan,\ h=h0,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ df\_last=xp.nan,\ error\_last=xp.nan,\ fac=fac,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ atol=atol,\ rtol=rtol,\ nit=nit,\ nfev=nfev,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ status=status,\ dtype=dtype,\ terms=(order+1)//2,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hdir=hdir,\ il=il,\ ic=ic,\ ir=ir,\ io=io,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Store\ the\ weights\ in\ an\ object\ so\ they\ can't\ get\ compressed}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Using\ RichResult\ to\ allow\ dot\ notation,\ but\ a\ dict\ would\ work}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ diff\_state=\_RichResult(central=[],\ right=[],\ fac=\textcolor{keywordtype}{None}))}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00433}00433\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00434}00434\ \ \ \ \ \textcolor{comment}{\#\ This\ is\ the\ correspondence\ between\ terms\ in\ the\ \`{}work`\ object\ and\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00435}00435\ \ \ \ \ \textcolor{comment}{\#\ final\ result.\ In\ this\ case,\ the\ mapping\ is\ trivial.\ Note\ that\ \`{}success`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00436}00436\ \ \ \ \ \textcolor{comment}{\#\ is\ prepended\ automatically.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00437}00437\ \ \ \ \ res\_work\_pairs\ =\ [(\textcolor{stringliteral}{'status'},\ \textcolor{stringliteral}{'status'}),\ (\textcolor{stringliteral}{'df'},\ \textcolor{stringliteral}{'df'}),\ (\textcolor{stringliteral}{'error'},\ \textcolor{stringliteral}{'error'}),}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{'nit'},\ \textcolor{stringliteral}{'nit'}),\ (\textcolor{stringliteral}{'nfev'},\ \textcolor{stringliteral}{'nfev'}),\ (\textcolor{stringliteral}{'x'},\ \textcolor{stringliteral}{'x'})]}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00439}00439\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00440}00440\ \ \ \ \ \textcolor{keyword}{def\ }pre\_func\_eval(work):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Determine\ the\ abscissae\ at\ which\ the\ function\ needs\ to\ be\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00442}00442\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00443}00443\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ See\ \`{}\_derivative\_weights\`{}\ for\ a\ description\ of\ the\ stencil\ (pattern}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00444}00444\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ the\ abscissae).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00445}00445\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00446}00446\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ the\ first\ iteration,\ there\ is\ only\ one\ stored\ function\ value\ in}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00447}00447\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}work.fs\`{},\ \`{}f(x)\`{},\ so\ we\ need\ to\ evaluate\ at\ \`{}order\`{}\ new\ points.\ In}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00448}00448\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ subsequent\ iterations,\ we\ evaluate\ at\ two\ new\ points.\ Note\ that}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}work.x\`{}\ is\ always\ flattened\ into\ a\ 1D\ array\ after\ broadcasting\ with}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00450}00450\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ all\ \`{}args\`{},\ so\ we\ add\ a\ new\ axis\ at\ the\ end\ and\ evaluate\ all\ point}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ in\ one\ call\ to\ the\ function.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00452}00452\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00453}00453\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ improvement:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00454}00454\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Consider\ measuring\ the\ step\ size\ actually\ taken,\ since\ \`{}\`{}(x\ +\ h)\ -\/\ x\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00455}00455\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ is\ not\ identically\ equal\ to\ \`{}h\`{}\ with\ floating\ point\ arithmetic.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00456}00456\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Adjust\ the\ step\ size\ automatically\ if\ \`{}x\`{}\ is\ too\ big\ to\ resolve\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00457}00457\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ step.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00458}00458\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ We\ could\ probably\ save\ some\ work\ if\ there\ are\ no\ central\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00459}00459\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ steps\ or\ no\ one-\/sided\ steps.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00460}00460\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ n\ =\ work.terms\ \ \textcolor{comment}{\#\ half\ the\ order}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ h\ =\ work.h[:,\ xp.newaxis]\ \ \textcolor{comment}{\#\ step\ size}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ c\ =\ work.fac\ \ \textcolor{comment}{\#\ step\ reduction\ factor}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ d\ =\ c**0.5\ \ \textcolor{comment}{\#\ square\ root\ of\ step\ reduction\ factor\ (one-\/sided\ stencil)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note\ -\/\ no\ need\ to\ be\ careful\ about\ dtypes\ until\ we\ allocate\ \`{}x\_eval`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ hc\ =\ h\ /\ c**xp.arange(n,\ dtype=work.dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ hc\ =\ xp.concat((-\/xp.flip(hc,\ axis=-\/1),\ hc),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ hc\ =\ xp.concat((-\/h,\ h),\ axis=-\/1)\ /\ c**(n-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00472}00472\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ hr\ =\ h\ /\ d**xp.arange(2*n,\ dtype=work.dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ hr\ =\ xp.concat((h,\ h/d),\ axis=-\/1)\ /\ c**(n-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00477}00477\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ n\_new\ =\ 2*n\ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0\ \textcolor{keywordflow}{else}\ 2\ \ \textcolor{comment}{\#\ number\ of\ new\ abscissae}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ x\_eval\ =\ xp.zeros((work.hdir.shape[0],\ n\_new),\ dtype=work.dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ il,\ ic,\ ir\ =\ work.il,\ work.ic,\ work.ir}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ x\_eval\ =\ xpx.at(x\_eval)[ir].set(work.x[ir][:,\ xp.newaxis]\ +\ hr[ir])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ x\_eval\ =\ xpx.at(x\_eval)[ic].set(work.x[ic][:,\ xp.newaxis]\ +\ hc[ic])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ x\_eval\ =\ xpx.at(x\_eval)[il].set(work.x[il][:,\ xp.newaxis]\ -\/\ hr[il])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x\_eval}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00486}00486\ \ \ \ \ \textcolor{keyword}{def\ }post\_func\_eval(x,\ f,\ work):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}\ Estimate\ the\ derivative\ and\ error\ from\ the\ function\ evaluations}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00488}00488\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00489}00489\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ As\ in\ \`{}pre\_func\_eval\`{}:\ in\ the\ first\ iteration,\ there\ is\ only\ one\ stored}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00490}00490\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ function\ value\ in\ \`{}work.fs\`{},\ \`{}f(x)\`{},\ so\ we\ need\ to\ add\ the\ \`{}order\`{}\ new}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ points.\ In\ subsequent\ iterations,\ we\ add\ two\ new\ points.\ The\ tricky}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ part\ is\ getting\ the\ order\ to\ match\ that\ of\ the\ weights,\ which\ is}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ described\ in\ \`{}\_derivative\_weights\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00494}00494\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00495}00495\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ improvement:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00496}00496\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Change\ the\ order\ of\ the\ weights\ (and\ steps\ in\ \`{}pre\_func\_eval\`{})\ to}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00497}00497\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ simplify\ \`{}work\_fc\`{}\ concatenation\ and\ eliminate\ \`{}fc\`{}\ concatenation.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00498}00498\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ It\ would\ be\ simple\ to\ do\ one-\/step\ Richardson\ extrapolation\ with\ \`{}df\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00499}00499\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ and\ \`{}df\_last\`{}\ to\ increase\ the\ order\ of\ the\ estimate\ and/or\ improve}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00500}00500\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ the\ error\ estimate.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00501}00501\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Process\ the\ function\ evaluations\ in\ a\ more\ numerically\ favorable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00502}00502\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ way.\ For\ instance,\ combining\ the\ pairs\ of\ central\ difference\ evals}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00503}00503\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ into\ a\ second-\/order\ approximation\ and\ using\ Richardson\ extrapolation}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00504}00504\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ to\ produce\ a\ higher\ order\ approximation\ seemed\ to\ retain\ accuracy\ up}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00505}00505\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ to\ very\ high\ order.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00506}00506\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Alternatively,\ we\ could\ use\ \`{}polyfit\`{}\ like\ Jacobi.\ An\ advantage\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00507}00507\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ fitting\ polynomial\ to\ more\ points\ than\ necessary\ is\ improved\ noise}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00508}00508\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ tolerance.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00509}00509\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ n\ =\ work.terms}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ n\_new\ =\ n\ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0\ \textcolor{keywordflow}{else}\ 1}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ il,\ ic,\ io\ =\ work.il,\ work.ic,\ work.io}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00513}00513\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Central\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}work\_fc`\ is\ *all*\ the\ points\ at\ which\ the\ function\ has\ been\ evaluated}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}fc`\ is\ the\ points\ we're\ using\ *this\ iteration*\ to\ produce\ the\ estimate}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ work\_fc\ =\ (f[ic][:,\ :n\_new],\ work.fs[ic],\ f[ic][:,\ -\/n\_new:])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ work\_fc\ =\ xp.concat(work\_fc,\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ fc\ =\ work\_fc}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ fc\ =\ (work\_fc[:,\ :n],\ work\_fc[:,\ n:n+1],\ work\_fc[:,\ -\/n:])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ fc\ =\ xp.concat(fc,\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00524}00524\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ One-\/sided\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ work\_fo\ =\ xp.concat((work.fs[io],\ f[io]),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ fo\ =\ work\_fo}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ fo\ =\ xp.concat((work\_fo[:,\ 0:1],\ work\_fo[:,\ -\/2*n:]),\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ work.fs\ =\ xp.zeros((ic.shape[0],\ work.fs.shape[-\/1]\ +\ 2*n\_new),\ dtype=work.dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ work.fs\ =\ xpx.at(work.fs)[ic].set(work\_fc)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ work.fs\ =\ xpx.at(work.fs)[io].set(work\_fo)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00535}00535\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ wc,\ wo\ =\ \_derivative\_weights(work,\ n,\ xp)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ work.df\_last\ =\ xp.asarray(work.df,\ copy=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ work.df\ =\ xpx.at(work.df)[ic].set(fc\ @\ wc\ /\ work.h[ic])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ work.df\ =\ xpx.at(work.df)[io].set(fo\ @\ wo\ /\ work.h[io])}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ work.df\ =\ xpx.at(work.df)[il].multiply(-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00541}00541\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ work.h\ /=\ work.fac}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ work.error\_last\ =\ work.error}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Simple\ error\ estimate\ -\/\ the\ difference\ in\ derivative\ estimates\ between}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ this\ iteration\ and\ the\ last.\ This\ is\ typically\ conservative\ because\ if}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ convergence\ has\ begin,\ the\ true\ error\ is\ much\ closer\ to\ the\ difference}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ between\ the\ current\ estimate\ and\ the\ *next*\ error\ estimate.\ However,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ could\ use\ Richarson\ extrapolation\ to\ produce\ an\ error\ estimate\ that}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ one\ order\ higher,\ and\ take\ the\ difference\ between\ that\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}work.df`\ (which\ would\ just\ be\ constant\ factor\ that\ depends\ on\ \`{}fac`.)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ work.error\ =\ xp.abs(work.df\ -\/\ work.df\_last)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00552}00552\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00553}00553\ \ \ \ \ \textcolor{keyword}{def\ }check\_termination(work):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Terminate\ due\ to\ convergence,\ non-\/finite\ values,\ or\ error\ increase"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ stop\ =\ xp.astype(xp.zeros\_like(work.df),\ xp.bool)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00556}00556\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ i\ =\ work.error\ <\ work.atol\ +\ work.rtol*abs(work.df)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ work.status\ =\ xpx.at(work.status)[i].set(eim.\_ECONVERGED)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ stop\ =\ xpx.at(stop)[i].set(\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00560}00560\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ work.nit\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ \string~((xp.isfinite(work.x)\ \&\ xp.isfinite(work.df))\ |\ stop)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ work.df\ =\ xpx.at(work.df)[i].set(xp.nan)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ work.status\ =\ xpx.at(work.status)[i].set(eim.\_EVALUEERR)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ stop\ =\ xpx.at(stop)[i].set(\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00566}00566\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ With\ infinite\ precision,\ there\ is\ a\ step\ size\ below\ which}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ all\ smaller\ step\ sizes\ will\ reduce\ the\ error.\ But\ in\ floating\ point}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ arithmetic,\ catastrophic\ cancellation\ will\ begin\ to\ cause\ the\ error}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ increase\ again.\ This\ heuristic\ tries\ to\ avoid\ step\ sizes\ that\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ too\ small.\ There\ may\ be\ more\ theoretically\ sound\ approaches\ for}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ detecting\ a\ step\ size\ that\ minimizes\ the\ total\ error,\ but\ this}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ heuristic\ seems\ simple\ and\ effective.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ i\ =\ (work.error\ >\ work.error\_last*10)\ \&\ \string~stop}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ work.status\ =\ xpx.at(work.status)[i].set(\_EERRORINCREASE)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ stop\ =\ xpx.at(stop)[i].set(\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00577}00577\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ stop}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00579}00579\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00580}00580\ \ \ \ \ \textcolor{keyword}{def\ }post\_termination\_check(work):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00583}00583\ \ \ \ \ \textcolor{keyword}{def\ }customize\_result(res,\ shape):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ shape}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00586}00586\ \ \ \ \ \textcolor{keywordflow}{return}\ eim.\_loop(work,\ callback,\ shape,\ maxiter,\ func,\ args,\ dtype,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pre\_func\_eval,\ post\_func\_eval,\ check\_termination,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ post\_termination\_check,\ customize\_result,\ res\_work\_pairs,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xp,\ preserve\_shape)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00590}00590\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00591}00591\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00592}00592\ \textcolor{keyword}{def\ }\_derivative\_weights(work,\ n,\ xp):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00593}00593\ \ \ \ \ \textcolor{comment}{\#\ This\ produces\ the\ weights\ of\ the\ finite\ difference\ formula\ for\ a\ given}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00594}00594\ \ \ \ \ \textcolor{comment}{\#\ stencil.\ In\ experiments,\ use\ of\ a\ second-\/order\ central\ difference\ formula}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00595}00595\ \ \ \ \ \textcolor{comment}{\#\ with\ Richardson\ extrapolation\ was\ more\ accurate\ numerically,\ but\ it\ was}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00596}00596\ \ \ \ \ \textcolor{comment}{\#\ more\ complicated,\ and\ it\ would\ have\ become\ even\ more\ complicated\ when}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00597}00597\ \ \ \ \ \textcolor{comment}{\#\ adding\ support\ for\ one-\/sided\ differences.\ However,\ now\ that\ all\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00598}00598\ \ \ \ \ \textcolor{comment}{\#\ function\ evaluation\ values\ are\ stored,\ they\ can\ be\ processed\ in\ whatever}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00599}00599\ \ \ \ \ \textcolor{comment}{\#\ way\ is\ desired\ to\ produce\ the\ derivative\ estimate.\ We\ leave\ alternative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00600}00600\ \ \ \ \ \textcolor{comment}{\#\ approaches\ to\ future\ work.\ To\ be\ more\ self-\/contained,\ here\ is\ the\ theory}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00601}00601\ \ \ \ \ \textcolor{comment}{\#\ for\ deriving\ the\ weights\ below.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00602}00602\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00603}00603\ \ \ \ \ \textcolor{comment}{\#\ Recall\ that\ the\ Taylor\ expansion\ of\ a\ univariate,\ scalar-\/values\ function}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00604}00604\ \ \ \ \ \textcolor{comment}{\#\ about\ a\ point\ \`{}x`\ may\ be\ expressed\ as:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00605}00605\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ f(x\ +\ h)\ \ =\ \ \ \ \ f(x)\ +\ f'(x)*h\ +\ f''(x)/2!*h**2\ \ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00606}00606\ \ \ \ \ \textcolor{comment}{\#\ Suppose\ we\ evaluate\ f(x),\ f(x+h),\ and\ f(x-\/h).\ \ We\ have:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00607}00607\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ f(x)\ \ \ \ \ \ =\ \ \ \ \ f(x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00608}00608\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ f(x\ +\ h)\ \ =\ \ \ \ \ f(x)\ +\ f'(x)*h\ +\ f''(x)/2!*h**2\ \ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00609}00609\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ f(x\ -\/\ h)\ \ =\ \ \ \ \ f(x)\ -\/\ f'(x)*h\ +\ f''(x)/2!*h**2\ \ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00610}00610\ \ \ \ \ \textcolor{comment}{\#\ We\ can\ solve\ for\ weights\ \`{}wi`\ such\ that:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00611}00611\ \ \ \ \ \textcolor{comment}{\#\ \ \ w1*f(x)\ \ \ \ \ \ =\ w1*(f(x))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00612}00612\ \ \ \ \ \textcolor{comment}{\#\ +\ w2*f(x\ +\ h)\ \ =\ w2*(f(x)\ +\ f'(x)*h\ +\ f''(x)/2!*h**2)\ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00613}00613\ \ \ \ \ \textcolor{comment}{\#\ +\ w3*f(x\ -\/\ h)\ \ =\ w3*(f(x)\ -\/\ f'(x)*h\ +\ f''(x)/2!*h**2)\ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00614}00614\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ =\ \ \ \ \ 0\ \ \ \ +\ f'(x)*h\ +\ 0\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ O(h**3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00615}00615\ \ \ \ \ \textcolor{comment}{\#\ Then}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00616}00616\ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ f'(x)\ \string~\ (w1*f(x)\ +\ w2*f(x+h)\ +\ w3*f(x-\/h))/h}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00617}00617\ \ \ \ \ \textcolor{comment}{\#\ is\ a\ finite\ difference\ derivative\ approximation\ with\ error\ O(h**2),}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00618}00618\ \ \ \ \ \textcolor{comment}{\#\ and\ so\ it\ is\ said\ to\ be\ a\ "{}second-\/order"{}\ approximation.\ Under\ certain}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00619}00619\ \ \ \ \ \textcolor{comment}{\#\ conditions\ (e.g.\ well-\/behaved\ function,\ \`{}h`\ sufficiently\ small),\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00620}00620\ \ \ \ \ \textcolor{comment}{\#\ error\ in\ the\ approximation\ will\ decrease\ with\ h**2;\ that\ is,\ if\ \`{}h`\ is}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00621}00621\ \ \ \ \ \textcolor{comment}{\#\ reduced\ by\ a\ factor\ of\ 2,\ the\ error\ is\ reduced\ by\ a\ factor\ of\ 4.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00622}00622\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00623}00623\ \ \ \ \ \textcolor{comment}{\#\ By\ default,\ we\ use\ eighth-\/order\ formulae.\ Our\ central-\/difference\ formula}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00624}00624\ \ \ \ \ \textcolor{comment}{\#\ uses\ abscissae:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00625}00625\ \ \ \ \ \textcolor{comment}{\#\ \ \ x-\/h/c**3,\ x-\/h/c**2,\ x-\/h/c,\ x-\/h,\ x,\ x+h,\ x+h/c,\ x+h/c**2,\ x+h/c**3}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00626}00626\ \ \ \ \ \textcolor{comment}{\#\ where\ \`{}c`\ is\ the\ step\ factor.\ (Typically,\ the\ step\ factor\ is\ greater\ than}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00627}00627\ \ \ \ \ \textcolor{comment}{\#\ one,\ so\ the\ outermost\ points\ -\/\ as\ written\ above\ -\/\ are\ actually\ closest\ to}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00628}00628\ \ \ \ \ \textcolor{comment}{\#\ \`{}x`.)\ This\ "{}stencil"{}\ is\ chosen\ so\ that\ each\ iteration,\ the\ step\ can\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00629}00629\ \ \ \ \ \textcolor{comment}{\#\ reduced\ by\ the\ factor\ \`{}c`,\ and\ most\ of\ the\ function\ evaluations\ can\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00630}00630\ \ \ \ \ \textcolor{comment}{\#\ reused\ with\ the\ new\ step\ size.\ For\ example,\ in\ the\ next\ iteration,\ we}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00631}00631\ \ \ \ \ \textcolor{comment}{\#\ will\ have:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00632}00632\ \ \ \ \ \textcolor{comment}{\#\ \ \ x-\/h/c**4,\ x-\/h/c**3,\ x-\/h/c**2,\ x-\/h/c,\ x,\ x+h/c,\ x+h/c**2,\ x+h/c**3,\ x+h/c**4}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00633}00633\ \ \ \ \ \textcolor{comment}{\#\ We\ do\ not\ reuse\ \`{}x-\/h`\ and\ \`{}x+h`\ for\ the\ new\ derivative\ estimate.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00634}00634\ \ \ \ \ \textcolor{comment}{\#\ While\ this\ would\ increase\ the\ order\ of\ the\ formula\ and\ thus\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00635}00635\ \ \ \ \ \textcolor{comment}{\#\ theoretical\ convergence\ rate,\ it\ is\ also\ less\ stable\ numerically.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00636}00636\ \ \ \ \ \textcolor{comment}{\#\ (As\ noted\ above,\ there\ are\ other\ ways\ of\ processing\ the\ values\ that\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00637}00637\ \ \ \ \ \textcolor{comment}{\#\ more\ stable.\ Thus,\ even\ now\ we\ store\ \`{}f(x-\/h)`\ and\ \`{}f(x+h)`\ in\ \`{}work.fs`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00638}00638\ \ \ \ \ \textcolor{comment}{\#\ to\ simplify\ future\ development\ of\ this\ sort\ of\ improvement.)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00639}00639\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00640}00640\ \ \ \ \ \textcolor{comment}{\#\ The\ (right)\ one-\/sided\ formula\ is\ produced\ similarly\ using\ abscissae}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00641}00641\ \ \ \ \ \textcolor{comment}{\#\ \ \ x,\ x+h,\ x+h/d,\ x+h/d**2,\ ...,\ x+h/d**6,\ x+h/d**7,\ x+h/d**7}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00642}00642\ \ \ \ \ \textcolor{comment}{\#\ where\ \`{}d`\ is\ the\ square\ root\ of\ \`{}c`.\ (The\ left\ one-\/sided\ formula\ simply}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00643}00643\ \ \ \ \ \textcolor{comment}{\#\ uses\ -\/h.)\ When\ the\ step\ size\ is\ reduced\ by\ factor\ \`{}c\ =\ d**2`,\ we\ have}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00644}00644\ \ \ \ \ \textcolor{comment}{\#\ abscissae:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00645}00645\ \ \ \ \ \textcolor{comment}{\#\ \ \ x,\ x+h/d**2,\ x+h/d**3...,\ x+h/d**8,\ x+h/d**9,\ x+h/d**9}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00646}00646\ \ \ \ \ \textcolor{comment}{\#\ \`{}d`\ is\ chosen\ as\ the\ square\ root\ of\ \`{}c`\ so\ that\ the\ rate\ of\ the\ step-\/size}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00647}00647\ \ \ \ \ \textcolor{comment}{\#\ reduction\ is\ the\ same\ per\ iteration\ as\ in\ the\ central\ difference\ case.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00648}00648\ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ because\ the\ central\ difference\ formulas\ are\ inherently\ of\ even}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00649}00649\ \ \ \ \ \textcolor{comment}{\#\ order,\ for\ simplicity,\ we\ use\ only\ even-\/order\ formulas\ for\ one-\/sided}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00650}00650\ \ \ \ \ \textcolor{comment}{\#\ differences,\ too.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00652}00652\ \ \ \ \ \textcolor{comment}{\#\ It's\ possible\ for\ the\ user\ to\ specify\ \`{}fac`\ in,\ say,\ double\ precision\ but}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00653}00653\ \ \ \ \ \textcolor{comment}{\#\ \`{}x`\ and\ \`{}args`\ in\ single\ precision.\ \`{}fac`\ gets\ converted\ to\ single}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00654}00654\ \ \ \ \ \textcolor{comment}{\#\ precision,\ but\ we\ should\ always\ use\ double\ precision\ for\ the\ intermediate}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00655}00655\ \ \ \ \ \textcolor{comment}{\#\ calculations\ here\ to\ avoid\ additional\ error\ in\ the\ weights.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00656}00656\ \ \ \ \ fac\ =\ float(work.fac)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00657}00657\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00658}00658\ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ if\ the\ user\ switches\ back\ to\ floating\ point\ precision\ with}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00659}00659\ \ \ \ \ \textcolor{comment}{\#\ \`{}x`\ and\ \`{}args`,\ then\ \`{}fac`\ will\ not\ necessarily\ equal\ the\ (lower}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00660}00660\ \ \ \ \ \textcolor{comment}{\#\ precision)\ cached\ \`{}\_derivative\_weights.fac`,\ and\ the\ weights\ will}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00661}00661\ \ \ \ \ \textcolor{comment}{\#\ need\ to\ be\ recalculated.\ This\ could\ be\ fixed,\ but\ it's\ late,\ and\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00662}00662\ \ \ \ \ \textcolor{comment}{\#\ low\ consequence.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00663}00663\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00664}00664\ \ \ \ \ diff\_state\ =\ work.diff\_state}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00665}00665\ \ \ \ \ \textcolor{keywordflow}{if}\ fac\ !=\ diff\_state.fac:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ diff\_state.central\ =\ []}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ diff\_state.right\ =\ []}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ diff\_state.fac\ =\ fac}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00669}00669\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00670}00670\ \ \ \ \ \textcolor{keywordflow}{if}\ len(diff\_state.central)\ !=\ 2*n\ +\ 1:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Central\ difference\ weights.\ Consider\ refactoring\ this;\ it\ could}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ probably\ be\ more\ compact.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ Using\ NumPy\ here\ is\ OK;\ we\ convert\ to\ xp-\/type\ at\ the\ end}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ i\ =\ np.arange(-\/n,\ n\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ p\ =\ np.abs(i)\ -\/\ 1.\ \ \textcolor{comment}{\#\ center\ point\ has\ power\ \`{}p`\ -\/1,\ but\ sign\ \`{}s`\ is\ 0}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ s\ =\ np.sign(i)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00677}00677\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ h\ =\ s\ /\ fac\ **\ p}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ A\ =\ np.vander(h,\ increasing=\textcolor{keyword}{True}).T}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ b\ =\ np.zeros(2*n\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ b[1]\ =\ 1}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ weights\ =\ np.linalg.solve(A,\ b)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00683}00683\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Enforce\ identities\ to\ improve\ accuracy}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ weights[n]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(n):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ weights[-\/i-\/1]\ =\ -\/weights[i]}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00688}00688\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cache\ the\ weights.\ We\ only\ need\ to\ calculate\ them\ once\ unless}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ step\ factor\ changes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ diff\_state.central\ =\ weights}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00692}00692\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ One-\/sided\ difference\ weights.\ The\ left\ one-\/sided\ weights\ (with}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ negative\ steps)\ are\ simply\ the\ negative\ of\ the\ right\ one-\/sided}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ weights,\ so\ no\ need\ to\ compute\ them\ separately.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ i\ =\ np.arange(2*n\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ p\ =\ i\ -\/\ 1.}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ s\ =\ np.sign(i)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00699}00699\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ h\ =\ s\ /\ np.sqrt(fac)\ **\ p}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ A\ =\ np.vander(h,\ increasing=\textcolor{keyword}{True}).T}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ b\ =\ np.zeros(2\ *\ n\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ b[1]\ =\ 1}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ weights\ =\ np.linalg.solve(A,\ b)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00705}00705\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ diff\_state.right\ =\ weights}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00707}00707\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00708}00708\ \ \ \ \ \textcolor{keywordflow}{return}\ (xp.asarray(diff\_state.central,\ dtype=work.dtype),}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ xp.asarray(diff\_state.right,\ dtype=work.dtype))}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00710}00710\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00711}00711\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00712}00712\ \textcolor{keyword}{def\ }jacobian(f,\ x,\ *,\ tolerances=None,\ maxiter=10,\ order=8,\ initial\_step=0.5,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor=2.0,\ step\_direction=0):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00714}00714\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}Evaluate\ the\ Jacobian\ of\ a\ function\ numerically.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00715}00715\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00716}00716\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00717}00717\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00718}00718\ \textcolor{stringliteral}{\ \ \ \ f\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00719}00719\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ whose\ Jacobian\ is\ desired.\ The\ signature\ must\ be::}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00720}00720\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00721}00721\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ f(xi:\ ndarray)\ -\/>\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00722}00722\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00723}00723\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ each\ element\ of\ \`{}\`{}xi\`{}\`{}\ is\ a\ finite\ real.\ If\ the\ function\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00724}00724\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ differentiated\ accepts\ additional\ arguments,\ wrap\ it\ (e.g.\ using}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00725}00725\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}functools.partial\`{}\ or\ \`{}\`{}lambda\`{}\`{})\ and\ pass\ the\ wrapped\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00726}00726\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ into\ \`{}jacobian\`{}.\ \`{}f\`{}\ must\ not\ mutate\ the\ array\ \`{}\`{}xi\`{}\`{}.\ See\ Notes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00727}00727\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ regarding\ vectorization\ and\ the\ dimensionality\ of\ the\ input\ and\ output.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00728}00728\ \textcolor{stringliteral}{\ \ \ \ x\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00729}00729\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Points\ at\ which\ to\ evaluate\ the\ Jacobian.\ Must\ have\ at\ least\ one\ dimension.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00730}00730\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ See\ Notes\ regarding\ the\ dimensionality\ and\ vectorization.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00731}00731\ \textcolor{stringliteral}{\ \ \ \ tolerances\ :\ dictionary\ of\ floats,\ optional}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00732}00732\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Absolute\ and\ relative\ tolerances.\ Valid\ keys\ of\ the\ dictionary\ are:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00733}00733\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00734}00734\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}atol\`{}\`{}\ -\/\ absolute\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00735}00735\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}rtol\`{}\`{}\ -\/\ relative\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00736}00736\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00737}00737\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Iteration\ will\ stop\ when\ \`{}\`{}res.error\ <\ atol\ +\ rtol\ *\ abs(res.df)\`{}\`{}.\ The\ default}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00738}00738\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}atol\`{}\ is\ the\ smallest\ normal\ number\ of\ the\ appropriate\ dtype,\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00739}00739\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ default\ \`{}rtol\`{}\ is\ the\ square\ root\ of\ the\ precision\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00740}00740\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ appropriate\ dtype.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00741}00741\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int,\ default:\ 10}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00742}00742\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ iterations\ of\ the\ algorithm\ to\ perform.\ See}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00743}00743\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Notes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00744}00744\ \textcolor{stringliteral}{\ \ \ \ order\ :\ int,\ default:\ 8}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00745}00745\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (positive\ integer)\ order\ of\ the\ finite\ difference\ formula\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00746}00746\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ used.\ Odd\ integers\ will\ be\ rounded\ up\ to\ the\ next\ even\ integer.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00747}00747\ \textcolor{stringliteral}{\ \ \ \ initial\_step\ :\ float\ array\_like,\ default:\ 0.5}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00748}00748\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (absolute)\ initial\ step\ size\ for\ the\ finite\ difference\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00749}00749\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ approximation.\ Must\ be\ broadcastable\ with\ \`{}x\`{}\ and\ \`{}step\_direction\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00750}00750\ \textcolor{stringliteral}{\ \ \ \ step\_factor\ :\ float,\ default:\ 2.0}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00751}00751\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ factor\ by\ which\ the\ step\ size\ is\ *reduced*\ in\ each\ iteration;\ i.e.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00752}00752\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ step\ size\ in\ iteration\ 1\ is\ \`{}\`{}initial\_step/step\_factor\`{}\`{}.\ If}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00753}00753\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}step\_factor\ <\ 1\`{}\`{},\ subsequent\ steps\ will\ be\ greater\ than\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00754}00754\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ step;\ this\ may\ be\ useful\ if\ steps\ smaller\ than\ some\ threshold\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00755}00755\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ undesirable\ (e.g.\ due\ to\ subtractive\ cancellation\ error).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00756}00756\ \textcolor{stringliteral}{\ \ \ \ step\_direction\ :\ integer\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00757}00757\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ array\ representing\ the\ direction\ of\ the\ finite\ difference\ steps\ (e.g.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00758}00758\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ for\ use\ when\ \`{}x\`{}\ lies\ near\ to\ the\ boundary\ of\ the\ domain\ of\ the\ function.)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00759}00759\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Must\ be\ broadcastable\ with\ \`{}x\`{}\ and\ \`{}initial\_step\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00760}00760\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Where\ 0\ (default),\ central\ differences\ are\ used;\ where\ negative\ (e.g.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00761}00761\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/1),\ steps\ are\ non-\/positive;\ and\ where\ positive\ (e.g.\ 1),\ all\ steps\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00762}00762\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ non-\/negative.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00763}00763\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00764}00764\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00765}00765\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00766}00766\ \textcolor{stringliteral}{\ \ \ \ res\ :\ \_RichResult}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00767}00767\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ object\ similar\ to\ an\ instance\ of\ \`{}scipy.optimize.OptimizeResult\`{}\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00768}00768\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ following\ attributes.\ The\ descriptions\ are\ written\ as\ though\ the\ values\ will}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00769}00769\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ scalars;\ however,\ if\ \`{}f\`{}\ returns\ an\ array,\ the\ outputs\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00770}00770\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arrays\ of\ the\ same\ shape.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00771}00771\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00772}00772\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ success\ :\ bool\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00773}00773\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}True\`{}\`{}\ where\ the\ algorithm\ terminated\ successfully\ (status\ \`{}\`{}0\`{}\`{});}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00774}00774\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00775}00775\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ status\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00776}00776\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ integer\ representing\ the\ exit\ status\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00777}00777\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00778}00778\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}0\`{}\`{}\ :\ The\ algorithm\ converged\ to\ the\ specified\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00779}00779\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/1\`{}\`{}\ :\ The\ error\ estimate\ increased,\ so\ iteration\ was\ terminated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00780}00780\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/2\`{}\`{}\ :\ The\ maximum\ number\ of\ iterations\ was\ reached.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00781}00781\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/3\`{}\`{}\ :\ A\ non-\/finite\ value\ was\ encountered.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00782}00782\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00783}00783\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ df\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ Jacobian\ of\ \`{}f\`{}\ at\ \`{}x\`{},\ if\ the\ algorithm\ terminated}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00785}00785\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ successfully.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00786}00786\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00787}00787\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ error:\ the\ magnitude\ of\ the\ difference\ between}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00788}00788\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ current\ estimate\ of\ the\ Jacobian\ and\ the\ estimate\ in\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00789}00789\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ previous\ iteration.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00790}00790\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nit\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00791}00791\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ iterations\ of\ the\ algorithm\ that\ were\ performed.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00792}00792\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nfev\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00793}00793\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00794}00794\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00795}00795\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Each\ element\ of\ an\ attribute\ is\ associated\ with\ the\ corresponding}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00796}00796\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ element\ of\ \`{}df\`{}.\ For\ instance,\ element\ \`{}\`{}i\`{}\`{}\ of\ \`{}nfev\`{}\ is\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00797}00797\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated\ for\ the\ sake\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00798}00798\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ computing\ element\ \`{}\`{}i\`{}\`{}\ of\ \`{}df\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00799}00799\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00800}00800\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00801}00801\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00802}00802\ \textcolor{stringliteral}{\ \ \ \ derivative,\ hessian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00803}00803\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00804}00804\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00805}00805\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00806}00806\ \textcolor{stringliteral}{\ \ \ \ Suppose\ we\ wish\ to\ evaluate\ the\ Jacobian\ of\ a\ function}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00807}00807\ \textcolor{stringliteral}{\ \ \ \ :math:\`{}f:\ \(\backslash\)mathbf\{R\}\string^m\ \(\backslash\)rightarrow\ \(\backslash\)mathbf\{R\}\string^n\`{}.\ Assign\ to\ variables}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00808}00808\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}m\`{}\`{}\ and\ \`{}\`{}n\`{}\`{}\ the\ positive\ integer\ values\ of\ :math:\`{}m\`{}\ and\ :math:\`{}n\`{},}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00809}00809\ \textcolor{stringliteral}{\ \ \ \ respectively,\ and\ let\ \`{}\`{}...\`{}\`{}\ represent\ an\ arbitrary\ tuple\ of\ integers.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00810}00810\ \textcolor{stringliteral}{\ \ \ \ If\ we\ wish\ to\ evaluate\ the\ Jacobian\ at\ a\ single\ point,\ then:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00811}00811\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00812}00812\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}x\`{}\ must\ be\ an\ array\ of\ shape\ \`{}\`{}(m,)\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00813}00813\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}f\`{}\ must\ be\ vectorized\ to\ accept\ an\ array\ of\ shape\ \`{}\`{}(m,\ ...)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00814}00814\ \textcolor{stringliteral}{\ \ \ \ \ \ The\ first\ axis\ represents\ the\ :math:\`{}m\`{}\ inputs\ of\ :math:\`{}f\`{};\ the\ remainder}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00815}00815\ \textcolor{stringliteral}{\ \ \ \ \ \ are\ for\ evaluating\ the\ function\ at\ multiple\ points\ in\ a\ single\ call.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00816}00816\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}f\`{}\ must\ return\ an\ array\ of\ shape\ \`{}\`{}(n,\ ...)\`{}\`{}.\ The\ first}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00817}00817\ \textcolor{stringliteral}{\ \ \ \ \ \ axis\ represents\ the\ :math:\`{}n\`{}\ outputs\ of\ :math:\`{}f\`{};\ the\ remainder}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00818}00818\ \textcolor{stringliteral}{\ \ \ \ \ \ are\ for\ the\ result\ of\ evaluating\ the\ function\ at\ multiple\ points.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00819}00819\ \textcolor{stringliteral}{\ \ \ \ -\/\ attribute\ \`{}\`{}df\`{}\`{}\ of\ the\ result\ object\ will\ be\ an\ array\ of\ shape\ \`{}\`{}(n,\ m)\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00820}00820\ \textcolor{stringliteral}{\ \ \ \ \ \ the\ Jacobian.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00821}00821\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00822}00822\ \textcolor{stringliteral}{\ \ \ \ This\ function\ is\ also\ vectorized\ in\ the\ sense\ that\ the\ Jacobian\ can\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00823}00823\ \textcolor{stringliteral}{\ \ \ \ evaluated\ at\ \`{}\`{}k\`{}\`{}\ points\ in\ a\ single\ call.\ In\ this\ case,\ \`{}x\`{}\ would\ be\ an}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00824}00824\ \textcolor{stringliteral}{\ \ \ \ array\ of\ shape\ \`{}\`{}(m,\ k)\`{}\`{},\ \`{}f\`{}\ would\ accept\ an\ array\ of\ shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00825}00825\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}(m,\ k,\ ...)\`{}\`{}\ and\ return\ an\ array\ of\ shape\ \`{}\`{}(n,\ k,\ ...)\`{}\`{},\ and\ the\ \`{}\`{}df\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00826}00826\ \textcolor{stringliteral}{\ \ \ \ attribute\ of\ the\ result\ would\ have\ shape\ \`{}\`{}(n,\ m,\ k)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00827}00827\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00828}00828\ \textcolor{stringliteral}{\ \ \ \ Suppose\ the\ desired\ callable\ \`{}\`{}f\_not\_vectorized\`{}\`{}\ is\ not\ vectorized;\ it\ can}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00829}00829\ \textcolor{stringliteral}{\ \ \ \ only\ accept\ an\ array\ of\ shape\ \`{}\`{}(m,)\`{}\`{}.\ A\ simple\ solution\ to\ satisfy\ the\ required}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00830}00830\ \textcolor{stringliteral}{\ \ \ \ interface\ is\ to\ wrap\ \`{}\`{}f\_not\_vectorized\`{}\`{}\ as\ follows::}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00831}00831\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00832}00832\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00833}00833\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ np.apply\_along\_axis(f\_not\_vectorized,\ axis=0,\ arr=x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00834}00834\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00835}00835\ \textcolor{stringliteral}{\ \ \ \ Alternatively,\ suppose\ the\ desired\ callable\ \`{}\`{}f\_vec\_q\`{}\`{}\ is\ vectorized,\ but}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00836}00836\ \textcolor{stringliteral}{\ \ \ \ only\ for\ 2-\/D\ arrays\ of\ shape\ \`{}\`{}(m,\ q)\`{}\`{}.\ To\ satisfy\ the\ required\ interface,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00837}00837\ \textcolor{stringliteral}{\ \ \ \ consider::}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00838}00838\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00839}00839\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00840}00840\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ m,\ batch\ =\ x.shape[0],\ x.shape[1:]\ \ \#\ x.shape\ is\ (m,\ ...)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00841}00841\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ x\ =\ np.reshape(x,\ (m,\ -\/1))\ \ \#\ \`{}-\/1\`{}\ is\ short\ for\ q\ =\ prod(batch)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00842}00842\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ res\ =\ f\_vec\_q(x)\ \ \#\ pass\ shape\ (m,\ q)\ to\ function}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00843}00843\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ n\ =\ res.shape[0]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00844}00844\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ return\ np.reshape(res,\ (n,)\ +\ batch)\ \ \#\ return\ shape\ (n,\ ...)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00845}00845\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00846}00846\ \textcolor{stringliteral}{\ \ \ \ Then\ pass\ the\ wrapped\ callable\ \`{}\`{}f\`{}\`{}\ as\ the\ first\ argument\ of\ \`{}jacobian\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00847}00847\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00848}00848\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00849}00849\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00850}00850\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Jacobian\ matrix\ and\ determinant,\ *Wikipedia*,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00851}00851\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Jacobian\_matrix\_and\_determinant}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00852}00852\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00853}00853\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00854}00854\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00855}00855\ \textcolor{stringliteral}{\ \ \ \ The\ Rosenbrock\ function\ maps\ from\ :math:\`{}\(\backslash\)mathbf\{R\}\string^m\ \(\backslash\)rightarrow\ \(\backslash\)mathbf\{R\}\`{};}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00856}00856\ \textcolor{stringliteral}{\ \ \ \ the\ SciPy\ implementation\ \`{}scipy.optimize.rosen\`{}\ is\ vectorized\ to\ accept\ an}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00857}00857\ \textcolor{stringliteral}{\ \ \ \ array\ of\ shape\ \`{}\`{}(m,\ p)\`{}\`{}\ and\ return\ an\ array\ of\ shape\ \`{}\`{}p\`{}\`{}.\ Suppose\ we\ wish}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00858}00858\ \textcolor{stringliteral}{\ \ \ \ to\ evaluate\ the\ Jacobian\ (AKA\ the\ gradient\ because\ the\ function\ returns\ a\ scalar)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00859}00859\ \textcolor{stringliteral}{\ \ \ \ at\ \`{}\`{}[0.5,\ 0.5,\ 0.5]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00860}00860\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00861}00861\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00862}00862\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.differentiate\ import\ jacobian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00863}00863\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.optimize\ import\ rosen,\ rosen\_der}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00864}00864\ \textcolor{stringliteral}{\ \ \ \ >>>\ m\ =\ 3}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00865}00865\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.full(m,\ 0.5)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00866}00866\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ jacobian(rosen,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00867}00867\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ rosen\_der(x)\ \ \#\ reference\ value\ of\ the\ gradient}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00868}00868\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.df,\ ref}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00869}00869\ \textcolor{stringliteral}{\ \ \ \ (array([-\/51.,\ \ -\/1.,\ \ 50.]),\ array([-\/51.,\ \ -\/1.,\ \ 50.]))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00870}00870\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00871}00871\ \textcolor{stringliteral}{\ \ \ \ As\ an\ example\ of\ a\ function\ with\ multiple\ outputs,\ consider\ Example\ 4}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00872}00872\ \textcolor{stringliteral}{\ \ \ \ from\ [1]\_.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00873}00873\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00874}00874\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ f(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00875}00875\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ x1,\ x2,\ x3\ =\ x}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00876}00876\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ return\ [x1,\ 5*x3,\ 4*x2**2\ -\/\ 2*x3,\ x3*np.sin(x1)]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00877}00877\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00878}00878\ \textcolor{stringliteral}{\ \ \ \ The\ true\ Jacobian\ is\ given\ by:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00879}00879\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00880}00880\ \textcolor{stringliteral}{\ \ \ \ >>>\ def\ df(x):}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00881}00881\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ x1,\ x2,\ x3\ =\ x}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00882}00882\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ one\ =\ np.ones\_like(x1)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00883}00883\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ return\ [[one,\ 0*one,\ 0*one],}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00884}00884\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0*one,\ 0*one,\ 5*one],}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00885}00885\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0*one,\ 8*x2,\ -\/2*one],}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00886}00886\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [x3*np.cos(x1),\ 0*one,\ np.sin(x1)]]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00887}00887\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00888}00888\ \textcolor{stringliteral}{\ \ \ \ Evaluate\ the\ Jacobian\ at\ an\ arbitrary\ point.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00889}00889\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00890}00890\ \textcolor{stringliteral}{\ \ \ \ >>>\ rng\ =\ np.random.default\_rng(389252938452)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00891}00891\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ rng.random(size=3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00892}00892\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ jacobian(f,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00893}00893\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ df(x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00894}00894\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.df.shape\ ==\ (4,\ 3)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00895}00895\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00896}00896\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.df,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00897}00897\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00898}00898\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00899}00899\ \textcolor{stringliteral}{\ \ \ \ Evaluate\ the\ Jacobian\ at\ 10\ arbitrary\ points\ in\ a\ single\ call.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00900}00900\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00901}00901\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ rng.random(size=(3,\ 10))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00902}00902\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ jacobian(f,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00903}00903\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ df(x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00904}00904\ \textcolor{stringliteral}{\ \ \ \ >>>\ res.df.shape\ ==\ (4,\ 3,\ 10)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00905}00905\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00906}00906\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.df,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00907}00907\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00908}00908\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00909}00909\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00910}00910\ \ \ \ \ xp\ =\ array\_namespace(x)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00911}00911\ \ \ \ \ x0\ =\ xp\_promote(x,\ force\_floating=\textcolor{keyword}{True},\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00912}00912\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00913}00913\ \ \ \ \ \textcolor{keywordflow}{if}\ x0.ndim\ <\ 1:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{"{}Argument\ \`{}x`\ must\ be\ at\ least\ 1-\/D."{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(message)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00916}00916\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00917}00917\ \ \ \ \ m\ =\ x0.shape[0]}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00918}00918\ \ \ \ \ i\ =\ xp.arange(m)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00919}00919\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00920}00920\ \ \ \ \ \textcolor{keyword}{def\ }wrapped(x):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ p\ =\ ()\ \textcolor{keywordflow}{if}\ x.ndim\ ==\ x0.ndim\ \textcolor{keywordflow}{else}\ (x.shape[-\/1],)\ \ \textcolor{comment}{\#\ number\ of\ abscissae}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00922}00922\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ new\_shape\ =\ (m,\ m)\ +\ x0.shape[1:]\ +\ p}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ xph\ =\ xp.expand\_dims(x0,\ axis=1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ x.ndim\ !=\ x0.ndim:}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ \ \ \ \ xph\ =\ xp.expand\_dims(xph,\ axis=-\/1)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00927}00927\ \ \ \ \ \ \ \ \ xph\ =\ xp\_copy(xp.broadcast\_to(xph,\ new\_shape),\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00928}00928\ \ \ \ \ \ \ \ \ xph\ =\ xpx.at(xph)[i,\ i].set(x)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f(xph)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00930}00930\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00931}00931\ \ \ \ \ res\ =\ derivative(wrapped,\ x,\ tolerances=tolerances,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ maxiter=maxiter,\ order=order,\ initial\_step=initial\_step,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor=step\_factor,\ preserve\_shape=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_direction=step\_direction)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00935}00935\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00936}00936\ \ \ \ \ del\ res.x\ \ \textcolor{comment}{\#\ the\ user\ knows\ \`{}x`,\ and\ the\ way\ it\ gets\ broadcasted\ is\ meaningless\ here}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00937}00937\ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00938}00938\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00939}00939\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00940}00940\ \textcolor{keyword}{def\ }hessian(f,\ x,\ *,\ tolerances=None,\ maxiter=10,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ order=8,\ initial\_step=0.5,\ step\_factor=2.0):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00942}00942\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}Evaluate\ the\ Hessian\ of\ a\ function\ numerically.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00943}00943\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00944}00944\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00945}00945\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00946}00946\ \textcolor{stringliteral}{\ \ \ \ f\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00947}00947\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ whose\ Hessian\ is\ desired.\ The\ signature\ must\ be::}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00948}00948\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00949}00949\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ f(xi:\ ndarray)\ -\/>\ ndarray}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00950}00950\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00951}00951\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ each\ element\ of\ \`{}\`{}xi\`{}\`{}\ is\ a\ finite\ real.\ If\ the\ function\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00952}00952\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ differentiated\ accepts\ additional\ arguments,\ wrap\ it\ (e.g.\ using}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00953}00953\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}functools.partial\`{}\ or\ \`{}\`{}lambda\`{}\`{})\ and\ pass\ the\ wrapped\ callable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00954}00954\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ into\ \`{}hessian\`{}.\ \`{}f\`{}\ must\ not\ mutate\ the\ array\ \`{}\`{}xi\`{}\`{}.\ See\ Notes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00955}00955\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ regarding\ vectorization\ and\ the\ dimensionality\ of\ the\ input\ and\ output.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00956}00956\ \textcolor{stringliteral}{\ \ \ \ x\ :\ float\ array\_like}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00957}00957\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Points\ at\ which\ to\ evaluate\ the\ Hessian.\ Must\ have\ at\ least\ one\ dimension.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00958}00958\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ See\ Notes\ regarding\ the\ dimensionality\ and\ vectorization.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00959}00959\ \textcolor{stringliteral}{\ \ \ \ tolerances\ :\ dictionary\ of\ floats,\ optional}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00960}00960\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Absolute\ and\ relative\ tolerances.\ Valid\ keys\ of\ the\ dictionary\ are:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00961}00961\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00962}00962\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}atol\`{}\`{}\ -\/\ absolute\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00963}00963\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ \`{}\`{}rtol\`{}\`{}\ -\/\ relative\ tolerance\ on\ the\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00964}00964\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00965}00965\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Iteration\ will\ stop\ when\ \`{}\`{}res.error\ <\ atol\ +\ rtol\ *\ abs(res.df)\`{}\`{}.\ The\ default}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00966}00966\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}atol\`{}\ is\ the\ smallest\ normal\ number\ of\ the\ appropriate\ dtype,\ and}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00967}00967\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ default\ \`{}rtol\`{}\ is\ the\ square\ root\ of\ the\ precision\ of\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00968}00968\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ appropriate\ dtype.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00969}00969\ \textcolor{stringliteral}{\ \ \ \ order\ :\ int,\ default:\ 8}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00970}00970\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (positive\ integer)\ order\ of\ the\ finite\ difference\ formula\ to\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00971}00971\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ used.\ Odd\ integers\ will\ be\ rounded\ up\ to\ the\ next\ even\ integer.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00972}00972\ \textcolor{stringliteral}{\ \ \ \ initial\_step\ :\ float,\ default:\ 0.5}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00973}00973\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ (absolute)\ initial\ step\ size\ for\ the\ finite\ difference\ derivative}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00974}00974\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ approximation.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00975}00975\ \textcolor{stringliteral}{\ \ \ \ step\_factor\ :\ float,\ default:\ 2.0}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00976}00976\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ factor\ by\ which\ the\ step\ size\ is\ *reduced*\ in\ each\ iteration;\ i.e.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00977}00977\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ step\ size\ in\ iteration\ 1\ is\ \`{}\`{}initial\_step/step\_factor\`{}\`{}.\ If}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00978}00978\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}step\_factor\ <\ 1\`{}\`{},\ subsequent\ steps\ will\ be\ greater\ than\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00979}00979\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ step;\ this\ may\ be\ useful\ if\ steps\ smaller\ than\ some\ threshold\ are}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00980}00980\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ undesirable\ (e.g.\ due\ to\ subtractive\ cancellation\ error).}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00981}00981\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int,\ default:\ 10}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00982}00982\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ number\ of\ iterations\ of\ the\ algorithm\ to\ perform.\ See}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00983}00983\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Notes.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00984}00984\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00985}00985\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00986}00986\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00987}00987\ \textcolor{stringliteral}{\ \ \ \ res\ :\ \_RichResult}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00988}00988\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ An\ object\ similar\ to\ an\ instance\ of\ \`{}scipy.optimize.OptimizeResult\`{}\ with\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00989}00989\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ following\ attributes.\ The\ descriptions\ are\ written\ as\ though\ the\ values\ will}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00990}00990\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ scalars;\ however,\ if\ \`{}f\`{}\ returns\ an\ array,\ the\ outputs\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00991}00991\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arrays\ of\ the\ same\ shape.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00992}00992\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00993}00993\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ success\ :\ bool\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00994}00994\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}True\`{}\`{}\ where\ the\ algorithm\ terminated\ successfully\ (status\ \`{}\`{}0\`{}\`{});}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00995}00995\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00996}00996\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ status\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00997}00997\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ integer\ representing\ the\ exit\ status\ of\ the\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00998}00998\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l00999}00999\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}0\`{}\`{}\ :\ The\ algorithm\ converged\ to\ the\ specified\ tolerances.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01000}01000\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/1\`{}\`{}\ :\ The\ error\ estimate\ increased,\ so\ iteration\ was\ terminated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01001}01001\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/2\`{}\`{}\ :\ The\ maximum\ number\ of\ iterations\ was\ reached.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01002}01002\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}-\/3\`{}\`{}\ :\ A\ non-\/finite\ value\ was\ encountered.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01003}01003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01004}01004\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ddf\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01005}01005\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ Hessian\ of\ \`{}f\`{}\ at\ \`{}x\`{},\ if\ the\ algorithm\ terminated}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01006}01006\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ successfully.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01007}01007\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ :\ float\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01008}01008\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ An\ estimate\ of\ the\ error:\ the\ magnitude\ of\ the\ difference\ between}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01009}01009\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ current\ estimate\ of\ the\ Hessian\ and\ the\ estimate\ in\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01010}01010\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ previous\ iteration.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01011}01011\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ nfev\ :\ int\ array}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01012}01012\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ The\ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01013}01013\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01014}01014\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Each\ element\ of\ an\ attribute\ is\ associated\ with\ the\ corresponding}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01015}01015\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ element\ of\ \`{}ddf\`{}.\ For\ instance,\ element\ \`{}\`{}[i,\ j]\`{}\`{}\ of\ \`{}nfev\`{}\ is\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01016}01016\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ number\ of\ points\ at\ which\ \`{}f\`{}\ was\ evaluated\ for\ the\ sake\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01017}01017\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ computing\ element\ \`{}\`{}[i,\ j]\`{}\`{}\ of\ \`{}ddf\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01018}01018\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01019}01019\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01020}01020\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01021}01021\ \textcolor{stringliteral}{\ \ \ \ derivative,\ jacobian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01022}01022\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01023}01023\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01024}01024\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01025}01025\ \textcolor{stringliteral}{\ \ \ \ Suppose\ we\ wish\ to\ evaluate\ the\ Hessian\ of\ a\ function}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01026}01026\ \textcolor{stringliteral}{\ \ \ \ :math:\`{}f:\ \(\backslash\)mathbf\{R\}\string^m\ \(\backslash\)rightarrow\ \(\backslash\)mathbf\{R\}\`{},\ and\ we\ assign\ to\ variable}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01027}01027\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}m\`{}\`{}\ the\ positive\ integer\ value\ of\ :math:\`{}m\`{}.\ If\ we\ wish\ to\ evaluate}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01028}01028\ \textcolor{stringliteral}{\ \ \ \ the\ Hessian\ at\ a\ single\ point,\ then:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01029}01029\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01030}01030\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}x\`{}\ must\ be\ an\ array\ of\ shape\ \`{}\`{}(m,)\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01031}01031\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}f\`{}\ must\ be\ vectorized\ to\ accept\ an\ array\ of\ shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01032}01032\ \textcolor{stringliteral}{\ \ \ \ \ \ \`{}\`{}(m,\ ...)\`{}\`{}.\ The\ first\ axis\ represents\ the\ :math:\`{}m\`{}\ inputs\ of}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01033}01033\ \textcolor{stringliteral}{\ \ \ \ \ \ :math:\`{}f\`{};\ the\ remaining\ axes\ indicated\ by\ ellipses\ are\ for\ evaluating}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01034}01034\ \textcolor{stringliteral}{\ \ \ \ \ \ the\ function\ at\ several\ abscissae\ in\ a\ single\ call.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01035}01035\ \textcolor{stringliteral}{\ \ \ \ -\/\ argument\ \`{}f\`{}\ must\ return\ an\ array\ of\ shape\ \`{}\`{}(...)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01036}01036\ \textcolor{stringliteral}{\ \ \ \ -\/\ attribute\ \`{}\`{}dff\`{}\`{}\ of\ the\ result\ object\ will\ be\ an\ array\ of\ shape\ \`{}\`{}(m,\ m)\`{}\`{},}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01037}01037\ \textcolor{stringliteral}{\ \ \ \ \ \ the\ Hessian.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01038}01038\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01039}01039\ \textcolor{stringliteral}{\ \ \ \ This\ function\ is\ also\ vectorized\ in\ the\ sense\ that\ the\ Hessian\ can\ be}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01040}01040\ \textcolor{stringliteral}{\ \ \ \ evaluated\ at\ \`{}\`{}k\`{}\`{}\ points\ in\ a\ single\ call.\ In\ this\ case,\ \`{}x\`{}\ would\ be\ an}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01041}01041\ \textcolor{stringliteral}{\ \ \ \ array\ of\ shape\ \`{}\`{}(m,\ k)\`{}\`{},\ \`{}f\`{}\ would\ accept\ an\ array\ of\ shape}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01042}01042\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}(m,\ ...)\`{}\`{}\ and\ return\ an\ array\ of\ shape\ \`{}\`{}(...)\`{}\`{},\ and\ the\ \`{}\`{}ddf\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01043}01043\ \textcolor{stringliteral}{\ \ \ \ attribute\ of\ the\ result\ would\ have\ shape\ \`{}\`{}(m,\ m,\ k)\`{}\`{}.\ Note\ that\ the}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01044}01044\ \textcolor{stringliteral}{\ \ \ \ axis\ associated\ with\ the\ \`{}\`{}k\`{}\`{}\ points\ is\ included\ within\ the\ axes}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01045}01045\ \textcolor{stringliteral}{\ \ \ \ denoted\ by\ \`{}\`{}(...)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01046}01046\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01047}01047\ \textcolor{stringliteral}{\ \ \ \ Currently,\ \`{}hessian\`{}\ is\ implemented\ by\ nesting\ calls\ to\ \`{}jacobian\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01048}01048\ \textcolor{stringliteral}{\ \ \ \ All\ options\ passed\ to\ \`{}hessian\`{}\ are\ used\ for\ both\ the\ inner\ and\ outer}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01049}01049\ \textcolor{stringliteral}{\ \ \ \ calls\ with\ one\ exception:\ the\ \`{}rtol\`{}\ used\ in\ the\ inner\ \`{}jacobian\`{}\ call}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01050}01050\ \textcolor{stringliteral}{\ \ \ \ is\ tightened\ by\ a\ factor\ of\ 100\ with\ the\ expectation\ that\ the\ inner}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01051}01051\ \textcolor{stringliteral}{\ \ \ \ error\ can\ be\ ignored.\ A\ consequence\ is\ that\ \`{}rtol\`{}\ should\ not\ be\ set}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01052}01052\ \textcolor{stringliteral}{\ \ \ \ less\ than\ 100\ times\ the\ precision\ of\ the\ dtype\ of\ \`{}x\`{};\ a\ warning\ is}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01053}01053\ \textcolor{stringliteral}{\ \ \ \ emitted\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01054}01054\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01055}01055\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01056}01056\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01057}01057\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ Hessian\ matrix,\ *Wikipedia*,}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01058}01058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Hessian\_matrix}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01059}01059\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01060}01060\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01061}01061\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01062}01062\ \textcolor{stringliteral}{\ \ \ \ The\ Rosenbrock\ function\ maps\ from\ :math:\`{}\(\backslash\)mathbf\{R\}\string^m\ \(\backslash\)rightarrow\ \(\backslash\)mathbf\{R\}\`{};}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01063}01063\ \textcolor{stringliteral}{\ \ \ \ the\ SciPy\ implementation\ \`{}scipy.optimize.rosen\`{}\ is\ vectorized\ to\ accept\ an}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01064}01064\ \textcolor{stringliteral}{\ \ \ \ array\ of\ shape\ \`{}\`{}(m,\ ...)\`{}\`{}\ and\ return\ an\ array\ of\ shape\ \`{}\`{}...\`{}\`{}.\ Suppose\ we}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01065}01065\ \textcolor{stringliteral}{\ \ \ \ wish\ to\ evaluate\ the\ Hessian\ at\ \`{}\`{}[0.5,\ 0.5,\ 0.5]\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01066}01066\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01067}01067\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01068}01068\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.differentiate\ import\ hessian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01069}01069\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.optimize\ import\ rosen,\ rosen\_hess}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01070}01070\ \textcolor{stringliteral}{\ \ \ \ >>>\ m\ =\ 3}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01071}01071\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ np.full(m,\ 0.5)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01072}01072\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ hessian(rosen,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01073}01073\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ rosen\_hess(x)\ \ \#\ reference\ value\ of\ the\ Hessian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01074}01074\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.ddf,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01075}01075\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01076}01076\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01077}01077\ \textcolor{stringliteral}{\ \ \ \ \`{}hessian\`{}\ is\ vectorized\ to\ evaluate\ the\ Hessian\ at\ multiple\ points}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01078}01078\ \textcolor{stringliteral}{\ \ \ \ in\ a\ single\ call.}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01079}01079\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01080}01080\ \textcolor{stringliteral}{\ \ \ \ >>>\ rng\ =\ np.random.default\_rng(4589245925010)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01081}01081\ \textcolor{stringliteral}{\ \ \ \ >>>\ x\ =\ rng.random((m,\ 10))}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01082}01082\ \textcolor{stringliteral}{\ \ \ \ >>>\ res\ =\ hessian(rosen,\ x)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01083}01083\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ [rosen\_hess(xi)\ for\ xi\ in\ x.T]}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01084}01084\ \textcolor{stringliteral}{\ \ \ \ >>>\ ref\ =\ np.moveaxis(ref,\ 0,\ -\/1)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01085}01085\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(res.ddf,\ ref)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01086}01086\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01087}01087\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01088}01088\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01089}01089\ \ \ \ \ \textcolor{comment}{\#\ todo:}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01090}01090\ \ \ \ \ \textcolor{comment}{\#\ -\/\ add\ ability\ to\ vectorize\ over\ additional\ parameters\ (*args?)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01091}01091\ \ \ \ \ \textcolor{comment}{\#\ -\/\ error\ estimate\ stack\ with\ inner\ jacobian\ (or\ use\ legit\ 2D\ stencil)}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01092}01092\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01093}01093\ \ \ \ \ kwargs\ =\ dict(maxiter=maxiter,\ order=order,\ initial\_step=initial\_step,}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01094}01094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ step\_factor=step\_factor)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01095}01095\ \ \ \ \ tolerances\ =\ \{\}\ \textcolor{keywordflow}{if}\ tolerances\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ tolerances}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01096}01096\ \ \ \ \ atol\ =\ tolerances.get(\textcolor{stringliteral}{'atol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01097}01097\ \ \ \ \ rtol\ =\ tolerances.get(\textcolor{stringliteral}{'rtol'},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01098}01098\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01099}01099\ \ \ \ \ xp\ =\ array\_namespace(x)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01100}01100\ \ \ \ \ x0\ =\ xp\_promote(x,\ force\_floating=\textcolor{keyword}{True},\ xp=xp)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01101}01101\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01102}01102\ \ \ \ \ finfo\ =\ xp.finfo(x0.dtype)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01103}01103\ \ \ \ \ rtol\ =\ finfo.eps**0.5\ \textcolor{keywordflow}{if}\ rtol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ rtol\ \ \textcolor{comment}{\#\ keep\ same\ as\ \`{}derivative`}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01104}01104\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01105}01105\ \ \ \ \ \textcolor{comment}{\#\ tighten\ the\ inner\ tolerance\ to\ make\ the\ inner\ error\ negligible}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01106}01106\ \ \ \ \ rtol\_min\ =\ finfo.eps\ *\ 100}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01107}01107\ \ \ \ \ message\ =\ (f\textcolor{stringliteral}{"{}The\ specified\ \`{}\{rtol=\}`,\ but\ error\ estimates\ are\ likely\ to\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01108}01108\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}unreliable\ when\ \`{}rtol\ <\ \{rtol\_min\}`."{}})}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01109}01109\ \ \ \ \ \textcolor{keywordflow}{if}\ 0\ <\ rtol\ <\ rtol\_min:\ \ \textcolor{comment}{\#\ rtol\ <=\ 0\ is\ an\ error}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01110}01110\ \ \ \ \ \ \ \ \ warnings.warn(message,\ RuntimeWarning,\ stacklevel=2)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01111}01111\ \ \ \ \ \ \ \ \ rtol\ =\ rtol\_min}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01112}01112\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01113}01113\ \ \ \ \ \textcolor{keyword}{def\ }df(x):}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01114}01114\ \ \ \ \ \ \ \ \ tolerances\ =\ dict(rtol=rtol/100,\ atol=atol)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01115}01115\ \ \ \ \ \ \ \ \ temp\ =\ jacobian(f,\ x,\ tolerances=tolerances,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01116}01116\ \ \ \ \ \ \ \ \ nfev.append(temp.nfev\ \textcolor{keywordflow}{if}\ len(nfev)\ ==\ 0\ \textcolor{keywordflow}{else}\ temp.nfev.sum(axis=-\/1))}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01117}01117\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ temp.df}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01118}01118\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01119}01119\ \ \ \ \ nfev\ =\ []\ \ \textcolor{comment}{\#\ track\ inner\ function\ evaluations}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01120}01120\ \ \ \ \ res\ =\ jacobian(df,\ x,\ tolerances=tolerances,\ **kwargs)\ \ \textcolor{comment}{\#\ jacobian\ of\ jacobian}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01121}01121\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01122}01122\ \ \ \ \ nfev\ =\ xp.cumulative\_sum(xp.stack(nfev),\ axis=0)}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01123}01123\ \ \ \ \ res\_nit\ =\ xp.astype(res.nit[xp.newaxis,\ ...],\ xp.int64)\ \ \textcolor{comment}{\#\ appease\ torch}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01124}01124\ \ \ \ \ res.nfev\ =\ xp.take\_along\_axis(nfev,\ res\_nit,\ axis=0)[0]}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01125}01125\ \ \ \ \ res.ddf\ =\ res.df}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01126}01126\ \ \ \ \ del\ res.df\ \ \textcolor{comment}{\#\ this\ is\ renamed\ to\ ddf}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01127}01127\ \ \ \ \ del\ res.nit\ \ \textcolor{comment}{\#\ this\ is\ only\ the\ outer-\/jacobian\ nit}}
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01128}01128\ }
+\DoxyCodeLine{\Hypertarget{__differentiate_8py_source_l01129}01129\ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+
+\end{DoxyCode}

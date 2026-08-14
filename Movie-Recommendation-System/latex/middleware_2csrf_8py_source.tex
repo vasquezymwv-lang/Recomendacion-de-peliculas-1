@@ -1,0 +1,490 @@
+\doxysection{csrf.\+py}
+\hypertarget{middleware_2csrf_8py_source}{}\label{middleware_2csrf_8py_source}\index{venv/lib/python3.13/site-\/packages/django/middleware/csrf.py@{venv/lib/python3.13/site-\/packages/django/middleware/csrf.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00001}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00002}00002\ \textcolor{stringliteral}{Cross\ Site\ Request\ Forgery\ Middleware.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00003}00003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00004}00004\ \textcolor{stringliteral}{This\ module\ provides\ a\ middleware\ that\ implements\ protection}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00005}00005\ \textcolor{stringliteral}{against\ request\ forgeries\ from\ other\ sites.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00006}00006\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00008}00008\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00009}00009\ \textcolor{keyword}{import}\ string}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00010}00010\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ defaultdict}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00011}00011\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ urlsplit}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ DisallowedHost,\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http}{django.http}}\ \textcolor{keyword}{import}\ HttpHeaders,\ UnreadablePostError}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1urls}{django.urls}}\ \textcolor{keyword}{import}\ get\_callable}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache}{django.utils.cache}}\ \textcolor{keyword}{import}\ patch\_vary\_headers}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1crypto}{django.utils.crypto}}\ \textcolor{keyword}{import}\ constant\_time\_compare,\ get\_random\_string}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1deprecation}{django.utils.deprecation}}\ \textcolor{keyword}{import}\ MiddlewareMixin}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1http}{django.utils.http}}\ \textcolor{keyword}{import}\ is\_same\_domain}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1log}{django.utils.log}}\ \textcolor{keyword}{import}\ log\_response}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00025}00025\ logger\ =\ logging.getLogger(\textcolor{stringliteral}{"{}django.security.csrf"{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00026}00026\ \textcolor{comment}{\#\ This\ matches\ if\ any\ character\ is\ not\ in\ CSRF\_ALLOWED\_CHARS.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00027}00027\ invalid\_token\_chars\_re\ =\ \_lazy\_re\_compile(\textcolor{stringliteral}{"{}[\string^a-\/zA-\/Z0-\/9]"{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00029}00029\ REASON\_BAD\_ORIGIN\ =\ \textcolor{stringliteral}{"{}Origin\ checking\ failed\ -\/\ \%s\ does\ not\ match\ any\ trusted\ origins."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00030}00030\ REASON\_NO\_REFERER\ =\ \textcolor{stringliteral}{"{}Referer\ checking\ failed\ -\/\ no\ Referer."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00031}00031\ REASON\_BAD\_REFERER\ =\ \textcolor{stringliteral}{"{}Referer\ checking\ failed\ -\/\ \%s\ does\ not\ match\ any\ trusted\ origins."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00032}00032\ REASON\_NO\_CSRF\_COOKIE\ =\ \textcolor{stringliteral}{"{}CSRF\ cookie\ not\ set."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00033}00033\ REASON\_CSRF\_TOKEN\_MISSING\ =\ \textcolor{stringliteral}{"{}CSRF\ token\ missing."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00034}00034\ REASON\_MALFORMED\_REFERER\ =\ \textcolor{stringliteral}{"{}Referer\ checking\ failed\ -\/\ Referer\ is\ malformed."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00035}00035\ REASON\_INSECURE\_REFERER\ =\ (}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00036}00036\ \ \ \ \ \textcolor{stringliteral}{"{}Referer\ checking\ failed\ -\/\ Referer\ is\ insecure\ while\ host\ is\ secure."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00037}00037\ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00038}00038\ \textcolor{comment}{\#\ The\ reason\ strings\ below\ are\ for\ passing\ to\ InvalidTokenFormat.\ They\ are}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00039}00039\ \textcolor{comment}{\#\ phrases\ without\ a\ subject\ because\ they\ can\ be\ in\ reference\ to\ either\ the\ CSRF}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00040}00040\ \textcolor{comment}{\#\ cookie\ or\ non-\/cookie\ token.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00041}00041\ REASON\_INCORRECT\_LENGTH\ =\ \textcolor{stringliteral}{"{}has\ incorrect\ length"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00042}00042\ REASON\_INVALID\_CHARACTERS\ =\ \textcolor{stringliteral}{"{}has\ invalid\ characters"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00044}00044\ CSRF\_SECRET\_LENGTH\ =\ 32}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00045}00045\ CSRF\_TOKEN\_LENGTH\ =\ 2\ *\ CSRF\_SECRET\_LENGTH}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00046}00046\ CSRF\_ALLOWED\_CHARS\ =\ string.ascii\_letters\ +\ string.digits}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00047}00047\ CSRF\_SESSION\_KEY\ =\ \textcolor{stringliteral}{"{}\_csrftoken"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00050}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_acf5dac5c6e26474e699771342a8b2a3d}{00050}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_acf5dac5c6e26474e699771342a8b2a3d}{\_get\_failure\_view}}():}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00051}00051\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ view\ to\ be\ used\ for\ CSRF\ rejections."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00052}00052\ \ \ \ \ \textcolor{keywordflow}{return}\ get\_callable(settings.CSRF\_FAILURE\_VIEW)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00055}00055\ \textcolor{keyword}{def\ }\_get\_new\_csrf\_string():}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00056}00056\ \ \ \ \ \textcolor{keywordflow}{return}\ get\_random\_string(CSRF\_SECRET\_LENGTH,\ allowed\_chars=CSRF\_ALLOWED\_CHARS)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00059}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a3a6904edb19e9ebd02e23462f4e088ce}{00059}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a3a6904edb19e9ebd02e23462f4e088ce}{\_mask\_cipher\_secret}}(secret):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00060}00060\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ Given\ a\ secret\ (assumed\ to\ be\ a\ string\ of\ CSRF\_ALLOWED\_CHARS),\ generate\ a}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00062}00062\ \textcolor{stringliteral}{\ \ \ \ token\ by\ adding\ a\ mask\ and\ applying\ it\ to\ the\ secret.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00064}00064\ \ \ \ \ mask\ =\ \_get\_new\_csrf\_string()}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00065}00065\ \ \ \ \ chars\ =\ CSRF\_ALLOWED\_CHARS}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00066}00066\ \ \ \ \ pairs\ =\ zip((chars.index(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ secret),\ (chars.index(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ mask))}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00067}00067\ \ \ \ \ cipher\ =\ \textcolor{stringliteral}{"{}"{}}.join(chars[(x\ +\ y)\ \%\ len(chars)]\ \textcolor{keywordflow}{for}\ x,\ y\ \textcolor{keywordflow}{in}\ pairs)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00068}00068\ \ \ \ \ \textcolor{keywordflow}{return}\ mask\ +\ cipher}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00071}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a5a564fa47d91c640318e9e8ae3f9fd12}{00071}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a5a564fa47d91c640318e9e8ae3f9fd12}{\_unmask\_cipher\_token}}(token):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00072}00072\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ Given\ a\ token\ (assumed\ to\ be\ a\ string\ of\ CSRF\_ALLOWED\_CHARS,\ of\ length}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ CSRF\_TOKEN\_LENGTH,\ and\ that\ its\ first\ half\ is\ a\ mask),\ use\ it\ to\ decrypt}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ the\ second\ half\ to\ produce\ the\ original\ secret.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00077}00077\ \ \ \ \ mask\ =\ token[:CSRF\_SECRET\_LENGTH]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00078}00078\ \ \ \ \ token\ =\ token[CSRF\_SECRET\_LENGTH:]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00079}00079\ \ \ \ \ chars\ =\ CSRF\_ALLOWED\_CHARS}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00080}00080\ \ \ \ \ pairs\ =\ zip((chars.index(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ token),\ (chars.index(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ mask))}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00081}00081\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}.join(chars[x\ -\/\ y]\ \textcolor{keywordflow}{for}\ x,\ y\ \textcolor{keywordflow}{in}\ pairs)\ \ \textcolor{comment}{\#\ Note\ negative\ values\ are\ ok}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00082}00082\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00084}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a35734daca93d919bb9c752cb7aaa6334}{00084}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a35734daca93d919bb9c752cb7aaa6334}{\_add\_new\_csrf\_cookie}}(request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00085}00085\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Generate\ a\ new\ random\ CSRF\_COOKIE\ value,\ and\ add\ it\ to\ request.META."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00086}00086\ \ \ \ \ csrf\_secret\ =\ \_get\_new\_csrf\_string()}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00087}00087\ \ \ \ \ request.META.update(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}:\ csrf\_secret,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}CSRF\_COOKIE\_NEEDS\_UPDATE"{}}:\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00092}00092\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00093}00093\ \ \ \ \ \textcolor{keywordflow}{return}\ csrf\_secret}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00096}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_aacf4c79243dae3c466b293139e24e649}{00096}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_aacf4c79243dae3c466b293139e24e649}{get\_token}}(request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00097}00097\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ Return\ the\ CSRF\ token\ required\ for\ a\ POST\ form.\ The\ token\ is\ an}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ alphanumeric\ value.\ A\ new\ token\ is\ created\ if\ one\ is\ not\ already\ set.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00100}00100\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ A\ side\ effect\ of\ calling\ this\ function\ is\ to\ make\ the\ csrf\_protect}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ decorator\ and\ the\ CsrfViewMiddleware\ add\ a\ CSRF\ cookie\ and\ a\ 'Vary:\ Cookie'}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ header\ to\ the\ outgoing\ response.\ For\ this\ reason,\ you\ may\ need\ to\ use\ this}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ function\ lazily,\ as\ is\ done\ by\ the\ csrf\ context\ processor.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00106}00106\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}\ \textcolor{keywordflow}{in}\ request.META:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ csrf\_secret\ =\ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Since\ the\ cookie\ is\ being\ used,\ flag\ to\ send\ the\ cookie\ in}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ process\_response()\ (even\ if\ the\ client\ already\ has\ it)\ in\ order\ to}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ renew\ the\ expiry\ timer.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE\_NEEDS\_UPDATE"{}}]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00112}00112\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ csrf\_secret\ =\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a35734daca93d919bb9c752cb7aaa6334}{\_add\_new\_csrf\_cookie}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00114}00114\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a3a6904edb19e9ebd02e23462f4e088ce}{\_mask\_cipher\_secret}}(csrf\_secret)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00117}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a1ed345e06e4364f080f9146fd5f763db}{00117}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a1ed345e06e4364f080f9146fd5f763db}{rotate\_token}}(request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00118}00118\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ Change\ the\ CSRF\ token\ in\ use\ for\ a\ request\ -\/\ should\ be\ done\ on\ login}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ for\ security\ purposes.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00122}00122\ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a35734daca93d919bb9c752cb7aaa6334}{\_add\_new\_csrf\_cookie}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00124}00124\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00125}\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_invalid_token_format}{00125}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_invalid_token_format}{InvalidTokenFormat}}(Exception):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00126}00126\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ reason):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_invalid_token_format_aa84b3d858f0ebd4e6388ea74a03e83fe}{reason}}\ =\ reason}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00130}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a7c85b025faf7f935fb84764d2b932d28}{00130}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a7c85b025faf7f935fb84764d2b932d28}{\_check\_token\_format}}(token):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00131}00131\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ Raise\ an\ InvalidTokenFormat\ error\ if\ the\ token\ has\ an\ invalid\ length\ or}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00133}00133\ \textcolor{stringliteral}{\ \ \ \ characters\ that\ aren't\ allowed.\ The\ token\ argument\ can\ be\ a\ CSRF\ cookie}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00134}00134\ \textcolor{stringliteral}{\ \ \ \ secret\ or\ non-\/cookie\ CSRF\ token,\ and\ either\ masked\ or\ unmasked.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00135}00135\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00136}00136\ \ \ \ \ \textcolor{keywordflow}{if}\ len(token)\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (CSRF\_TOKEN\_LENGTH,\ CSRF\_SECRET\_LENGTH):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_invalid_token_format}{InvalidTokenFormat}}(REASON\_INCORRECT\_LENGTH)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00138}00138\ \ \ \ \ \textcolor{comment}{\#\ Make\ sure\ all\ characters\ are\ in\ CSRF\_ALLOWED\_CHARS.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00139}00139\ \ \ \ \ \textcolor{keywordflow}{if}\ invalid\_token\_chars\_re.search(token):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_invalid_token_format}{InvalidTokenFormat}}(REASON\_INVALID\_CHARACTERS)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00142}00142\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00143}\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_af0f07981412f59361818aa3461a1f994}{00143}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_af0f07981412f59361818aa3461a1f994}{\_does\_token\_match}}(request\_csrf\_token,\ csrf\_secret):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00144}00144\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ Return\ whether\ the\ given\ CSRF\ token\ matches\ the\ given\ CSRF\ secret,\ after}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ unmasking\ the\ token\ if\ necessary.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00147}00147\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ This\ function\ assumes\ that\ the\ request\_csrf\_token\ argument\ has\ been}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ validated\ to\ have\ the\ correct\ length\ (CSRF\_SECRET\_LENGTH\ or}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ CSRF\_TOKEN\_LENGTH\ characters)\ and\ allowed\ characters,\ and\ that\ if\ it\ has}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ length\ CSRF\_TOKEN\_LENGTH,\ it\ is\ a\ masked\ secret.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00153}00153\ \ \ \ \ \textcolor{comment}{\#\ Only\ unmask\ tokens\ that\ are\ exactly\ CSRF\_TOKEN\_LENGTH\ characters\ long.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00154}00154\ \ \ \ \ \textcolor{keywordflow}{if}\ len(request\_csrf\_token)\ ==\ CSRF\_TOKEN\_LENGTH:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ request\_csrf\_token\ =\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a5a564fa47d91c640318e9e8ae3f9fd12}{\_unmask\_cipher\_token}}(request\_csrf\_token)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00156}00156\ \ \ \ \ \textcolor{keyword}{assert}\ len(request\_csrf\_token)\ ==\ CSRF\_SECRET\_LENGTH}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00157}00157\ \ \ \ \ \textcolor{keywordflow}{return}\ constant\_time\_compare(request\_csrf\_token,\ csrf\_secret)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00160}\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{00160}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(Exception):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00161}00161\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ reason):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request_ab13216b017cf55cbbdd4ff829be5c874}{reason}}\ =\ reason}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00164}00164\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00165}\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware}{00165}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware}{CsrfViewMiddleware}}(\doxymbox{\hyperlink{classdjango_1_1utils_1_1deprecation_1_1_middleware_mixin}{MiddlewareMixin}}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00166}00166\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ Require\ a\ present\ and\ correct\ csrfmiddlewaretoken\ for\ POST\ requests\ that}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ have\ a\ CSRF\ cookie,\ and\ set\ an\ outgoing\ CSRF\ cookie.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00169}00169\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ This\ middleware\ should\ be\ used\ in\ conjunction\ with\ the\ \{\%\ csrf\_token\ \%\}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ template\ tag.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00173}00173\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00174}00174\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00175}00175\ \ \ \ \ \textcolor{keyword}{def\ }csrf\_trusted\_origins\_hosts(self):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ urlsplit(origin).netloc.lstrip(\textcolor{stringliteral}{"{}*"{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ origin\ \textcolor{keywordflow}{in}\ settings.CSRF\_TRUSTED\_ORIGINS}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00181}00181\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00182}00182\ \ \ \ \ \textcolor{keyword}{def\ }allowed\_origins\_exact(self):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{origin\ \textcolor{keywordflow}{for}\ origin\ \textcolor{keywordflow}{in}\ settings.CSRF\_TRUSTED\_ORIGINS\ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ origin\}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00185}00185\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00186}\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a907d146b39b00c78e6aa28e0ae9a9e9c}{00186}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a907d146b39b00c78e6aa28e0ae9a9e9c}{allowed\_origin\_subdomains}}(self):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ mapping\ of\ allowed\ schemes\ to\ list\ of\ allowed\ netlocs,\ where\ all}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ subdomains\ of\ the\ netloc\ are\ allowed.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ allowed\_origin\_subdomains\ =\ defaultdict(list)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parsed\ \textcolor{keywordflow}{in}\ (}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ urlsplit(origin)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ origin\ \textcolor{keywordflow}{in}\ settings.CSRF\_TRUSTED\_ORIGINS}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{in}\ origin}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ allowed\_origin\_subdomains[parsed.scheme].append(parsed.netloc.lstrip(\textcolor{stringliteral}{"{}*"{}}))}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ allowed\_origin\_subdomains}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00200}00200\ \ \ \ \ \textcolor{comment}{\#\ The\ \_accept\ and\ \_reject\ methods\ currently\ only\ exist\ for\ the\ sake\ of\ the}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00201}00201\ \ \ \ \ \textcolor{comment}{\#\ requires\_csrf\_token\ decorator.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00202}00202\ \ \ \ \ \textcolor{keyword}{def\ }\_accept(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Avoid\ checking\ the\ request\ twice\ by\ adding\ a\ custom\ attribute\ to}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ request.\ This\ will\ be\ relevant\ when\ both\ decorator\ and\ middleware}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ are\ used.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ request.csrf\_processing\_done\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00209}00209\ \ \ \ \ \textcolor{keyword}{def\ }\_reject(self,\ request,\ reason):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ response\ =\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_acf5dac5c6e26474e699771342a8b2a3d}{\_get\_failure\_view}}()(request,\ reason=reason)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Forbidden\ (\%s):\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ reason,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ logger=logger,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00220}00220\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00221}\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_aae95bde23eb97afc5b9c88a26eedae8f}{00221}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_aae95bde23eb97afc5b9c88a26eedae8f}{\_get\_secret}}(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ CSRF\ secret\ originally\ associated\ with\ the\ request,\ or\ None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ it\ didn't\ have\ one.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00225}00225\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ the\ CSRF\_USE\_SESSIONS\ setting\ is\ false,\ raises\ InvalidTokenFormat\ if}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ request's\ secret\ has\ invalid\ characters\ or\ an\ invalid\ length.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.CSRF\_USE\_SESSIONS:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ request.session.get(CSRF\_SESSION\_KEY)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}CSRF\_USE\_SESSIONS\ is\ enabled,\ but\ request.session\ is\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}set.\ SessionMiddleware\ must\ appear\ before\ CsrfViewMiddleware\ "{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}in\ MIDDLEWARE."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ request.COOKIES[settings.CSRF\_COOKIE\_NAME]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ can\ raise\ InvalidTokenFormat.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a7c85b025faf7f935fb84764d2b932d28}{\_check\_token\_format}}(csrf\_secret)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ csrf\_secret\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Django\ versions\ before\ 4.0\ masked\ the\ secret\ before\ storing.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(csrf\_secret)\ ==\ CSRF\_TOKEN\_LENGTH:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a5a564fa47d91c640318e9e8ae3f9fd12}{\_unmask\_cipher\_token}}(csrf\_secret)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ csrf\_secret}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00253}00253\ \ \ \ \ \textcolor{keyword}{def\ }\_set\_csrf\_cookie(self,\ request,\ response):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.CSRF\_USE\_SESSIONS:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request.session.get(CSRF\_SESSION\_KEY)\ !=\ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}]:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request.session[CSRF\_SESSION\_KEY]\ =\ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ response.set\_cookie(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings.CSRF\_COOKIE\_NAME,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}],}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ max\_age=settings.CSRF\_COOKIE\_AGE,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ domain=settings.CSRF\_COOKIE\_DOMAIN,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path=settings.CSRF\_COOKIE\_PATH,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ secure=settings.CSRF\_COOKIE\_SECURE,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ httponly=settings.CSRF\_COOKIE\_HTTPONLY,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ samesite=settings.CSRF\_COOKIE\_SAMESITE,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ Vary\ header\ since\ content\ varies\ with\ the\ CSRF\ cookie.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ patch\_vary\_headers(response,\ (\textcolor{stringliteral}{"{}Cookie"{}},))}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00270}00270\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00271}00271\ \ \ \ \ \textcolor{keyword}{def\ }\_origin\_verified(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ request\_origin\ =\ request.META[\textcolor{stringliteral}{"{}HTTP\_ORIGIN"{}}]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ good\_host\ =\ request.get\_host()}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ DisallowedHost:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ good\_origin\ =\ \textcolor{stringliteral}{"{}\%s://\%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}https"{}}\ \textcolor{keywordflow}{if}\ request.is\_secure()\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}http"{}},}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ good\_host,}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request\_origin\ ==\ good\_origin:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request\_origin\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a1fe8508b4c8bf96ed757424703b466c0}{allowed\_origins\_exact}}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ parsed\_origin\ =\ urlsplit(request\_origin)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ parsed\_origin\_scheme\ =\ parsed\_origin.scheme}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ parsed\_origin\_netloc\ =\ parsed\_origin.netloc}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ any(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ is\_same\_domain(parsed\_origin\_netloc,\ host)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ host\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a907d146b39b00c78e6aa28e0ae9a9e9c}{allowed\_origin\_subdomains}}.get(parsed\_origin\_scheme,\ ())}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00296}00296\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00297}00297\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_referer(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ referer\ =\ request.META.get(\textcolor{stringliteral}{"{}HTTP\_REFERER"{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ referer\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_NO\_REFERER)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ referer\ =\ urlsplit(referer)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_MALFORMED\_REFERER)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00306}00306\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ sure\ we\ have\ a\ valid\ URL\ for\ Referer.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}"{}}\ \textcolor{keywordflow}{in}\ (referer.scheme,\ referer.netloc):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_MALFORMED\_REFERER)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00310}00310\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ that\ our\ Referer\ is\ also\ secure.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ referer.scheme\ !=\ \textcolor{stringliteral}{"{}https"{}}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_INSECURE\_REFERER)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00314}00314\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ is\_same\_domain(referer.netloc,\ host)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ host\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_aec505eee529b3a994c93a91b378db144}{csrf\_trusted\_origins\_hosts}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Allow\ matching\ the\ configured\ cookie\ domain.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ good\_referer\ =\ (}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ settings.SESSION\_COOKIE\_DOMAIN}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.CSRF\_USE\_SESSIONS}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ settings.CSRF\_COOKIE\_DOMAIN}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ good\_referer\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ no\ cookie\ domain\ is\ configured,\ allow\ matching\ the\ current}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ host:port\ exactly\ if\ it's\ permitted\ by\ ALLOWED\_HOSTS.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ request.get\_host()\ includes\ the\ port.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ good\_referer\ =\ request.get\_host()}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ DisallowedHost:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_BAD\_REFERER\ \%\ referer.geturl())}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ server\_port\ =\ request.get\_port()}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ server\_port\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}443"{}},\ \textcolor{stringliteral}{"{}80"{}}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ good\_referer\ =\ \textcolor{stringliteral}{"{}\%s:\%s"{}}\ \%\ (good\_referer,\ server\_port)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_same\_domain(referer.netloc,\ good\_referer):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_BAD\_REFERER\ \%\ referer.geturl())}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00341}00341\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00342}00342\ \ \ \ \ \textcolor{keyword}{def\ }\_bad\_token\_message(self,\ reason,\ token\_source):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ token\_source\ !=\ \textcolor{stringliteral}{"{}POST"{}}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Assume\ it\ is\ a\ settings.CSRF\_HEADER\_NAME\ value.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ header\_name\ =\ HttpHeaders.parse\_header\_name(token\_source)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ token\_source\ =\ f\textcolor{stringliteral}{"{}the\ \{header\_name!r\}\ HTTP\ header"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}CSRF\ token\ from\ \{token\_source\}\ \{reason\}."{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00348}00348\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00349}00349\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_token(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Access\ csrf\_secret\ via\ self.\_get\_secret()\ as\ rotate\_token()\ may\ have}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ been\ called\ by\ an\ authentication\ middleware\ during\ the}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ process\_request()\ phase.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_aae95bde23eb97afc5b9c88a26eedae8f}{\_get\_secret}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ InvalidTokenFormat\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(f\textcolor{stringliteral}{"{}CSRF\ cookie\ \{exc.reason\}."{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00357}00357\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ csrf\_secret\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ No\ CSRF\ cookie.\ For\ POST\ requests,\ we\ insist\ on\ a\ CSRF\ cookie,}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ in\ this\ way\ we\ can\ avoid\ all\ CSRF\ attacks,\ including\ login}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ CSRF.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_NO\_CSRF\_COOKIE)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ non-\/cookie\ token\ for\ match.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ request\_csrf\_token\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request.method\ ==\ \textcolor{stringliteral}{"{}POST"{}}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request\_csrf\_token\ =\ request.POST.get(\textcolor{stringliteral}{"{}csrfmiddlewaretoken"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ UnreadablePostError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Handle\ a\ broken\ connection\ before\ we've\ completed\ reading\ the}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ POST\ data.\ process\_view\ shouldn't\ raise\ any\ exceptions,\ so}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we'll\ ignore\ and\ serve\ the\ user\ a\ 403\ (assuming\ they're\ still}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ listening,\ which\ they\ probably\ aren't\ because\ of\ the\ error).}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00375}00375\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request\_csrf\_token\ ==\ \textcolor{stringliteral}{"{}"{}}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Fall\ back\ to\ X-\/CSRFToken,\ to\ make\ things\ easier\ for\ AJAX,\ and}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ possible\ for\ PUT/DELETE.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ can\ have\ length\ CSRF\_SECRET\_LENGTH\ or\ CSRF\_TOKEN\_LENGTH,}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ depending\ on\ whether\ the\ client\ obtained\ the\ token\ from}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ DOM\ or\ the\ cookie\ (and\ if\ the\ cookie,\ whether\ the\ cookie}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ was\ masked\ or\ unmasked).}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request\_csrf\_token\ =\ request.META[settings.CSRF\_HEADER\_NAME]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(REASON\_CSRF\_TOKEN\_MISSING)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ token\_source\ =\ settings.CSRF\_HEADER\_NAME}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ token\_source\ =\ \textcolor{stringliteral}{"{}POST"{}}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a7c85b025faf7f935fb84764d2b932d28}{\_check\_token\_format}}(request\_csrf\_token)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ InvalidTokenFormat\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ reason\ =\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a96728acbdb78a49b30af0b2a83526583}{\_bad\_token\_message}}(exc.reason,\ token\_source)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(reason)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00396}00396\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_af0f07981412f59361818aa3461a1f994}{\_does\_token\_match}}(request\_csrf\_token,\ csrf\_secret):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ reason\ =\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a96728acbdb78a49b30af0b2a83526583}{\_bad\_token\_message}}(\textcolor{stringliteral}{"{}incorrect"{}},\ token\_source)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_reject_request}{RejectRequest}}(reason)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00400}00400\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00401}00401\ \ \ \ \ \textcolor{keyword}{def\ }process\_request(self,\ request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ csrf\_secret\ =\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_aae95bde23eb97afc5b9c88a26eedae8f}{\_get\_secret}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ InvalidTokenFormat:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1middleware_1_1csrf_a35734daca93d919bb9c752cb7aaa6334}{\_add\_new\_csrf\_cookie}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ csrf\_secret\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ the\ same\ secret\ next\ time.\ If\ the\ secret\ was\ originally}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ masked,\ this\ also\ causes\ it\ to\ be\ replaced\ with\ the\ unmasked}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ form,\ but\ only\ in\ cases\ where\ the\ secret\ is\ already\ getting}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ saved\ anyways.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE"{}}]\ =\ csrf\_secret}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00413}00413\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00414}00414\ \ \ \ \ \textcolor{keyword}{def\ }process\_view(self,\ request,\ callback,\ callback\_args,\ callback\_kwargs):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(request,\ \textcolor{stringliteral}{"{}csrf\_processing\_done"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Wait\ until\ request.META["{}CSRF\_COOKIE"{}]\ has\ been\ manipulated\ before}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ bailing\ out,\ so\ that\ get\_token\ still\ works}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(callback,\ \textcolor{stringliteral}{"{}csrf\_exempt"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Assume\ that\ anything\ not\ defined\ as\ 'safe'\ by\ RFC\ 9110\ needs}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ protection}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request.method\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}GET"{}},\ \textcolor{stringliteral}{"{}HEAD"{}},\ \textcolor{stringliteral}{"{}OPTIONS"{}},\ \textcolor{stringliteral}{"{}TRACE"{}}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a8c7b4d30f5beb8af74b805647babd0f5}{\_accept}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(request,\ \textcolor{stringliteral}{"{}\_dont\_enforce\_csrf\_checks"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Mechanism\ to\ turn\ off\ CSRF\ checks\ for\ test\ suite.\ It\ comes\ after}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ creation\ of\ CSRF\ cookies,\ so\ that\ everything\ else\ continues}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ work\ exactly\ the\ same\ (e.g.\ cookies\ are\ sent,\ etc.),\ but}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ before\ any\ branches\ that\ call\ the\ \_reject\ method.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a8c7b4d30f5beb8af74b805647babd0f5}{\_accept}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00434}00434\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Reject\ the\ request\ if\ the\ Origin\ header\ doesn't\ match\ an\ allowed}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ value.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}HTTP\_ORIGIN"{}}\ \textcolor{keywordflow}{in}\ request.META:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a88376bcc8f3450b8aa8525250800da96}{\_origin\_verified}}(request):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a7ef924aad88aeb475978d532c786377e}{\_reject}}(}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ REASON\_BAD\_ORIGIN\ \%\ request.META[\textcolor{stringliteral}{"{}HTTP\_ORIGIN"{}}]}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ request.is\_secure():}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ Origin\ header\ wasn't\ provided,\ reject\ HTTPS\ requests\ if}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ Referer\ header\ doesn't\ match\ an\ allowed\ value.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Suppose\ user\ visits\ http://example.com/}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ An\ active\ network\ attacker\ (man-\/in-\/the-\/middle,\ MITM)\ sends\ a}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ POST\ form\ that\ targets\ https://example.com/detonate-\/bomb/\ and}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ submits\ it\ via\ JavaScript.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ attacker\ will\ need\ to\ provide\ a\ CSRF\ cookie\ and\ token,\ but}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that's\ no\ problem\ for\ a\ MITM\ and\ the\ session-\/independent\ secret}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we're\ using.\ So\ the\ MITM\ can\ circumvent\ the\ CSRF\ protection.\ This}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ true\ for\ any\ HTTP\ connection,\ but\ anyone\ using\ HTTPS\ expects}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ better!\ For\ this\ reason,\ for\ https://example.com/\ we\ need}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ additional\ protection\ that\ treats\ http://example.com/\ as}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ completely\ untrusted.\ Under\ HTTPS,\ Barth\ et\ al.\ found\ that\ the}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Referer\ header\ is\ missing\ for\ same-\/domain\ requests\ in\ only\ about}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 0.2\%\ of\ cases\ or\ less,\ so\ we\ can\ use\ strict\ Referer\ checking.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a386bc6b6f885761a1f60cc8ae62941e4}{\_check\_referer}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RejectRequest\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a7ef924aad88aeb475978d532c786377e}{\_reject}}(request,\ exc.reason)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00464}00464\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a42df5b5917b64c8c7496841732f80444}{\_check\_token}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RejectRequest\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a7ef924aad88aeb475978d532c786377e}{\_reject}}(request,\ exc.reason)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00469}00469\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a8c7b4d30f5beb8af74b805647babd0f5}{\_accept}}(request)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00471}00471\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00472}00472\ \ \ \ \ \textcolor{keyword}{def\ }process\_response(self,\ request,\ response):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request.META.get(\textcolor{stringliteral}{"{}CSRF\_COOKIE\_NEEDS\_UPDATE"{}}):}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1middleware_1_1csrf_1_1_csrf_view_middleware_a5f42ce4d8e5663caeaa947b159f7ae86}{\_set\_csrf\_cookie}}(request,\ response)}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Unset\ the\ flag\ to\ prevent\ \_set\_csrf\_cookie()\ from\ being}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unnecessarily\ called\ again\ in\ process\_response()\ by\ other}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instances\ of\ CsrfViewMiddleware.\ This\ can\ happen\ e.g.\ when\ both\ a}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ decorator\ and\ middleware\ are\ used.\ However,}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ CSRF\_COOKIE\_NEEDS\_UPDATE\ is\ still\ respected\ in\ subsequent\ calls}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ in\ case\ rotate\_token()\ is\ called\ in\ process\_response()\ later}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ by\ custom\ middleware\ but\ before\ those\ subsequent\ calls.}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ request.META[\textcolor{stringliteral}{"{}CSRF\_COOKIE\_NEEDS\_UPDATE"{}}]\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00483}00483\ }
+\DoxyCodeLine{\Hypertarget{middleware_2csrf_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+
+\end{DoxyCode}

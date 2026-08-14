@@ -1,0 +1,815 @@
+\doxysection{transitionparser.\+py}
+\hypertarget{transitionparser_8py_source}{}\label{transitionparser_8py_source}\index{venv/lib/python3.13/site-\/packages/nltk/parse/transitionparser.py@{venv/lib/python3.13/site-\/packages/nltk/parse/transitionparser.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00001}00001\ \textcolor{comment}{\#\ Natural\ Language\ Toolkit:\ Arc-\/Standard\ and\ Arc-\/eager\ Transition\ Based\ Parsers}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00002}00002\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00003}00003\ \textcolor{comment}{\#\ Author:\ Long\ Duong\ <longdt219@gmail.com>}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00004}00004\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00005}00005\ \textcolor{comment}{\#\ Copyright\ (C)\ 2001-\/2026\ NLTK\ Project}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00006}00006\ \textcolor{comment}{\#\ URL:\ <https://www.nltk.org/>}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00007}00007\ \textcolor{comment}{\#\ For\ license\ information,\ see\ LICENSE.TXT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00009}00009\ \textcolor{keyword}{import}\ pickle}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00010}00010\ \textcolor{keyword}{import}\ tempfile}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00011}00011\ \textcolor{keyword}{from}\ copy\ \textcolor{keyword}{import}\ deepcopy}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00012}00012\ \textcolor{keyword}{from}\ operator\ \textcolor{keyword}{import}\ itemgetter}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00013}00013\ \textcolor{keyword}{from}\ os\ \textcolor{keyword}{import}\ remove}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00015}00015\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00016}00016\ \ \ \ \ \textcolor{keyword}{from}\ numpy\ \textcolor{keyword}{import}\ array}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00017}00017\ \ \ \ \ \textcolor{keyword}{from}\ scipy\ \textcolor{keyword}{import}\ sparse}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00018}00018\ \ \ \ \ \textcolor{keyword}{from}\ sklearn\ \textcolor{keyword}{import}\ svm}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00019}00019\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1datasets}{sklearn.datasets}}\ \textcolor{keyword}{import}\ load\_svmlight\_file}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00020}00020\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00021}00021\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenltk_1_1parse}{nltk.parse}}\ \textcolor{keyword}{import}\ DependencyEvaluator,\ DependencyGraph,\ ParserI}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenltk_1_1picklesec}{nltk.picklesec}}\ \textcolor{keyword}{import}\ allowlisted\_pickle\_load}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00026}00026\ \textcolor{comment}{\#\ Modules\ whose\ globals\ a\ saved\ TransitionParser\ model\ legitimately\ needs.\ The}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00027}00027\ \textcolor{comment}{\#\ model\ is\ a\ trained\ scikit-\/learn\ classifier\ backed\ by\ numpy/scipy\ arrays,\ so}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00028}00028\ \textcolor{comment}{\#\ allowing\ only\ these\ scientific-\/stack\ modules\ lets\ a\ genuine\ model\ load\ while}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00029}00029\ \textcolor{comment}{\#\ blocking\ arbitrary-\/code\ gadgets\ (os,\ posix,\ subprocess,\ builtins,\ ...).}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00030}00030\ \_MODEL\_ALLOWED\_MODULES\ =\ (\textcolor{stringliteral}{"{}numpy"{}},\ \textcolor{stringliteral}{"{}scipy"{}},\ \textcolor{stringliteral}{"{}sklearn"{}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00033}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration}{00033}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration}{Configuration}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00034}00034\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ Class\ for\ holding\ configuration\ which\ is\ the\ partial\ analysis\ of\ the\ input\ sentence.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ The\ transition\ based\ parser\ aims\ at\ finding\ set\ of\ operators\ that\ transfer\ the\ initial}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ configuration\ to\ the\ terminal\ configuration.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00038}00038\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ The\ configuration\ includes:}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Stack:\ for\ storing\ partially\ proceeded\ words}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Buffer:\ for\ storing\ remaining\ input\ words}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ Set\ of\ arcs:\ for\ storing\ partially\ built\ dependency\ tree}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00043}00043\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ This\ class\ also\ provides\ a\ method\ to\ represent\ a\ configuration\ as\ list\ of\ features.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00047}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a8b64b44b55705d7705b3a4e3218a2cb5}{00047}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a8b64b44b55705d7705b3a4e3218a2cb5}{\_\_init\_\_}}(self,\ dep\_graph):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ dep\_graph:\ the\ representation\ of\ an\ input\ in\ the\ form\ of\ dependency\ graph.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ dep\_graph:\ DependencyGraph\ where\ the\ dependencies\ are\ not\ specified.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dep\_graph.nodes\ contain\ list\ of\ token\ for\ a\ sentence}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}}\ =\ [0]\ \ \textcolor{comment}{\#\ The\ root\ element}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}}\ =\ list(range(1,\ len(dep\_graph.nodes)))\ \ \textcolor{comment}{\#\ The\ rest\ is\ in\ the\ buffer}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a90f84230119d15c608d8ad07dad2628b}{arcs}}\ =\ []\ \ \textcolor{comment}{\#\ empty\ set\ of\ arc}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}\ =\ dep\_graph.nodes}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a4ac0e673a40658003a6e8008f65aea80}{\_max\_address}}\ =\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00059}00059\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Stack\ :\ "{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ +\ str(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ +\ \textcolor{stringliteral}{"{}\ \ Buffer\ :\ "{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ +\ str(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ +\ \textcolor{stringliteral}{"{}\ \ \ Arcs\ :\ "{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ +\ str(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a90f84230119d15c608d8ad07dad2628b}{arcs}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00069}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{00069}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(self,\ feat,\ flag=False):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ whether\ a\ feature\ is\ informative}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ flag\ control\ whether\ "{}\_"{}\ is\ informative\ or\ not}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ feat\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ feat\ ==\ \textcolor{stringliteral}{"{}"{}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flag\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ feat\ ==\ \textcolor{stringliteral}{"{}\_"{}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00082}00082\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00083}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a9ea28de19bd5bfc54229cef516b3d521}{00083}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a9ea28de19bd5bfc54229cef516b3d521}{extract\_features}}(self):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Extract\ the\ set\ of\ features\ for\ the\ current\ configuration.\ Implement\ standard\ features\ as\ describe\ in}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Table\ 3.2\ (page\ 31)\ in\ Dependency\ Parsing\ book\ by\ Sandra\ Kubler,\ Ryan\ McDonal,\ Joakim\ Nivre.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Please\ note\ that\ these\ features\ are\ very\ basic.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ list(str)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ result\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Todo\ :\ can\ come\ up\ with\ more\ complicated\ features\ set\ for\ better}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ performance.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}})\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Stack\ 0}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ stack\_idx0\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}}[len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}})\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[stack\_idx0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}word"{}}],\ \textcolor{keyword}{True}):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_FORM\_"{}}\ +\ token[\textcolor{stringliteral}{"{}word"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}lemma"{}}\ \textcolor{keywordflow}{in}\ token\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}lemma"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_LEMMA\_"{}}\ +\ token[\textcolor{stringliteral}{"{}lemma"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}feats"{}}\ \textcolor{keywordflow}{in}\ token\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}feats"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ feats\ =\ token[\textcolor{stringliteral}{"{}feats"{}}].split(\textcolor{stringliteral}{"{}|"{}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feat\ \textcolor{keywordflow}{in}\ feats:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_FEATS\_"{}}\ +\ feat)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Stack\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}})\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stack\_idx1\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}}[len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_af8ad96c9cd9b959a51cd3a28ca69765c}{stack}})\ -\/\ 2]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[stack\_idx1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_1\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Left\ most,\ right\ most\ dependency\ of\ stack[0]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ left\_most\ =\ 1000000}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ right\_most\ =\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ dep\_left\_most\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ dep\_right\_most\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ wi,\ r,\ wj\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a90f84230119d15c608d8ad07dad2628b}{arcs}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ wi\ ==\ stack\_idx0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (wj\ >\ wi)\ \textcolor{keywordflow}{and}\ (wj\ >\ right\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ right\_most\ =\ wj}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_right\_most\ =\ r}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (wj\ <\ wi)\ \textcolor{keywordflow}{and}\ (wj\ <\ left\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ left\_most\ =\ wj}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_left\_most\ =\ r}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(dep\_left\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_LDEP\_"{}}\ +\ dep\_left\_most)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(dep\_right\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}STK\_0\_RDEP\_"{}}\ +\ dep\_right\_most)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ Buffered\ 0}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Buffer\ 0}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_idx0\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}}[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[buffer\_idx0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}word"{}}],\ \textcolor{keyword}{True}):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_FORM\_"{}}\ +\ token[\textcolor{stringliteral}{"{}word"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}lemma"{}}\ \textcolor{keywordflow}{in}\ token\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}lemma"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_LEMMA\_"{}}\ +\ token[\textcolor{stringliteral}{"{}lemma"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}feats"{}}\ \textcolor{keywordflow}{in}\ token\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}feats"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ feats\ =\ token[\textcolor{stringliteral}{"{}feats"{}}].split(\textcolor{stringliteral}{"{}|"{}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feat\ \textcolor{keywordflow}{in}\ feats:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_FEATS\_"{}}\ +\ feat)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Buffer\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_idx1\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}}[1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[buffer\_idx1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}word"{}}],\ \textcolor{keyword}{True}):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_1\_FORM\_"{}}\ +\ token[\textcolor{stringliteral}{"{}word"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_1\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})\ >\ 2:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_idx2\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}}[2]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[buffer\_idx2]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_2\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}})\ >\ 3:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_idx3\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3bbf8300048345ea72d2a795de0ce537}{buffer}}[3]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ token\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a3267a11872e82986ebf51b296da5ee38}{\_tokens}}[buffer\_idx3]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(token[\textcolor{stringliteral}{"{}tag"{}}]):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_3\_POS\_"{}}\ +\ token[\textcolor{stringliteral}{"{}tag"{}}])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Left\ most,\ right\ most\ dependency\ of\ stack[0]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ left\_most\ =\ 1000000}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ right\_most\ =\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ dep\_left\_most\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ dep\_right\_most\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ wi,\ r,\ wj\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a90f84230119d15c608d8ad07dad2628b}{arcs}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ wi\ ==\ buffer\_idx0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (wj\ >\ wi)\ \textcolor{keywordflow}{and}\ (wj\ >\ right\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ right\_most\ =\ wj}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_right\_most\ =\ r}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (wj\ <\ wi)\ \textcolor{keywordflow}{and}\ (wj\ <\ left\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ left\_most\ =\ wj}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_left\_most\ =\ r}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(dep\_left\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_LDEP\_"{}}\ +\ dep\_left\_most)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration_a78591a6f19b1776bb4d7a4897b57dcfc}{\_check\_informative}}(dep\_right\_most):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result.append(\textcolor{stringliteral}{"{}BUF\_0\_RDEP\_"{}}\ +\ dep\_right\_most)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00186}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition}{00186}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition}{Transition}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00187}00187\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ This\ class\ defines\ a\ set\ of\ transition\ which\ is\ applied\ to\ a\ configuration\ to\ get\ another\ configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ for\ different\ parsing\ algorithm,\ the\ transition\ is\ different.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00192}00192\ \ \ \ \ \textcolor{comment}{\#\ Define\ set\ of\ transitions}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00193}00193\ \ \ \ \ LEFT\_ARC\ =\ \textcolor{stringliteral}{"{}LEFTARC"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00194}00194\ \ \ \ \ RIGHT\_ARC\ =\ \textcolor{stringliteral}{"{}RIGHTARC"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00195}00195\ \ \ \ \ SHIFT\ =\ \textcolor{stringliteral}{"{}SHIFT"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00196}00196\ \ \ \ \ REDUCE\ =\ \textcolor{stringliteral}{"{}REDUCE"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00197}00197\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00198}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a446da16b37f829aa253e212e2f1a07e5}{00198}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a446da16b37f829aa253e212e2f1a07e5}{\_\_init\_\_}}(self,\ alg\_option):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ alg\_option:\ the\ algorithm\ option\ of\ this\ parser.\ Currently\ support\ \`{}arc-\/standard\`{}\ and\ \`{}arc-\/eager\`{}\ algorithm}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ alg\_option:\ str}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a61486be1a109bbe97c15669aa63df8aa}{\_algo}}\ =\ alg\_option}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ alg\_option\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ TransitionParser.ARC\_STANDARD,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ TransitionParser.ARC\_EAGER,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ ]:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ Currently\ we\ only\ support\ \%s\ and\ \%s\ "{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (TransitionParser.ARC\_STANDARD,\ TransitionParser.ARC\_EAGER)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00212}00212\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00213}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ae5a063fa93c01de00283cd16eac0ee52}{00213}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ae5a063fa93c01de00283cd16eac0ee52}{left\_arc}}(self,\ conf,\ relation):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ that\ the\ algorithm\ for\ left-\/arc\ is\ quite\ similar\ except\ for\ precondition\ for\ both\ arc-\/standard\ and\ arc-\/eager}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00216}00216\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ configuration:\ is\ the\ current\ configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ A\ new\ configuration\ or\ -\/1\ if\ the\ pre-\/condition\ is\ not\ satisfied}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (len(conf.buffer)\ <=\ 0)\ \textcolor{keywordflow}{or}\ (len(conf.stack)\ <=\ 0):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ conf.buffer[0]\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ here\ is\ the\ Root\ element}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ idx\_wi\ =\ conf.stack[len(conf.stack)\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00227}00227\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a61486be1a109bbe97c15669aa63df8aa}{\_algo}}\ ==\ TransitionParser.ARC\_EAGER:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ idx\_parent,\ r,\ idx\_child\ \textcolor{keywordflow}{in}\ conf.arcs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ idx\_child\ ==\ idx\_wi:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flag:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ conf.stack.pop()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ idx\_wj\ =\ conf.buffer[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ conf.arcs.append((idx\_wj,\ relation,\ idx\_wi))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00241}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ad6878beb3d946f4f6b08c30dc70976b0}{00241}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ad6878beb3d946f4f6b08c30dc70976b0}{right\_arc}}(self,\ conf,\ relation):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ that\ the\ algorithm\ for\ right-\/arc\ is\ DIFFERENT\ for\ arc-\/standard\ and\ arc-\/eager}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00244}00244\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ configuration:\ is\ the\ current\ configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ A\ new\ configuration\ or\ -\/1\ if\ the\ pre-\/condition\ is\ not\ satisfied}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (len(conf.buffer)\ <=\ 0)\ \textcolor{keywordflow}{or}\ (len(conf.stack)\ <=\ 0):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a61486be1a109bbe97c15669aa63df8aa}{\_algo}}\ ==\ TransitionParser.ARC\_STANDARD:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ idx\_wi\ =\ conf.stack.pop()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ idx\_wj\ =\ conf.buffer[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ conf.buffer[0]\ =\ idx\_wi}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ conf.arcs.append((idx\_wi,\ relation,\ idx\_wj))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ arc-\/eager}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ idx\_wi\ =\ conf.stack[len(conf.stack)\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ idx\_wj\ =\ conf.buffer.pop(0)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ conf.stack.append(idx\_wj)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ conf.arcs.append((idx\_wi,\ relation,\ idx\_wj))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00260}00260\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00261}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a27ceb3250b77f44a91a3ee2b44f66762}{00261}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a27ceb3250b77f44a91a3ee2b44f66762}{reduce}}(self,\ conf):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ that\ the\ algorithm\ for\ reduce\ is\ only\ available\ for\ arc-\/eager}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00264}00264\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ configuration:\ is\ the\ current\ configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ A\ new\ configuration\ or\ -\/1\ if\ the\ pre-\/condition\ is\ not\ satisfied}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00268}00268\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_a61486be1a109bbe97c15669aa63df8aa}{\_algo}}\ !=\ TransitionParser.ARC\_EAGER:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(conf.stack)\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00273}00273\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ idx\_wi\ =\ conf.stack[len(conf.stack)\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ idx\_parent,\ r,\ idx\_child\ \textcolor{keywordflow}{in}\ conf.arcs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ idx\_child\ ==\ idx\_wi:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flag:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ conf.stack.pop()\ \ \textcolor{comment}{\#\ reduce\ it}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00283}00283\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00284}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ad46fae0a6aa29cb476f22183b26c8ffb}{00284}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_ad46fae0a6aa29cb476f22183b26c8ffb}{shift}}(self,\ conf):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Note\ that\ the\ algorithm\ for\ shift\ is\ the\ SAME\ for\ arc-\/standard\ and\ arc-\/eager}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00287}00287\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ configuration:\ is\ the\ current\ configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ A\ new\ configuration\ or\ -\/1\ if\ the\ pre-\/condition\ is\ not\ satisfied}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(conf.buffer)\ <=\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ idx\_wi\ =\ conf.buffer.pop(0)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ conf.stack.append(idx\_wi)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00295}00295\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00296}00296\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00297}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser}{00297}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser}{TransitionParser}}(\doxymbox{\hyperlink{classnltk_1_1parse_1_1api_1_1_parser_i}{ParserI}}):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00298}00298\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ Class\ for\ transition\ based\ parser.\ Implement\ 2\ algorithms\ which\ are\ "{}arc-\/standard"{}\ and\ "{}arc-\/eager"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00300}00300\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00302}00302\ \ \ \ \ ARC\_STANDARD\ =\ \textcolor{stringliteral}{"{}arc-\/standard"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00303}00303\ \ \ \ \ ARC\_EAGER\ =\ \textcolor{stringliteral}{"{}arc-\/eager"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00305}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a73740e8b23d617596c2643f33835272e}{00305}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a73740e8b23d617596c2643f33835272e}{\_\_init\_\_}}(self,\ algorithm):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ algorithm:\ the\ algorithm\ option\ of\ this\ parser.\ Currently\ support\ \`{}arc-\/standard\`{}\ and\ \`{}arc-\/eager\`{}\ algorithm}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ algorithm:\ str}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ algorithm\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ [self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ae74a1de9aec30a108b0cc588b95ac6ee}{ARC\_STANDARD}},\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ab7a3452fdefe016580ac3d09cd1d581d}{ARC\_EAGER}}]:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ Currently\ we\ only\ support\ \%s\ and\ \%s\ "{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ae74a1de9aec30a108b0cc588b95ac6ee}{ARC\_STANDARD}},\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ab7a3452fdefe016580ac3d09cd1d581d}{ARC\_EAGER}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a37a63e36f12288a4563dbd3530f999f2}{\_algorithm}}\ =\ algorithm}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a14b196617237841df4153882d3711bfd}{\_transition}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a4f227548dd8dd2c0d470226e7a01123d}{\_match\_transition}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00321}00321\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_dep\_relation(self,\ idx\_parent,\ idx\_child,\ depgraph):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ p\_node\ =\ depgraph.nodes[idx\_parent]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ c\_node\ =\ depgraph.nodes[idx\_child]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00324}00324\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ c\_node[\textcolor{stringliteral}{"{}word"{}}]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ Root\ word}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ c\_node[\textcolor{stringliteral}{"{}head"{}}]\ ==\ p\_node[\textcolor{stringliteral}{"{}address"{}}]:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ c\_node[\textcolor{stringliteral}{"{}rel"{}}]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00332}00332\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00333}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ad899c962b823087ef34fe7aeb1ea393c}{00333}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ad899c962b823087ef34fe7aeb1ea393c}{\_convert\_to\_binary\_features}}(self,\ features):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ features:\ list\ of\ feature\ string\ which\ is\ needed\ to\ convert\ to\ binary\ features}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ features:\ list(str)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return\ :\ string\ of\ binary\ features\ in\ libsvm\ format\ \ which\ is\ 'featureID:value'\ pairs}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ unsorted\_result\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feature\ \textcolor{keywordflow}{in}\ features:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}.setdefault(feature,\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ unsorted\_result.append(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}[feature])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00343}00343\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Default\ value\ of\ each\ feature\ is\ 1.0}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\ "{}}.join(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ str(featureID)\ +\ \textcolor{stringliteral}{"{}:1.0"{}}\ \textcolor{keywordflow}{for}\ featureID\ \textcolor{keywordflow}{in}\ sorted(unsorted\_result)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00348}00348\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00349}00349\ \ \ \ \ \textcolor{keyword}{def\ }\_is\_projective(self,\ depgraph):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ arc\_list\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ depgraph.nodes:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ node\ =\ depgraph.nodes[key]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00353}00353\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}head"{}}\ \textcolor{keywordflow}{in}\ node:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ childIdx\ =\ node[\textcolor{stringliteral}{"{}address"{}}]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parentIdx\ =\ node[\textcolor{stringliteral}{"{}head"{}}]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parentIdx\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arc\_list.append((parentIdx,\ childIdx))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00359}00359\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ parentIdx,\ childIdx\ \textcolor{keywordflow}{in}\ arc\_list:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ that\ childIdx\ <\ parentIdx}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ childIdx\ >\ parentIdx:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ temp\ =\ childIdx}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ childIdx\ =\ parentIdx}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parentIdx\ =\ temp}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(childIdx\ +\ 1,\ parentIdx):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ m\ \textcolor{keywordflow}{in}\ range(len(depgraph.nodes)):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (m\ <\ childIdx)\ \textcolor{keywordflow}{or}\ (m\ >\ parentIdx):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (k,\ m)\ \textcolor{keywordflow}{in}\ arc\_list:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (m,\ k)\ \textcolor{keywordflow}{in}\ arc\_list:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00374}00374\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00375}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{00375}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(self,\ key,\ binary\_features,\ input\_file):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ write\ the\ binary\ features\ to\ input\ file\ and\ update\ the\ transition\ dictionary}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a14b196617237841df4153882d3711bfd}{\_transition}}.setdefault(key,\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a14b196617237841df4153882d3711bfd}{\_transition}})\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a4f227548dd8dd2c0d470226e7a01123d}{\_match\_transition}}[self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a14b196617237841df4153882d3711bfd}{\_transition}}[key]]\ =\ key}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ input\_str\ =\ str(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a14b196617237841df4153882d3711bfd}{\_transition}}[key])\ +\ \textcolor{stringliteral}{"{}\ "{}}\ +\ binary\_features\ +\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ input\_file.write(input\_str.encode(\textcolor{stringliteral}{"{}utf-\/8"{}}))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00384}00384\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00385}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac469dedd261dd4c7de5324f9e2794ba6}{00385}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac469dedd261dd4c7de5324f9e2794ba6}{\_create\_training\_examples\_arc\_std}}(self,\ depgraphs,\ input\_file):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00387}00387\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Create\ the\ training\ example\ in\ the\ libsvm\ format\ and\ write\ it\ to\ the\ input\_file.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00388}00388\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Reference\ :\ Page\ 32,\ Chapter\ 3.\ Dependency\ Parsing\ by\ Sandra\ Kubler,\ Ryan\ McDonal\ and\ Joakim\ Nivre\ (2009)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ operation\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition}{Transition}}(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ae74a1de9aec30a108b0cc588b95ac6ee}{ARC\_STANDARD}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ count\_proj\ =\ 0}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ training\_seq\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ depgraph\ \textcolor{keywordflow}{in}\ depgraphs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac832fea5ff51988bc60d17a9a30af18b}{\_is\_projective}}(depgraph):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ count\_proj\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ conf\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration}{Configuration}}(depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ len(conf.buffer)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ b0\ =\ conf.buffer[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ features\ =\ conf.extract\_features()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ binary\_features\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ad899c962b823087ef34fe7aeb1ea393c}{\_convert\_to\_binary\_features}}(features)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(conf.stack)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ s0\ =\ conf.stack[len(conf.stack)\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Left-\/arc\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(b0,\ s0,\ depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rel\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.LEFT\_ARC\ +\ \textcolor{stringliteral}{"{}:"{}}\ +\ rel}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.left\_arc(conf,\ rel)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00415}00415\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Right-\/arc\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(s0,\ b0,\ depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rel\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ precondition\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ max-\/index\ of\ buffer}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ maxID\ =\ conf.\_max\_address}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ w\ \textcolor{keywordflow}{in}\ range(maxID\ +\ 1):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ w\ !=\ b0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ relw\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(b0,\ w,\ depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ relw\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (b0,\ relw,\ w)\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ conf.arcs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ precondition\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ precondition:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.RIGHT\_ARC\ +\ \textcolor{stringliteral}{"{}:"{}}\ +\ rel}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.right\_arc(conf,\ rel)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Shift\ operation\ as\ the\ default}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.SHIFT}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.shift(conf)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ Number\ of\ training\ examples\ :\ "{}}\ +\ str(len(depgraphs)))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ Number\ of\ valid\ (projective)\ examples\ :\ "{}}\ +\ str(count\_proj))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ training\_seq}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00447}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_af905a81a41f17cb512b2f59440df49aa}{00447}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_af905a81a41f17cb512b2f59440df49aa}{\_create\_training\_examples\_arc\_eager}}(self,\ depgraphs,\ input\_file):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Create\ the\ training\ example\ in\ the\ libsvm\ format\ and\ write\ it\ to\ the\ input\_file.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00450}00450\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Reference\ :\ 'A\ Dynamic\ Oracle\ for\ Arc-\/Eager\ Dependency\ Parsing'\ by\ Joav\ Goldberg\ and\ Joakim\ Nivre}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ operation\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition}{Transition}}(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ab7a3452fdefe016580ac3d09cd1d581d}{ARC\_EAGER}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ countProj\ =\ 0}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ training\_seq\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00455}00455\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ depgraph\ \textcolor{keywordflow}{in}\ depgraphs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac832fea5ff51988bc60d17a9a30af18b}{\_is\_projective}}(depgraph):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00459}00459\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ countProj\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ conf\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration}{Configuration}}(depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ len(conf.buffer)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ b0\ =\ conf.buffer[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ features\ =\ conf.extract\_features()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ binary\_features\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ad899c962b823087ef34fe7aeb1ea393c}{\_convert\_to\_binary\_features}}(features)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00466}00466\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(conf.stack)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ s0\ =\ conf.stack[len(conf.stack)\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Left-\/arc\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(b0,\ s0,\ depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rel\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.LEFT\_ARC\ +\ \textcolor{stringliteral}{"{}:"{}}\ +\ rel}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.left\_arc(conf,\ rel)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00477}00477\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Right-\/arc\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rel\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(s0,\ b0,\ depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rel\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.RIGHT\_ARC\ +\ \textcolor{stringliteral}{"{}:"{}}\ +\ rel}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.right\_arc(conf,\ rel)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reduce\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(s0):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(k,\ b0,\ depgraph)\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a226962eea546f6e33066ec8ee07d62ad}{\_get\_dep\_relation}}(b0,\ k,\ depgraph)\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ flag\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flag:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.REDUCE}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.reduce(conf)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00500}00500\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Shift\ operation\ as\ the\ default}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ key\ =\ Transition.SHIFT}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a8f738024fb4f2039c8536d5437d7632a}{\_write\_to\_file}}(key,\ binary\_features,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.shift(conf)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ training\_seq.append(key)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00506}00506\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ Number\ of\ training\ examples\ :\ "{}}\ +\ str(len(depgraphs)))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ Number\ of\ valid\ (projective)\ examples\ :\ "{}}\ +\ str(countProj))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ training\_seq}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00511}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_aca84e5adc5005da11a60a9534d04e16f}{00511}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacetrain}{train}}(self,\ depgraphs,\ modelfile,\ verbose=True):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00513}00513\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ depgraphs\ :\ list\ of\ DependencyGraph\ as\ the\ training\ data}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00514}00514\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ depgraphs\ :\ DependencyGraph}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00515}00515\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ modelfile\ :\ file\ name\ to\ save\ the\ trained\ model}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00516}00516\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ modelfile\ :\ str}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00517}00517\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00518}00518\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ input\_file\ =\ tempfile.NamedTemporaryFile(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prefix=\textcolor{stringliteral}{"{}transition\_parse.train"{}},\ dir=tempfile.gettempdir(),\ delete=\textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a37a63e36f12288a4563dbd3530f999f2}{\_algorithm}}\ ==\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ae74a1de9aec30a108b0cc588b95ac6ee}{ARC\_STANDARD}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac469dedd261dd4c7de5324f9e2794ba6}{\_create\_training\_examples\_arc\_std}}(depgraphs,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_af905a81a41f17cb512b2f59440df49aa}{\_create\_training\_examples\_arc\_eager}}(depgraphs,\ input\_file)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00528}00528\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ input\_file.close()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Using\ the\ temporary\ file\ to\ train\ the\ libsvm\ classifier}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ x\_train,\ y\_train\ =\ load\_svmlight\_file(input\_file.name)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ x\_train\ =\ x\_train.astype(\textcolor{stringliteral}{"{}float64"{}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ x\_train.indices\ =\ x\_train.indices.astype(\textcolor{stringliteral}{"{}int32"{}},\ copy=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ x\_train.indptr\ =\ x\_train.indptr.astype(\textcolor{stringliteral}{"{}int32"{}},\ copy=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ parameter\ is\ set\ according\ to\ the\ paper:}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Algorithms\ for\ Deterministic\ Incremental\ Dependency\ Parsing\ by\ Joakim\ Nivre}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Todo\ :\ because\ of\ probability\ =\ True\ =>\ very\ slow\ due\ to}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cross-\/validation.\ Need\ to\ improve\ the\ speed\ here}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ model\ =\ \doxymbox{\hyperlink{classsklearn_1_1svm_1_1__classes_1_1_s_v_c}{svm.SVC}}(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kernel=\textcolor{stringliteral}{"{}poly"{}},}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ degree=2,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ coef0=0,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ gamma=0.2,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ C=0.5,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ verbose=verbose,}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ probability=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00548}00548\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ model.fit(x\_train,\ y\_train)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Save\ the\ model\ to\ file\ name\ (as\ pickle)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ pickle.dump(model,\ open(modelfile,\ \textcolor{stringliteral}{"{}wb"{}}))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ remove(input\_file.name)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00554}00554\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00555}\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_ac518b34cb37a503c0195f378d14d5971}{00555}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespaceparse}{parse}}(self,\ depgraphs,\ modelFile):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00557}00557\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ depgraphs:\ the\ list\ of\ test\ sentence,\ each\ sentence\ is\ represented\ as\ a\ dependency\ graph\ where\ the\ 'head'\ information\ is\ dummy}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00558}00558\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ depgraphs:\ list(DependencyGraph)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00559}00559\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ modelfile:\ the\ model\ file}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00560}00560\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :type\ modelfile:\ str}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00561}00561\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :return:\ list\ (DependencyGraph)\ with\ the\ 'head'\ and\ 'rel'\ information}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00562}00562\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ result\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ First\ load\ the\ model.\ The\ model\ is\ a\ trained\ scikit-\/learn\ classifier,}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ it\ is\ loaded\ through\ an\ allowlisting\ unpickler\ (CWE-\/502):\ only}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ numpy/scipy/sklearn\ globals\ may\ be\ reconstructed,\ and\ anything\ else\ -\/-\/}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ os.system\ -\/-\/\ raises\ UnpicklingError\ instead\ of\ executing.\ See}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nltk/picklesec.py\ and\ huntr\ report}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://huntr.com/bounties/38abc191-\/0525-\/42a1-\/96fd-\/262c1c187012}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(modelFile,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ model\ =\ allowlisted\_pickle\_load(f,\ allowed\_modules=\_MODEL\_ALLOWED\_MODULES)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ operation\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition}{Transition}}(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a37a63e36f12288a4563dbd3530f999f2}{\_algorithm}})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00573}00573\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ depgraph\ \textcolor{keywordflow}{in}\ depgraphs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ conf\ =\ \doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_configuration}{Configuration}}(depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ len(conf.buffer)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ features\ =\ conf.extract\_features()}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ col\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ row\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ []}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ feature\ \textcolor{keywordflow}{in}\ features:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ feature\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ col.append(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}[feature])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ row.append(0)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data.append(1.0)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ np\_col\ =\ array(sorted(col))\ \ \textcolor{comment}{\#\ NB\ :\ index\ must\ be\ sorted}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ np\_row\ =\ array(row)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ np\_data\ =\ array(data)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00589}00589\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ x\_test\ =\ \doxymbox{\hyperlink{classscipy_1_1sparse_1_1__csr_1_1csr__matrix}{sparse.csr\_matrix}}(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (np\_data,\ (np\_row,\ np\_col)),\ shape=(1,\ len(self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a97e36a224d07fd595c389dedb716affc}{\_dictionary}}))}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00593}00593\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ It's\ best\ to\ use\ decision\ function\ as\ follow\ BUT\ it's\ not\ supported\ yet\ for\ sparse\ SVM}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Using\ decision\ function\ to\ build\ the\ votes\ array}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ dec\_func\ =\ model.decision\_function(x\_test)[0]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ votes\ =\ \{\}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ k\ =\ 0}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ i\ in\ range(len(model.classes\_)):}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ for\ j\ in\ range(i+1,\ len(model.classes\_)):}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \#if\ \ dec\_func[k]\ >\ 0:}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ \ votes.setdefault(i,0)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ \ votes[i]\ +=1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ else:}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ votes.setdefault(j,0)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ \ \ \ votes[j]\ +=1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ \ \ \ \ \ k\ +=1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Sort\ votes\ according\ to\ the\ values}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ sorted\_votes\ =\ sorted(votes.items(),\ key=itemgetter(1),\ reverse=True)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00610}00610\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ will\ use\ predict\_proba\ instead\ of\ decision\_function}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prob\_dict\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pred\_prob\ =\ model.predict\_proba(x\_test)[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(len(pred\_prob)):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prob\_dict[i]\ =\ pred\_prob[i]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sorted\_Prob\ =\ sorted(prob\_dict.items(),\ key=itemgetter(1),\ reverse=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00617}00617\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ SHIFT\ is\ always\ a\ valid\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ y\_pred\_idx,\ confidence\ \textcolor{keywordflow}{in}\ sorted\_Prob:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ y\_pred\ =\ model.predict(x\_test)[0]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ From\ the\ prediction\ match\ to\ the\ operation}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ y\_pred\ =\ model.classes\_[y\_pred\_idx]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00623}00623\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y\_pred\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a4f227548dd8dd2c0d470226e7a01123d}{\_match\_transition}}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ strTransition\ =\ self.\doxymbox{\hyperlink{classnltk_1_1parse_1_1transitionparser_1_1_transition_parser_a4f227548dd8dd2c0d470226e7a01123d}{\_match\_transition}}[y\_pred]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ baseTransition\ =\ strTransition.split(\textcolor{stringliteral}{"{}:"{}})[0]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00627}00627\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ baseTransition\ ==\ Transition.LEFT\_ARC:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.left\_arc(conf,\ strTransition.split(\textcolor{stringliteral}{"{}:"{}})[1])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ !=\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ baseTransition\ ==\ Transition.RIGHT\_ARC:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ operation.right\_arc(conf,\ strTransition.split(\textcolor{stringliteral}{"{}:"{}})[1])}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ !=\ -\/1}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ baseTransition\ ==\ Transition.REDUCE:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ operation.reduce(conf)\ !=\ -\/1:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ baseTransition\ ==\ Transition.SHIFT:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ operation.shift(conf)\ !=\ -\/1:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ predicted\ transition\ is\ not\ recognized,\ expected\ errors"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00650}00650\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Finish\ with\ operations\ build\ the\ dependency\ graph\ from\ Conf.arcs}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00652}00652\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ new\_depgraph\ =\ deepcopy(depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ new\_depgraph.nodes:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ node\ =\ new\_depgraph.nodes[key]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ node[\textcolor{stringliteral}{"{}rel"{}}]\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ With\ the\ default,\ all\ the\ token\ depend\ on\ the\ Root}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ node[\textcolor{stringliteral}{"{}head"{}}]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ head,\ rel,\ child\ \textcolor{keywordflow}{in}\ conf.arcs:}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c\_node\ =\ new\_depgraph.nodes[child]}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c\_node[\textcolor{stringliteral}{"{}head"{}}]\ =\ head}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c\_node[\textcolor{stringliteral}{"{}rel"{}}]\ =\ rel}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ result.append(new\_depgraph)}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00664}00664\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00666}00666\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00667}00667\ }
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00668}00668\ \textcolor{keyword}{def\ }demo():}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00669}00669\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00670}00670\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ nltk.parse\ import\ DependencyGraph,\ DependencyEvaluator}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00671}00671\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ nltk.parse.transitionparser\ import\ TransitionParser,\ Configuration,\ Transition}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00672}00672\ \textcolor{stringliteral}{\ \ \ \ >>>\ gold\_sent\ =\ DependencyGraph(\(\backslash\)"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00673}00673\ \textcolor{stringliteral}{\ \ \ \ ...\ Economic\ \ JJ\ \ \ \ \ 2\ \ \ \ \ \ ATT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00674}00674\ \textcolor{stringliteral}{\ \ \ \ ...\ news\ \ NN\ \ \ \ \ 3\ \ \ \ \ \ \ SBJ}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00675}00675\ \textcolor{stringliteral}{\ \ \ \ ...\ has\ \ \ \ \ \ \ VBD\ \ \ \ \ \ \ 0\ \ \ \ \ \ \ ROOT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00676}00676\ \textcolor{stringliteral}{\ \ \ \ ...\ little\ \ \ \ \ \ JJ\ \ \ \ \ \ 5\ \ \ \ \ \ \ ATT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00677}00677\ \textcolor{stringliteral}{\ \ \ \ ...\ effect\ \ \ NN\ \ \ \ \ 3\ \ \ \ \ \ \ OBJ}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00678}00678\ \textcolor{stringliteral}{\ \ \ \ ...\ on\ \ \ \ \ IN\ \ \ \ \ \ 5\ \ \ \ \ \ \ ATT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00679}00679\ \textcolor{stringliteral}{\ \ \ \ ...\ financial\ \ \ \ \ \ \ JJ\ \ \ \ \ \ \ 8\ \ \ \ \ \ \ ATT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00680}00680\ \textcolor{stringliteral}{\ \ \ \ ...\ markets\ \ \ \ NNS\ \ \ \ \ \ 6\ \ \ \ \ \ \ PC}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00681}00681\ \textcolor{stringliteral}{\ \ \ \ ...\ .\ \ \ \ .\ \ \ \ \ \ 3\ \ \ \ \ \ \ PU}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00682}00682\ \textcolor{stringliteral}{\ \ \ \ ...\ \(\backslash\)"{}"{}"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00683}00683\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00684}00684\ \textcolor{stringliteral}{\ \ \ \ >>>\ conf\ =\ Configuration(gold\_sent)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00685}00685\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00686}00686\ \textcolor{stringliteral}{\ \ \ \ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\ Check\ the\ Initial\ Feature\ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00687}00687\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00688}00688\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(',\ '.join(conf.extract\_features()))}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00689}00689\ \textcolor{stringliteral}{\ \ \ \ STK\_0\_POS\_TOP,\ BUF\_0\_FORM\_Economic,\ BUF\_0\_LEMMA\_Economic,\ BUF\_0\_POS\_JJ,\ BUF\_1\_FORM\_news,\ BUF\_1\_POS\_NN,\ BUF\_2\_POS\_VBD,\ BUF\_3\_POS\_JJ}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00690}00690\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00691}00691\ \textcolor{stringliteral}{\ \ \ \ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\ Check\ The\ Transition\ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00692}00692\ \textcolor{stringliteral}{\ \ \ \ Check\ the\ Initialized\ Configuration}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00693}00693\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00694}00694\ \textcolor{stringliteral}{\ \ \ \ Stack\ :\ [0]\ \ Buffer\ :\ [1,\ 2,\ 3,\ 4,\ 5,\ 6,\ 7,\ 8,\ 9]\ \ \ Arcs\ :\ []}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00695}00695\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00696}00696\ \textcolor{stringliteral}{\ \ \ \ A.\ Do\ some\ transition\ checks\ for\ ARC-\/STANDARD}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00697}00697\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00698}00698\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation\ =\ Transition('arc-\/standard')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00699}00699\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00700}00700\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,\ "{}ATT"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00701}00701\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00702}00702\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,"{}SBJ"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00703}00703\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00704}00704\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00705}00705\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,\ "{}ATT"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00706}00706\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00707}00707\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00708}00708\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00709}00709\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,\ "{}ATT"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00710}00710\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00711}00711\ \textcolor{stringliteral}{\ \ \ \ Middle\ Configuration\ and\ Features\ Check}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00712}00712\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00713}00713\ \textcolor{stringliteral}{\ \ \ \ Stack\ :\ [0,\ 3,\ 5,\ 6]\ \ Buffer\ :\ [8,\ 9]\ \ \ Arcs\ :\ [(2,\ 'ATT',\ 1),\ (3,\ 'SBJ',\ 2),\ (5,\ 'ATT',\ 4),\ (8,\ 'ATT',\ 7)]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00714}00714\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00715}00715\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(',\ '.join(conf.extract\_features()))}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00716}00716\ \textcolor{stringliteral}{\ \ \ \ STK\_0\_FORM\_on,\ STK\_0\_LEMMA\_on,\ STK\_0\_POS\_IN,\ STK\_1\_POS\_NN,\ BUF\_0\_FORM\_markets,\ BUF\_0\_LEMMA\_markets,\ BUF\_0\_POS\_NNS,\ BUF\_1\_FORM\_.,\ BUF\_1\_POS\_.,\ BUF\_0\_LDEP\_ATT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00717}00717\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00718}00718\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,\ "{}PC"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00719}00719\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,\ "{}ATT"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00720}00720\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,\ "{}OBJ"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00721}00721\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00722}00722\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,\ "{}PU"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00723}00723\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,\ "{}ROOT"{})}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00724}00724\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00725}00725\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00726}00726\ \textcolor{stringliteral}{\ \ \ \ Terminated\ Configuration\ Check}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00727}00727\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00728}00728\ \textcolor{stringliteral}{\ \ \ \ Stack\ :\ [0]\ \ Buffer\ :\ []\ \ \ Arcs\ :\ [(2,\ 'ATT',\ 1),\ (3,\ 'SBJ',\ 2),\ (5,\ 'ATT',\ 4),\ (8,\ 'ATT',\ 7),\ (6,\ 'PC',\ 8),\ (5,\ 'ATT',\ 6),\ (3,\ 'OBJ',\ 5),\ (3,\ 'PU',\ 9),\ (0,\ 'ROOT',\ 3)]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00729}00729\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00730}00730\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00731}00731\ \textcolor{stringliteral}{\ \ \ \ B.\ Do\ some\ transition\ checks\ for\ ARC-\/EAGER}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00732}00732\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00733}00733\ \textcolor{stringliteral}{\ \ \ \ >>>\ conf\ =\ Configuration(gold\_sent)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00734}00734\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation\ =\ Transition('arc-\/eager')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00735}00735\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00736}00736\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,'ATT')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00737}00737\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00738}00738\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,'SBJ')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00739}00739\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,'ROOT')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00740}00740\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00741}00741\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,'ATT')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00742}00742\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,'OBJ')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00743}00743\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,'ATT')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00744}00744\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.shift(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00745}00745\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.left\_arc(conf,'ATT')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00746}00746\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,'PC')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00747}00747\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.reduce(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00748}00748\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.reduce(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00749}00749\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.reduce(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00750}00750\ \textcolor{stringliteral}{\ \ \ \ >>>\ operation.right\_arc(conf,'PU')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00751}00751\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(conf)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00752}00752\ \textcolor{stringliteral}{\ \ \ \ Stack\ :\ [0,\ 3,\ 9]\ \ Buffer\ :\ []\ \ \ Arcs\ :\ [(2,\ 'ATT',\ 1),\ (3,\ 'SBJ',\ 2),\ (0,\ 'ROOT',\ 3),\ (5,\ 'ATT',\ 4),\ (3,\ 'OBJ',\ 5),\ (5,\ 'ATT',\ 6),\ (8,\ 'ATT',\ 7),\ (6,\ 'PC',\ 8),\ (3,\ 'PU',\ 9)]}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00753}00753\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00754}00754\ \textcolor{stringliteral}{\ \ \ \ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\ Check\ The\ Training\ Function\ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00755}00755\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00756}00756\ \textcolor{stringliteral}{\ \ \ \ A.\ Check\ the\ ARC-\/STANDARD\ training}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00757}00757\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ tempfile}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00758}00758\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ os}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00759}00759\ \textcolor{stringliteral}{\ \ \ \ >>>\ input\_file\ =\ tempfile.NamedTemporaryFile(prefix='transition\_parse.train',\ dir=tempfile.gettempdir(),\ delete=False)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00760}00760\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00761}00761\ \textcolor{stringliteral}{\ \ \ \ >>>\ parser\_std\ =\ TransitionParser('arc-\/standard')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00762}00762\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(',\ '.join(parser\_std.\_create\_training\_examples\_arc\_std([gold\_sent],\ input\_file)))}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00763}00763\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ training\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00764}00764\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ valid\ (projective)\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00765}00765\ \textcolor{stringliteral}{\ \ \ \ SHIFT,\ LEFTARC:ATT,\ SHIFT,\ LEFTARC:SBJ,\ SHIFT,\ SHIFT,\ LEFTARC:ATT,\ SHIFT,\ SHIFT,\ SHIFT,\ LEFTARC:ATT,\ RIGHTARC:PC,\ RIGHTARC:ATT,\ RIGHTARC:OBJ,\ SHIFT,\ RIGHTARC:PU,\ RIGHTARC:ROOT,\ SHIFT}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00766}00766\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00767}00767\ \textcolor{stringliteral}{\ \ \ \ >>>\ parser\_std.train([gold\_sent],'temp.arcstd.model',\ verbose=False)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00768}00768\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ training\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00769}00769\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ valid\ (projective)\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00770}00770\ \textcolor{stringliteral}{\ \ \ \ >>>\ input\_file.close()}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00771}00771\ \textcolor{stringliteral}{\ \ \ \ >>>\ remove(input\_file.name)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00772}00772\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00773}00773\ \textcolor{stringliteral}{\ \ \ \ B.\ Check\ the\ ARC-\/EAGER\ training}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00774}00774\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00775}00775\ \textcolor{stringliteral}{\ \ \ \ >>>\ input\_file\ =\ tempfile.NamedTemporaryFile(prefix='transition\_parse.train',\ dir=tempfile.gettempdir(),delete=False)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00776}00776\ \textcolor{stringliteral}{\ \ \ \ >>>\ parser\_eager\ =\ TransitionParser('arc-\/eager')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00777}00777\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(',\ '.join(parser\_eager.\_create\_training\_examples\_arc\_eager([gold\_sent],\ input\_file)))}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00778}00778\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ training\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00779}00779\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ valid\ (projective)\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00780}00780\ \textcolor{stringliteral}{\ \ \ \ SHIFT,\ LEFTARC:ATT,\ SHIFT,\ LEFTARC:SBJ,\ RIGHTARC:ROOT,\ SHIFT,\ LEFTARC:ATT,\ RIGHTARC:OBJ,\ RIGHTARC:ATT,\ SHIFT,\ LEFTARC:ATT,\ RIGHTARC:PC,\ REDUCE,\ REDUCE,\ REDUCE,\ RIGHTARC:PU}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00781}00781\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00782}00782\ \textcolor{stringliteral}{\ \ \ \ >>>\ parser\_eager.train([gold\_sent],'temp.arceager.model',\ verbose=False)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00783}00783\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ training\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ \ Number\ of\ valid\ (projective)\ examples\ :\ 1}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00785}00785\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00786}00786\ \textcolor{stringliteral}{\ \ \ \ >>>\ input\_file.close()}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00787}00787\ \textcolor{stringliteral}{\ \ \ \ >>>\ remove(input\_file.name)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00788}00788\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00789}00789\ \textcolor{stringliteral}{\ \ \ \ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\ Check\ The\ Parsing\ Function\ \#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#\#}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00790}00790\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00791}00791\ \textcolor{stringliteral}{\ \ \ \ A.\ Check\ the\ ARC-\/STANDARD\ parser}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00792}00792\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00793}00793\ \textcolor{stringliteral}{\ \ \ \ >>>\ result\ =\ parser\_std.parse([gold\_sent],\ 'temp.arcstd.model')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00794}00794\ \textcolor{stringliteral}{\ \ \ \ >>>\ de\ =\ DependencyEvaluator(result,\ [gold\_sent])}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00795}00795\ \textcolor{stringliteral}{\ \ \ \ >>>\ de.eval()\ >=\ (0,\ 0)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00796}00796\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00797}00797\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00798}00798\ \textcolor{stringliteral}{\ \ \ \ B.\ Check\ the\ ARC-\/EAGER\ parser}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00799}00799\ \textcolor{stringliteral}{\ \ \ \ >>>\ result\ =\ parser\_eager.parse([gold\_sent],\ 'temp.arceager.model')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00800}00800\ \textcolor{stringliteral}{\ \ \ \ >>>\ de\ =\ DependencyEvaluator(result,\ [gold\_sent])}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00801}00801\ \textcolor{stringliteral}{\ \ \ \ >>>\ de.eval()\ >=\ (0,\ 0)}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00802}00802\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00803}00803\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00804}00804\ \textcolor{stringliteral}{\ \ \ \ Remove\ test\ temporary\ files}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00805}00805\ \textcolor{stringliteral}{\ \ \ \ >>>\ remove('temp.arceager.model')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00806}00806\ \textcolor{stringliteral}{\ \ \ \ >>>\ remove('temp.arcstd.model')}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00807}00807\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00808}00808\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ result\ is\ very\ poor\ because\ of\ only\ one\ training\ example.}}
+\DoxyCodeLine{\Hypertarget{transitionparser_8py_source_l00809}00809\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+
+\end{DoxyCode}

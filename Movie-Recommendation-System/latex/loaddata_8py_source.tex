@@ -1,0 +1,439 @@
+\doxysection{loaddata.\+py}
+\hypertarget{loaddata_8py_source}{}\label{loaddata_8py_source}\index{venv/lib/python3.13/site-\/packages/django/core/management/commands/loaddata.py@{venv/lib/python3.13/site-\/packages/django/core/management/commands/loaddata.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00001}00001\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00002}00002\ \textcolor{keyword}{import}\ glob}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00003}00003\ \textcolor{keyword}{import}\ gzip}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00004}00004\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00005}00005\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00006}00006\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00007}00007\ \textcolor{keyword}{import}\ zipfile}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00008}00008\ \textcolor{keyword}{from}\ itertools\ \textcolor{keyword}{import}\ product}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1apps}{django.apps}}\ \textcolor{keyword}{import}\ apps}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core}{django.core}}\ \textcolor{keyword}{import}\ serializers}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1base}{django.core.management.base}}\ \textcolor{keyword}{import}\ BaseCommand,\ CommandError}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1color}{django.core.management.color}}\ \textcolor{keyword}{import}\ no\_style}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1utils}{django.core.management.utils}}\ \textcolor{keyword}{import}\ parse\_apps\_and\_model\_labels}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00018}00018\ \ \ \ \ DEFAULT\_DB\_ALIAS,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00019}00019\ \ \ \ \ DatabaseError,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00020}00020\ \ \ \ \ IntegrityError,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00021}00021\ \ \ \ \ connections,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00022}00022\ \ \ \ \ router,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00023}00023\ \ \ \ \ transaction,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00024}00024\ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00027}00027\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00028}00028\ \ \ \ \ \textcolor{keyword}{import}\ bz2}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00030}00030\ \ \ \ \ has\_bz2\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00031}00031\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00032}00032\ \ \ \ \ has\_bz2\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00034}00034\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{import}\ lzma}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00037}00037\ \ \ \ \ has\_lzma\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00038}00038\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00039}00039\ \ \ \ \ has\_lzma\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00041}00041\ READ\_STDIN\ =\ \textcolor{stringliteral}{"{}-\/"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00044}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command}{00044}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00045}00045\ \ \ \ \ help\ =\ \textcolor{stringliteral}{"{}Installs\ the\ named\ fixture(s)\ in\ the\ database."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00046}00046\ \ \ \ \ missing\_args\_message\ =\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}No\ database\ fixture\ specified.\ Please\ provide\ the\ path\ of\ at\ least\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}one\ fixture\ in\ the\ command\ line."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00049}00049\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00051}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a6dd4b35eb4f4052c1980566a478e4567}{00051}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a6dd4b35eb4f4052c1980566a478e4567}{add\_arguments}}(self,\ parser):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}args"{}},\ metavar=\textcolor{stringliteral}{"{}fixture"{}},\ nargs=\textcolor{stringliteral}{"{}+"{}},\ help=\textcolor{stringliteral}{"{}Fixture\ labels."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/database"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ default=DEFAULT\_DB\_ALIAS,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ choices=tuple(connections),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Nominates\ a\ specific\ database\ to\ load\ fixtures\ into.\ Defaults\ to\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'"{}default"{}\ database.'}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/app"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}app\_label"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Only\ look\ for\ fixtures\ in\ the\ specified\ app."{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/ignorenonexistent"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/i"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}ignore"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Ignores\ entries\ in\ the\ serialized\ data\ for\ fields\ that\ do\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}currently\ exist\ on\ the\ model."{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/e"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/exclude"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}An\ app\_label\ or\ app\_label.ModelName\ to\ exclude.\ Can\ be\ used\ multiple\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}times."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/format"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Format\ of\ serialized\ data\ when\ reading\ from\ stdin."{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00092}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a72ede845c482467e0484e2fdeebc4a42}{00092}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a72ede845c482467e0484e2fdeebc4a42}{handle}}(self,\ *fixture\_labels,\ **options):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae3d6e866db873b5259ff7899bf7fb6bc}{ignore}}\ =\ options[\textcolor{stringliteral}{"{}ignore"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}}\ =\ options[\textcolor{stringliteral}{"{}database"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a5116b3c11e7c7d6f6cf3071b024f5ede}{app\_label}}\ =\ options[\textcolor{stringliteral}{"{}app\_label"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ =\ options[\textcolor{stringliteral}{"{}verbosity"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_abf89678b7b33ac2625bdc0858d67c9ff}{excluded\_models}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a938c9dafd3ea0f9017727c18d876907c}{excluded\_apps}}\ =\ parse\_apps\_and\_model\_labels(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}exclude"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae94d48d3fbc55a864653c829251faf1b}{format}}\ =\ options[\textcolor{stringliteral}{"{}format"{}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ transaction.atomic(using=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}}):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a20036418a6bc0270cc7db18de2e057a0}{loaddata}}(fixture\_labels)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Close\ the\ DB\ connection\ -\/-\/\ unless\ we're\ still\ in\ a\ transaction.\ This}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ required\ as\ a\ workaround\ for\ an\ edge\ case\ in\ MySQL:\ if\ the\ same}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ connection\ is\ used\ to\ create\ tables,\ load\ data,\ and\ query,\ the\ query}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ can\ return\ incorrect\ results.\ See\ Django\ \#7572,\ MySQL\ \#37735.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ transaction.get\_autocommit(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}}):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ connections[self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}}].close()}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00112}00112\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00113}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_afe9cb82ed36c74407f84fb89c60a66e3}{00113}}\ \ \ \ \ \textcolor{keyword}{def\ }compression\_formats(self):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ dict\ mapping\ format\ names\ to\ (open\ function,\ mode\ arg)\ tuples."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Forcing\ binary\ mode\ may\ be\ revisited\ after\ dropping\ Python\ 2\ support}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (see\ \#22399).}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ compression\_formats\ =\ \{}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordtype}{None}:\ (open,\ \textcolor{stringliteral}{"{}rb"{}}),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}gz"{}}:\ (gzip.GzipFile,\ \textcolor{stringliteral}{"{}rb"{}}),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}zip"{}}:\ (SingleZipReader,\ \textcolor{stringliteral}{"{}r"{}}),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}stdin"{}}:\ (\textcolor{keyword}{lambda}\ *args:\ sys.stdin,\ \textcolor{keywordtype}{None}),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ has\_bz2:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ compression\_formats[\textcolor{stringliteral}{"{}bz2"{}}]\ =\ (bz2.BZ2File,\ \textcolor{stringliteral}{"{}r"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ has\_lzma:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ compression\_formats[\textcolor{stringliteral}{"{}lzma"{}}]\ =\ (lzma.LZMAFile,\ \textcolor{stringliteral}{"{}r"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ compression\_formats[\textcolor{stringliteral}{"{}xz"{}}]\ =\ (lzma.LZMAFile,\ \textcolor{stringliteral}{"{}r"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ compression\_formats}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00130}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a31ca1697f6ccb49f1f20b45fd19eee90}{00130}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a31ca1697f6ccb49f1f20b45fd19eee90}{reset\_sequences}}(self,\ connection,\ models):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Reset\ database\ sequences\ for\ the\ given\ connection\ and\ models."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ sequence\_sql\ =\ connection.ops.sequence\_reset\_sql(no\_style(),\ models)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ sequence\_sql:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 2:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}Resetting\ sequences"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.cursor()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ sequence\_sql:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(line)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00140}00140\ \ \ \ \ \textcolor{keyword}{def\ }loaddata(self,\ fixture\_labels):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ connection\ =\ connections[self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00142}00142\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Keep\ a\ count\ of\ the\ installed\ objects\ and\ fixtures}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aa743dc094494e79f421c66089a32a58a}{fixture\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a1ed174f8f2210b086324a348c275e64d}{fixture\_object\_count}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_af00994b3e773c5a6c1d1b7c5096e37bd}{models}}\ =\ set()}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00148}00148\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a6428feec569c30c5195781fd0594bb3a}{serialization\_formats}}\ =\ serializers.get\_public\_serializer\_formats()}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Django's\ test\ suite\ repeatedly\ tries\ to\ load\ initial\_data\ fixtures}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ apps\ that\ don't\ have\ any\ fixtures.\ Because\ disabling\ constraint}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ checks\ can\ be\ expensive\ on\ some\ database\ (especially\ MSSQL),\ bail}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ out\ early\ if\ no\ fixtures\ are\ found.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fixture\_label\ \textcolor{keywordflow}{in}\ fixture\_labels:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae13127621bcc44cf1fdc0029ed204022}{find\_fixtures}}(fixture\_label):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a96fc708ed3804c39a93e5d0c8b48de22}{objs\_with\_deferred\_fields}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.constraint\_checks\_disabled():}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fixture\_label\ \textcolor{keywordflow}{in}\ fixture\_labels:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a94197296f84aacd90df47924a21709f7}{load\_label}}(fixture\_label)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a96fc708ed3804c39a93e5d0c8b48de22}{objs\_with\_deferred\_fields}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ obj.save\_deferred\_fields(using=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Since\ we\ disabled\ constraint\ checks,\ we\ must\ manually\ check\ for}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ any\ invalid\ keys\ that\ might\ have\ been\ added}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ table\_names\ =\ [model.\_meta.db\_table\ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_af00994b3e773c5a6c1d1b7c5096e37bd}{models}}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ connection.check\_constraints(table\_names=table\_names)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ e.args\ =\ (\textcolor{stringliteral}{"{}Problem\ installing\ fixtures:\ \%s"{}}\ \%\ e,)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ found\ even\ one\ object\ in\ a\ fixture,\ we\ need\ to\ reset\ the}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ database\ sequences.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a31ca1697f6ccb49f1f20b45fd19eee90}{reset\_sequences}}(connection,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_af00994b3e773c5a6c1d1b7c5096e37bd}{models}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00181}00181\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 1:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a1ed174f8f2210b086324a348c275e64d}{fixture\_object\_count}}\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Installed\ \%d\ object(s)\ from\ \%d\ fixture(s)"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aa743dc094494e79f421c66089a32a58a}{fixture\_count}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Installed\ \%d\ object(s)\ (of\ \%d)\ from\ \%d\ fixture(s)"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a1ed174f8f2210b086324a348c275e64d}{fixture\_object\_count}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aa743dc094494e79f421c66089a32a58a}{fixture\_count}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00197}00197\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00198}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad26cf5cf488e06a65e4f72d1814884cf}{00198}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad26cf5cf488e06a65e4f72d1814884cf}{save\_obj}}(self,\ obj):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Save\ an\ object\ if\ permitted."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ obj.object.\_meta.app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a938c9dafd3ea0f9017727c18d876907c}{excluded\_apps}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ type(obj.object)\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_abf89678b7b33ac2625bdc0858d67c9ff}{excluded\_models}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ saved\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ router.allow\_migrate\_model(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}},\ obj.object.\_\_class\_\_):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ saved\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_af00994b3e773c5a6c1d1b7c5096e37bd}{models}}.add(obj.object.\_\_class\_\_)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ obj.save(using=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ psycopg\ raises\ ValueError\ if\ data\ contains\ NUL\ chars.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (DatabaseError,\ IntegrityError,\ ValueError)\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ e.args\ =\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Could\ not\ load\ \%(object\_label)s(pk=\%(pk)s):\ \%(error\_msg)s"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ \{}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}object\_label"{}}:\ obj.object.\_meta.label,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pk"{}}:\ obj.object.pk,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}error\_msg"{}}:\ e,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ obj.deferred\_fields:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a96fc708ed3804c39a93e5d0c8b48de22}{objs\_with\_deferred\_fields}}.append(obj)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ saved}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00226}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a94197296f84aacd90df47924a21709f7}{00226}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a94197296f84aacd90df47924a21709f7}{load\_label}}(self,\ fixture\_label):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Load\ fixtures\ files\ for\ a\ given\ label."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ show\_progress\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 3}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fixture\_file,\ fixture\_dir,\ fixture\_name\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae13127621bcc44cf1fdc0029ed204022}{find\_fixtures}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_label}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ ser\_fmt,\ cmp\_fmt\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aac6fd16700a70d972d7cafd0bcf5d5aa}{parse\_name}}(os.path.basename(fixture\_file))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ open\_method,\ mode\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a4118b6edf1002420b606db26633df191}{compression\_formats}}[cmp\_fmt]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\ =\ open\_method(fixture\_file,\ mode)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aa743dc094494e79f421c66089a32a58a}{fixture\_count}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ objects\_in\_fixture\ =\ 0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ loaded\_objects\_in\_fixture\ =\ 0}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 2:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Installing\ \%s\ fixture\ '\%s'\ from\ \%s."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (ser\_fmt,\ fixture\_name,\ humanize(fixture\_dir))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ objects\ =\ serializers.deserialize(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ser\_fmt,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ using=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ignorenonexistent=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae3d6e866db873b5259ff7899bf7fb6bc}{ignore}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ handle\_forward\_references=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ objects:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ objects\_in\_fixture\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad26cf5cf488e06a65e4f72d1814884cf}{save\_obj}}(obj):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ loaded\_objects\_in\_fixture\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ show\_progress:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\(\backslash\)rProcessed\ \%i\ object(s)."{}}\ \%\ loaded\_objects\_in\_fixture,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ending=\textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(e,\ CommandError):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ e.args\ =\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Problem\ installing\ fixture\ '\%s':\ \%s"{}}\ \%\ (fixture\_file,\ e),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture.close()}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00269}00269\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ objects\_in\_fixture\ \textcolor{keywordflow}{and}\ show\_progress:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write()\ \ \textcolor{comment}{\#\ Add\ a\ newline\ after\ progress\ indicator.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a165f5cbf13703485baf396105d62a300}{loaded\_object\_count}}\ +=\ loaded\_objects\_in\_fixture}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a1ed174f8f2210b086324a348c275e64d}{fixture\_object\_count}}\ +=\ objects\_in\_fixture}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Warn\ if\ the\ fixture\ we\ loaded\ contains\ 0\ objects.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ objects\_in\_fixture\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}No\ fixture\ data\ found\ for\ '\%s'.\ (File\ format\ may\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}invalid.)"{}}\ \%\ fixture\_name,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RuntimeWarning,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00281}00281\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00282}00282\ \ \ \ \ \textcolor{keyword}{def\ }get\_fixture\_name\_and\_dirs(self,\ fixture\_name):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ dirname,\ basename\ =\ os.path.split(fixture\_name)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isabs(fixture\_name):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_dirs\ =\ [dirname]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_dirs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a2d263f592dc48232783e96a26ace95a0}{fixture\_dirs}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.sep\ \textcolor{keywordflow}{in}\ os.path.normpath(fixture\_name):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_dirs\ =\ [os.path.join(dir\_,\ dirname)\ \textcolor{keywordflow}{for}\ dir\_\ \textcolor{keywordflow}{in}\ fixture\_dirs]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ basename,\ fixture\_dirs}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00292}00292\ \ \ \ \ \textcolor{keyword}{def\ }get\_targets(self,\ fixture\_name,\ ser\_fmt,\ cmp\_fmt):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ databases\ =\ [self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ac090e51068a109d42915ee17abc3056c}{using}},\ \textcolor{keywordtype}{None}]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ cmp\_fmts\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a4118b6edf1002420b606db26633df191}{compression\_formats}}\ \textcolor{keywordflow}{if}\ cmp\_fmt\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ [cmp\_fmt]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ ser\_fmts\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a6428feec569c30c5195781fd0594bb3a}{serialization\_formats}}\ \textcolor{keywordflow}{if}\ ser\_fmt\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ [ser\_fmt]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s.\%s"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_name,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}."{}}.join([ext\ \textcolor{keywordflow}{for}\ ext\ \textcolor{keywordflow}{in}\ combo\ \textcolor{keywordflow}{if}\ ext]),}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ combo\ \textcolor{keywordflow}{in}\ product(databases,\ ser\_fmts,\ cmp\_fmts)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00305}00305\ \ \ \ \ \textcolor{keyword}{def\ }find\_fixture\_files\_in\_dir(self,\ fixture\_dir,\ fixture\_name,\ targets):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ fixture\_files\_in\_dir\ =\ []}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ path\ =\ os.path.join(fixture\_dir,\ fixture\_name)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ candidate\ \textcolor{keywordflow}{in}\ glob.iglob(glob.escape(path)\ +\ \textcolor{stringliteral}{"{}*"{}}):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.basename(candidate)\ \textcolor{keywordflow}{in}\ targets:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Save\ the\ fixture\_dir\ and\ fixture\_name\ for\ future\ error}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ messages.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_files\_in\_dir.append((candidate,\ fixture\_dir,\ fixture\_name))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fixture\_files\_in\_dir}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00314}00314\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00315}00315\ \ \ \ \ \textcolor{preprocessor}{@functools.cache}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00316}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae13127621bcc44cf1fdc0029ed204022}{00316}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae13127621bcc44cf1fdc0029ed204022}{find\_fixtures}}(self,\ fixture\_label):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Find\ fixture\ files\ for\ a\ given\ label."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fixture\_label\ ==\ READ\_STDIN:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [(READ\_STDIN,\ \textcolor{keywordtype}{None},\ READ\_STDIN)]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ fixture\_name,\ ser\_fmt,\ cmp\_fmt\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aac6fd16700a70d972d7cafd0bcf5d5aa}{parse\_name}}(fixture\_label)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 2:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}Loading\ '\%s'\ fixtures..."{}}\ \%\ fixture\_name)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00324}00324\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ fixture\_name,\ fixture\_dirs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a4f667757bd61b05dc08ae3cb4b13be14}{get\_fixture\_name\_and\_dirs}}(fixture\_name)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ targets\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a79defb81adc24bd940c1146c5b4daea4}{get\_targets}}(fixture\_name,\ ser\_fmt,\ cmp\_fmt)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ fixture\_files\ =\ []}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ fixture\_dir\ \textcolor{keywordflow}{in}\ fixture\_dirs:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 2:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}Checking\ \%s\ for\ fixtures..."{}}\ \%\ humanize(fixture\_dir))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_files\_in\_dir\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad7e93cc05677f44a99e996e17a8ddaeb}{find\_fixture\_files\_in\_dir}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_dir,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_name,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ targets,}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ad04ef22874710161626d2c5024aae7a3}{verbosity}}\ >=\ 2\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ fixture\_files\_in\_dir:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}No\ fixture\ '\%s'\ in\ \%s."{}}\ \%\ (fixture\_name,\ humanize(fixture\_dir))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ kept\ for\ backwards-\/compatibility;\ it\ isn't\ clear\ why}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ duplicates\ are\ only\ allowed\ in\ different\ directories.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(fixture\_files\_in\_dir)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Multiple\ fixtures\ named\ '\%s'\ in\ \%s.\ Aborting."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (fixture\_name,\ humanize(fixture\_dir))}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ fixture\_files.extend(fixture\_files\_in\_dir)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00349}00349\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ fixture\_files:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}No\ fixture\ named\ '\%s'\ found."{}}\ \%\ fixture\_name)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fixture\_files}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00354}00354\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00355}00355\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00356}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a2d263f592dc48232783e96a26ace95a0}{00356}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a2d263f592dc48232783e96a26ace95a0}{fixture\_dirs}}(self):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ fixture\ directories.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00359}00359\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00360}00360\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ list\ contains\ the\ 'fixtures'\ subdirectory\ of\ each\ installed}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00361}00361\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ application,\ if\ it\ exists,\ the\ directories\ in\ FIXTURE\_DIRS,\ and\ the}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00362}00362\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ current\ directory.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00363}00363\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ dirs\ =\ []}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ fixture\_dirs\ =\ settings.FIXTURE\_DIRS}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(fixture\_dirs)\ !=\ len(set(fixture\_dirs)):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(\textcolor{stringliteral}{"{}settings.FIXTURE\_DIRS\ contains\ duplicates."{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ apps.get\_app\_configs():}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ app\_label\ =\ app\_config.label}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ app\_dir\ =\ os.path.join(app\_config.path,\ \textcolor{stringliteral}{"{}fixtures"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_dir\ \textcolor{keywordflow}{in}\ [str(d)\ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ fixture\_dirs]:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'\%s'\ is\ a\ default\ fixture\ directory\ for\ the\ '\%s'\ app\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}and\ cannot\ be\ listed\ in\ settings.FIXTURE\_DIRS."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (app\_dir,\ app\_label)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00377}00377\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a5116b3c11e7c7d6f6cf3071b024f5ede}{app\_label}}\ \textcolor{keywordflow}{and}\ app\_label\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a5116b3c11e7c7d6f6cf3071b024f5ede}{app\_label}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isdir(app\_dir):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirs.append(app\_dir)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ dirs.extend(fixture\_dirs)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ dirs.append(\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [os.path.realpath(d)\ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ dirs]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00385}00385\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00386}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aac6fd16700a70d972d7cafd0bcf5d5aa}{00386}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_aac6fd16700a70d972d7cafd0bcf5d5aa}{parse\_name}}(self,\ fixture\_name):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00388}00388\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Split\ fixture\ name\ in\ name,\ serialization\ format,\ compression\ format.}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ fixture\_name\ ==\ READ\_STDIN:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae94d48d3fbc55a864653c829251faf1b}{format}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/format\ must\ be\ specified\ when\ reading\ from\ stdin."{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ READ\_STDIN,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_ae94d48d3fbc55a864653c829251faf1b}{format}},\ \textcolor{stringliteral}{"{}stdin"{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00396}00396\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ parts\ =\ fixture\_name.rsplit(\textcolor{stringliteral}{"{}."{}},\ 2)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(parts)\ >\ 1\ \textcolor{keywordflow}{and}\ parts[-\/1]\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a4118b6edf1002420b606db26633df191}{compression\_formats}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ cmp\_fmt\ =\ parts[-\/1]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ parts\ =\ parts[:-\/1]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ cmp\_fmt\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(parts)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parts[-\/1]\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_command_a6428feec569c30c5195781fd0594bb3a}{serialization\_formats}}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ser\_fmt\ =\ parts[-\/1]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parts\ =\ parts[:-\/1]}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Problem\ installing\ fixture\ '\%s':\ \%s\ is\ not\ a\ known\ "{}}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}serialization\ format."{}}\ \%\ (\textcolor{stringliteral}{"{}."{}}.join(parts[:-\/1]),\ parts[-\/1])}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ ser\_fmt\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ name\ =\ \textcolor{stringliteral}{"{}."{}}.join(parts)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00418}00418\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ name,\ ser\_fmt,\ cmp\_fmt}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00422}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_single_zip_reader}{00422}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1loaddata_1_1_single_zip_reader}{SingleZipReader}}(zipfile.ZipFile):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00423}00423\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.namelist())\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Zip-\/compressed\ fixtures\ must\ contain\ one\ file."{}})}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00428}00428\ \ \ \ \ \textcolor{keyword}{def\ }read(self):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ zipfile.ZipFile.read(self,\ self.namelist()[0])}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00430}00430\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00431}00431\ }
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00432}00432\ \textcolor{keyword}{def\ }humanize(dirname):}
+\DoxyCodeLine{\Hypertarget{loaddata_8py_source_l00433}00433\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}'\%s'"{}}\ \%\ dirname\ \textcolor{keywordflow}{if}\ dirname\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}absolute\ path"{}}}
+
+\end{DoxyCode}

@@ -1,0 +1,289 @@
+\doxysection{pylock.\+py}
+\hypertarget{pip_2__internal_2utils_2pylock_8py_source}{}\label{pip_2__internal_2utils_2pylock_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/utils/pylock.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/utils/pylock.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00003}00003\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00004}00004\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Iterable,\ Iterator}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00006}00006\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00007}00007\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TYPE\_CHECKING}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00008}00008\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ urljoin,\ urlsplit}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1packaging_1_1pylock}{pip.\_vendor.packaging.pylock}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00011}00011\ \ \ \ \ Package,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00012}00012\ \ \ \ \ PackageArchive,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00013}00013\ \ \ \ \ PackageDirectory,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00014}00014\ \ \ \ \ PackageSdist,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00015}00015\ \ \ \ \ PackageVcs,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00016}00016\ \ \ \ \ PackageWheel,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00017}00017\ \ \ \ \ Pylock,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00018}00018\ \ \ \ \ is\_valid\_pylock\_path,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00019}00019\ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1packaging_1_1version}{pip.\_vendor.packaging.version}}\ \textcolor{keyword}{import}\ Version}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1exceptions}{pip.\_internal.exceptions}}\ \textcolor{keyword}{import}\ InstallationError}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1models_1_1link}{pip.\_internal.models.link}}\ \textcolor{keyword}{import}\ Link}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1compat}{pip.\_internal.utils.compat}}\ \textcolor{keyword}{import}\ tomllib}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1urls}{pip.\_internal.utils.urls}}\ \textcolor{keyword}{import}\ path\_to\_url,\ url\_to\_path}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00027}00027\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00028}00028\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1session}{pip.\_internal.network.session}}\ \textcolor{keyword}{import}\ PipSession}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00029}00029\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__install}{pip.\_internal.req.req\_install}}\ \textcolor{keyword}{import}\ InstallRequirement}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00032}00032\ \textcolor{keyword}{def\ }\_pylock\_package\_from\_install\_requirement(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00033}00033\ \ \ \ \ ireq:\ InstallRequirement,\ base\_dir:\ Path}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00034}00034\ )\ -\/>\ Package:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00035}00035\ \ \ \ \ base\_dir\ =\ base\_dir.resolve()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00036}00036\ \ \ \ \ dist\ =\ ireq.get\_dist()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00037}00037\ \ \ \ \ download\_info\ =\ ireq.download\_info}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00038}00038\ \ \ \ \ \textcolor{keyword}{assert}\ download\_info}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00039}00039\ \ \ \ \ package\_version\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00040}00040\ \ \ \ \ package\_vcs\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00041}00041\ \ \ \ \ package\_directory\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00042}00042\ \ \ \ \ package\_archive\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00043}00043\ \ \ \ \ package\_sdist\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00044}00044\ \ \ \ \ package\_wheels\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00045}00045\ \ \ \ \ \textcolor{keywordflow}{if}\ ireq.is\_direct:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download\_info.vcs\_info:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ package\_vcs\ =\ PackageVcs(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ type=download\_info.vcs\_info.vcs,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=download\_info.url,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ requested\_revision=download\_info.vcs\_info.requested\_revision,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ commit\_id=download\_info.vcs\_info.commit\_id,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subdirectory=download\_info.subdirectory,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ download\_info.dir\_info:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ package\_directory\ =\ PackageDirectory(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path=(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ Path(url\_to\_path(download\_info.url))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .resolve()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .relative\_to(base\_dir)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ .as\_posix()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ editable=(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ download\_info.dir\_info.editable}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download\_info.dir\_info.editable}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subdirectory=download\_info.subdirectory,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ download\_info.archive\_info:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ download\_info.archive\_info.hashes:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ package\_archive\ =\ PackageArchive(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=download\_info.url,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hashes=download\_info.archive\_info.hashes,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subdirectory=download\_info.subdirectory,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ should\ never\ happen}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00082}00082\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ package\_version\ =\ dist.version}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ download\_info.archive\_info:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ download\_info.archive\_info.hashes:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ link\ =\ Link(download\_info.url)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ link.is\_wheel:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ package\_wheels\ =\ [}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ PackageWheel(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=link.filename,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=download\_info.url,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hashes=download\_info.archive\_info.hashes,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ package\_sdist\ =\ PackageSdist(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=link.filename,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ url=download\_info.url,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ hashes=download\_info.archive\_info.hashes,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ should\ never\ happen}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00105}00105\ \ \ \ \ \textcolor{keywordflow}{return}\ Package(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ name=dist.canonical\_name,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ version=package\_version,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ vcs=package\_vcs,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ directory=package\_directory,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ archive=package\_archive,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ sdist=package\_sdist,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ wheels=package\_wheels,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00113}00113\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00114}00114\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00116}00116\ \textcolor{keyword}{def\ }pylock\_from\_install\_requirements(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00117}00117\ \ \ \ \ install\_requirements:\ Iterable[InstallRequirement],\ base\_dir:\ Path}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00118}00118\ )\ -\/>\ Pylock:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00119}00119\ \ \ \ \ \textcolor{keywordflow}{return}\ Pylock(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ lock\_version=\doxymbox{\hyperlink{namespace_version}{Version}}(\textcolor{stringliteral}{"{}1.0"{}}),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ created\_by=\textcolor{stringliteral}{"{}pip"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ packages=sorted(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_pylock\_package\_from\_install\_requirement(ireq,\ base\_dir)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ ireq\ \textcolor{keywordflow}{in}\ install\_requirements}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ key=\textcolor{keyword}{lambda}\ p:\ p.name,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00129}00129\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00130}00130\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00132}00132\ \_SCHEME\_RE\ =\ re.compile(\textcolor{stringliteral}{"{}\string^(http|https|file)://"{}},\ re.IGNORECASE)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00135}00135\ \textcolor{keyword}{def\ }\_is\_url(s:\ str)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00136}00136\ \ \ \ \ \textcolor{keywordflow}{return}\ bool(\_SCHEME\_RE.match(s))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00139}00139\ \textcolor{keyword}{def\ }is\_valid\_pylock\_filename(filename:\ str)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00140}00140\ \ \ \ \ \textcolor{keywordflow}{if}\ \_is\_url(filename):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ path\ =\ Path(urlsplit(filename).path.rpartition(\textcolor{stringliteral}{"{}/"{}})[-\/1])}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00142}00142\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ path\ =\ Path(filename)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00144}00144\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_valid\_pylock\_path(path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00145}00145\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00146}00146\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00147}00147\ \textcolor{keyword}{def\ }\_package\_dist\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00148}00148\ \ \ \ \ pylock\_path\_or\_url:\ str,\ path:\ str\ |\ \textcolor{keywordtype}{None},\ url:\ str\ |\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00149}00149\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00150}00150\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Compute\ an\ url\ from\ a\ Pylock\ package\ path\ and\ url.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00151}00151\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ Give\ priority\ to\ path\ over\ url.\ If\ path\ is\ relative,}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ compute\ an\ url\ using\ the\ pylock\ file\ location\ as\ base.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00155}00155\ \ \ \ \ \textcolor{keywordflow}{if}\ path\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.isabs(path):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ relative\ path,\ join\ to\ pylock\ location}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_is\_url(pylock\_path\_or\_url):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ urljoin(pylock\_path\_or\_url,\ path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path\_to\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.join(os.path.dirname(pylock\_path\_or\_url),\ path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ absolute\ path,\ reject\ if\ pylock\ comes\ from\ a\ URL}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_is\_url(pylock\_path\_or\_url):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Absolute\ paths\ are\ not\ supported\ in\ pylock\ files\ obtained\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}from\ a\ URL:\ \{path!r\}\ in\ \{pylock\_path\_or\_url!r\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path\_to\_url(path)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00172}00172\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ url\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ guaranteed\ by\ packaging.pylock\ validation}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ url}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00175}00175\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00177}00177\ \textcolor{keyword}{def\ }package\_vcs\_requirement\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00178}00178\ \ \ \ \ pylock\_path\_or\_url:\ str,\ package\_vcs:\ PackageVcs}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00179}00179\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00180}00180\ \ \ \ \ dist\_url\ =\ \_package\_dist\_url(pylock\_path\_or\_url,\ package\_vcs.path,\ package\_vcs.url)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00181}00181\ \ \ \ \ url\ =\ f\textcolor{stringliteral}{"{}\{package\_vcs.type\}+\{dist\_url\}@\{package\_vcs.commit\_id\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00182}00182\ \ \ \ \ \textcolor{keywordflow}{if}\ package\_vcs.subdirectory:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}\#"{}}\ \textcolor{keywordflow}{in}\ url:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Package\ URL\ \{url!r\}\ cannot\ contain\ fragments\ in\ combination\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}with\ subdirectory\ field\ (in\ \{pylock\_path\_or\_url!r\})"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ url\ +=\ \textcolor{stringliteral}{"{}\#subdirectory="{}}\ +\ package\_vcs.subdirectory}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00189}00189\ \ \ \ \ \textcolor{keywordflow}{return}\ url}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00192}00192\ \textcolor{keyword}{def\ }package\_archive\_requirement\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00193}00193\ \ \ \ \ pylock\_path\_or\_url:\ str,\ package\_archive:\ PackageArchive}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00194}00194\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00195}00195\ \ \ \ \ url\ =\ \_package\_dist\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ pylock\_path\_or\_url,\ package\_archive.path,\ package\_archive.url}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00197}00197\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00198}00198\ \ \ \ \ \textcolor{keywordflow}{if}\ package\_archive.subdirectory:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}\#"{}}\ \textcolor{keywordflow}{in}\ url:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Package\ URL\ \{url!r\}\ cannot\ contain\ fragments\ in\ combination\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}with\ subdirectory\ field\ (in\ \{pylock\_path\_or\_url!r\})"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ url\ +=\ \textcolor{stringliteral}{"{}\#subdirectory="{}}\ +\ package\_archive.subdirectory}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00205}00205\ \ \ \ \ \textcolor{keywordflow}{return}\ url}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00208}00208\ \textcolor{keyword}{def\ }package\_directory\_requirement\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00209}00209\ \ \ \ \ pylock\_path\_or\_url:\ str,\ package\_directory:\ PackageDirectory}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00210}00210\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00211}00211\ \ \ \ \ \textcolor{keywordflow}{if}\ \_is\_url(pylock\_path\_or\_url)\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ pylock\_path\_or\_url.startswith(\textcolor{stringliteral}{"{}file://"{}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Directory\ entries\ are\ not\ supported\ in\ remote\ pylock.toml\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{pylock\_path\_or\_url!r\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00216}00216\ \ \ \ \ url\ =\ \_package\_dist\_url(pylock\_path\_or\_url,\ package\_directory.path,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00217}00217\ \ \ \ \ \textcolor{keyword}{assert}\ url.startswith(\textcolor{stringliteral}{"{}file://"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00218}00218\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ url.endswith(\textcolor{stringliteral}{"{}/"{}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ url\ +=\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00220}00220\ \ \ \ \ \textcolor{keywordflow}{if}\ package\_directory.subdirectory:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ url\ +=\ package\_directory.subdirectory}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ url.endswith(\textcolor{stringliteral}{"{}/"{}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ url\ +=\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00224}00224\ \ \ \ \ \textcolor{keywordflow}{return}\ url}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00227}00227\ \textcolor{keyword}{def\ }package\_sdist\_requirement\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00228}00228\ \ \ \ \ pylock\_path\_or\_url:\ str,\ package\_sdist:\ PackageSdist}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00229}00229\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00230}00230\ \ \ \ \ \textcolor{keywordflow}{return}\ \_package\_dist\_url(pylock\_path\_or\_url,\ package\_sdist.path,\ package\_sdist.url)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00231}00231\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00232}00232\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00233}00233\ \textcolor{keyword}{def\ }package\_wheel\_requirement\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00234}00234\ \ \ \ \ pylock\_path\_or\_url:\ str,\ package\_wheel:\ PackageWheel}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00235}00235\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00236}00236\ \ \ \ \ \textcolor{keywordflow}{return}\ \_package\_dist\_url(pylock\_path\_or\_url,\ package\_wheel.path,\ package\_wheel.url)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00239}00239\ \textcolor{keyword}{def\ }\_get\_pylock\_path\_or\_url\_content(path\_or\_url:\ str,\ session:\ PipSession)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00240}00240\ \ \ \ \ \textcolor{comment}{\#\ TODO:\ refactor\ -\/\ this\ is\ similar\ to\ req\_file.get\_file\_content}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00241}00241\ \ \ \ \ scheme\ =\ urlsplit(path\_or\_url).scheme}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00242}00242\ \ \ \ \ \textcolor{comment}{\#\ Pip\ has\ special\ support\ for\ file://\ URLs\ (LocalFSAdapter).}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00243}00243\ \ \ \ \ \textcolor{keywordflow}{if}\ scheme\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}http"{}},\ \textcolor{stringliteral}{"{}https"{}},\ \textcolor{stringliteral}{"{}file"{}}]:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Delay\ importing\ heavy\ network\ modules\ until\ absolutely\ necessary.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1network_1_1utils}{pip.\_internal.network.utils}}\ \textcolor{keyword}{import}\ raise\_for\_status}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ resp\ =\ session.get(path\_or\_url)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ raise\_for\_status(resp)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ resp.text}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00250}00250\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00251}00251\ \ \ \ \ \textcolor{comment}{\#\ Assume\ this\ is\ a\ bare\ path.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00252}00252\ \ \ \ \ \textcolor{keywordflow}{return}\ Path(path\_or\_url).read\_text(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00255}00255\ \textcolor{keyword}{def\ }select\_from\_pylock\_path\_or\_url(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00256}00256\ \ \ \ \ pylock\_path\_or\_url:\ str,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00257}00257\ \ \ \ \ session:\ PipSession,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00258}00258\ )\ -\/>\ Iterator[}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00259}00259\ \ \ \ \ tuple[}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ Package,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ PackageVcs\ |\ PackageDirectory\ |\ PackageArchive\ |\ PackageWheel\ |\ PackageSdist,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00262}00262\ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00263}00263\ ]:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00264}00264\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ pylock\_content\ =\ \_get\_pylock\_path\_or\_url\_content(pylock\_path\_or\_url,\ session)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00266}00266\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Error\ reading\ pylock\ file\ \{pylock\_path\_or\_url!r\}:\ \{exc\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ exc}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00270}00270\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00271}00271\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ lock\ =\ Pylock.from\_dict(tomllib.loads(pylock\_content))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00273}00273\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Invalid\ pylock\ file\ \{pylock\_path\_or\_url!r\}:\ \{exc\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ exc}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00278}00278\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ lock.select()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00280}00280\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InstallationError(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Cannot\ select\ requirements\ from\ pylock\ file\ \{pylock\_path\_or\_url!r\}:\ \{exc\}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2pylock_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ exc}
+
+\end{DoxyCode}

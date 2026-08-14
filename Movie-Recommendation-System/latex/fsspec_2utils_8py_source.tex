@@ -1,0 +1,763 @@
+\doxysection{utils.\+py}
+\hypertarget{fsspec_2utils_8py_source}{}\label{fsspec_2utils_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/utils.py@{venv/lib/python3.13/site-\/packages/fsspec/utils.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00003}00003\ \textcolor{keyword}{import}\ contextlib}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00004}00004\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00005}00005\ \textcolor{keyword}{import}\ math}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00006}00006\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00007}00007\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00008}00008\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00009}00009\ \textcolor{keyword}{import}\ tempfile}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Callable,\ Iterable,\ Iterator,\ Sequence}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00011}00011\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ partial}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00012}00012\ \textcolor{keyword}{from}\ hashlib\ \textcolor{keyword}{import}\ md5}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceimportlib_1_1metadata}{importlib.metadata}}\ \textcolor{keyword}{import}\ version}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00014}00014\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ IO,\ TYPE\_CHECKING,\ Any,\ TypeVar}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00015}00015\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ urlsplit}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00017}00017\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00018}00018\ \ \ \ \ \textcolor{keyword}{import}\ pathlib}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00019}00019\ \ \ \ \ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TypeGuard}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00021}00021\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1spec}{fsspec.spec}}\ \textcolor{keyword}{import}\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00024}00024\ DEFAULT\_BLOCK\_SIZE\ =\ 5\ *\ 2**20}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00026}00026\ T\ =\ TypeVar(\textcolor{stringliteral}{"{}T"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00027}00027\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00029}00029\ \textcolor{keyword}{def\ }infer\_storage\_options(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00030}00030\ \ \ \ \ urlpath:\ str,\ inherit\_storage\_options:\ dict[str,\ Any]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00031}00031\ )\ -\/>\ dict[str,\ Any]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00032}00032\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Infer\ storage\ options\ from\ URL\ path\ and\ merge\ it\ with\ existing\ storage}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ options.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00034}00034\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ urlpath:\ str\ or\ unicode}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Either\ local\ absolute\ file\ path\ or\ URL\ (hdfs://namenode:8020/file.csv)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ inherit\_storage\_options:\ dict\ (optional)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Its\ contents\ will\ get\ merged\ with\ the\ inferred\ information\ from\ the}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ given\ path}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00042}00042\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ Storage\ options\ dict.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00046}00046\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ >>>\ infer\_storage\_options('/mnt/datasets/test.csv')\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ \{"{}protocol"{}:\ "{}file"{},\ "{}path"{},\ "{}/mnt/datasets/test.csv"{}\}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ >>>\ infer\_storage\_options(}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ 'hdfs://username:pwd@node:123/mnt/datasets/test.csv?q=1',}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ inherit\_storage\_options=\{'extra':\ 'value'\},}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00054}00054\ \textcolor{stringliteral}{\ \ \ \ ...\ )\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ \{"{}protocol"{}:\ "{}hdfs"{},\ "{}username"{}:\ "{}username"{},\ "{}password"{}:\ "{}pwd"{},}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ "{}host"{}:\ "{}node"{},\ "{}port"{}:\ 123,\ "{}path"{}:\ "{}/mnt/datasets/test.csv"{},}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ "{}url\_query"{}:\ "{}q=1"{},\ "{}extra"{}:\ "{}value"{}\}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00060}00060\ \ \ \ \ \textcolor{comment}{\#\ Discover\ Windows\ paths\ including\ disk\ name\ in\ this\ special\ case.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00061}00061\ \ \ \ \ is\_filesystem\ =\ re.match(\textcolor{stringliteral}{r"{}\string^[a-\/zA-\/Z]:[\(\backslash\)\(\backslash\)/]"{}},\ urlpath)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00063}00063\ \ \ \ \ \textcolor{comment}{\#\ Discover\ URI\ according\ to\ RFC\ 3986:\ Scheme\ names\ consist\ of\ a}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00064}00064\ \ \ \ \ \textcolor{comment}{\#\ sequence\ of\ characters\ beginning\ with\ a\ letter\ and\ followed\ by}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00065}00065\ \ \ \ \ \textcolor{comment}{\#\ any\ combination\ of\ letters,\ digits,\ plus\ ("{}+"{}),\ period\ ("{}."{}),}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00066}00066\ \ \ \ \ \textcolor{comment}{\#\ or\ hyphen\ ("{}-\/"{}).}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00067}00067\ \ \ \ \ \textcolor{comment}{\#\ https://datatracker.ietf.org/doc/html/rfc3986\#section-\/3.1}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00068}00068\ \ \ \ \ is\_uri\ =\ re.match(\textcolor{stringliteral}{r"{}\string^[a-\/zA-\/Z0-\/9+.-\/]+://"{}},\ urlpath)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00070}00070\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_filesystem\ \textcolor{keywordflow}{or}\ is\_uri\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\textcolor{stringliteral}{"{}protocol"{}}:\ \textcolor{stringliteral}{"{}file"{}},\ \textcolor{stringliteral}{"{}path"{}}:\ urlpath\}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00073}00073\ \ \ \ \ parsed\_path\ =\ urlsplit(urlpath)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00074}00074\ \ \ \ \ protocol\ =\ parsed\_path.scheme\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00075}00075\ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.fragment:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ path\ =\ \textcolor{stringliteral}{"{}\#"{}}.join([parsed\_path.path,\ parsed\_path.fragment])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00077}00077\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ path\ =\ parsed\_path.path}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00079}00079\ \ \ \ \ \textcolor{keywordflow}{if}\ protocol\ ==\ \textcolor{stringliteral}{"{}file"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Special\ case\ parsing\ file\ protocol\ URL\ on\ Windows\ according\ to:}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://msdn.microsoft.com/en-\/us/library/jj710207.aspx}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ windows\_path\ =\ re.match(\textcolor{stringliteral}{r"{}\string^/([a-\/zA-\/Z])[:|]([\(\backslash\)\(\backslash\)/].*)\$"{}},\ path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ windows\_path:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ drive,\ path\ =\ windows\_path.groups()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ f\textcolor{stringliteral}{"{}\{drive\}:\{path\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00087}00087\ \ \ \ \ \textcolor{keywordflow}{if}\ protocol\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}http"{}},\ \textcolor{stringliteral}{"{}https"{}}]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ HTTP,\ we\ don't\ want\ to\ parse,\ as\ requests\ will\ anyway}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{\textcolor{stringliteral}{"{}protocol"{}}:\ protocol,\ \textcolor{stringliteral}{"{}path"{}}:\ urlpath\}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00091}00091\ \ \ \ \ options:\ dict[str,\ Any]\ =\ \{\textcolor{stringliteral}{"{}protocol"{}}:\ protocol,\ \textcolor{stringliteral}{"{}path"{}}:\ path\}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00093}00093\ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.netloc:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Parse\ \`{}hostname`\ from\ netloc\ manually\ because\ \`{}parsed\_path.hostname`}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ lowercases\ the\ hostname\ which\ is\ not\ always\ desirable\ (e.g.\ in\ S3):}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://github.com/dask/dask/issues/1417}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}host"{}}]\ =\ parsed\_path.netloc.rsplit(\textcolor{stringliteral}{"{}@"{}},\ 1)[-\/1].rsplit(\textcolor{stringliteral}{"{}:"{}},\ 1)[0]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ protocol\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}s3"{}},\ \textcolor{stringliteral}{"{}s3a"{}},\ \textcolor{stringliteral}{"{}gcs"{}},\ \textcolor{stringliteral}{"{}gs"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}path"{}}]\ =\ options[\textcolor{stringliteral}{"{}host"{}}]\ +\ options[\textcolor{stringliteral}{"{}path"{}}]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}host"{}}]\ =\ options[\textcolor{stringliteral}{"{}host"{}}]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.port:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}port"{}}]\ =\ parsed\_path.port}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.username:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}username"{}}]\ =\ parsed\_path.username}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.password:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}password"{}}]\ =\ parsed\_path.password}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00109}00109\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00110}00110\ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.query:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}url\_query"{}}]\ =\ parsed\_path.query}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00112}00112\ \ \ \ \ \textcolor{keywordflow}{if}\ parsed\_path.fragment:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ options[\textcolor{stringliteral}{"{}url\_fragment"{}}]\ =\ parsed\_path.fragment}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00114}00114\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00115}00115\ \ \ \ \ \textcolor{keywordflow}{if}\ inherit\_storage\_options:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ update\_storage\_options(options,\ inherit\_storage\_options)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00118}00118\ \ \ \ \ \textcolor{keywordflow}{return}\ options}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00120}00120\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00121}00121\ \textcolor{keyword}{def\ }update\_storage\_options(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00122}00122\ \ \ \ \ options:\ dict[str,\ Any],\ inherited:\ dict[str,\ Any]\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00123}00123\ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00124}00124\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ inherited:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ inherited\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00126}00126\ \ \ \ \ collisions\ =\ set(options)\ \&\ set(inherited)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00127}00127\ \ \ \ \ \textcolor{keywordflow}{if}\ collisions:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ collision\ \textcolor{keywordflow}{in}\ collisions:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.get(collision)\ !=\ inherited.get(collision):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ KeyError(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Collision\ between\ inferred\ and\ specified\ storage\ "{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}option:\(\backslash\)n\{collision\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00134}00134\ \ \ \ \ options.update(inherited)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00137}00137\ \textcolor{comment}{\#\ Compression\ extensions\ registered\ via\ fsspec.compression.register\_compression}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00138}00138\ compressions:\ dict[str,\ str]\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00141}00141\ \textcolor{keyword}{def\ }infer\_compression(filename:\ str)\ -\/>\ str\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00142}00142\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Infer\ compression,\ if\ available,\ from\ filename.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00143}00143\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ Infer\ a\ named\ compression\ type,\ if\ registered\ and\ available,\ from\ filename}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ extension.\ This\ includes\ builtin\ (gz,\ bz2,\ zip)\ compressions,\ as\ well\ as}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ optional\ compressions.\ See\ fsspec.compression.register\_compression.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00148}00148\ \ \ \ \ extension\ =\ os.path.splitext(filename)[-\/1].strip(\textcolor{stringliteral}{"{}."{}}).lower()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00149}00149\ \ \ \ \ \textcolor{keywordflow}{if}\ extension\ \textcolor{keywordflow}{in}\ compressions:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ compressions[extension]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00151}00151\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00153}00153\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00154}00154\ \textcolor{keyword}{def\ }build\_name\_function(max\_int:\ float)\ -\/>\ Callable[[int],\ str]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00155}00155\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Returns\ a\ function\ that\ receives\ a\ single\ integer}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ and\ returns\ it\ as\ a\ string\ padded\ by\ enough\ zero\ characters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ to\ align\ with\ maximum\ possible\ integer}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00158}00158\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ >>>\ name\_f\ =\ build\_name\_function(57)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00160}00160\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ >>>\ name\_f(7)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ '07'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ >>>\ name\_f(31)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ '31'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ >>>\ build\_name\_function(1000)(42)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ '0042'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ >>>\ build\_name\_function(999)(42)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ '042'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ >>>\ build\_name\_function(0)(0)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ '0'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00172}00172\ \ \ \ \ \textcolor{comment}{\#\ handle\ corner\ cases\ max\_int\ is\ 0\ or\ exact\ power\ of\ 10}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00173}00173\ \ \ \ \ max\_int\ +=\ 1e-\/8}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00175}00175\ \ \ \ \ pad\_length\ =\ int(math.ceil(math.log10(max\_int)))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00177}00177\ \ \ \ \ \textcolor{keyword}{def\ }name\_function(i:\ int)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(i).zfill(pad\_length)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00179}00179\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00180}00180\ \ \ \ \ \textcolor{keywordflow}{return}\ name\_function}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00181}00181\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00183}00183\ \textcolor{keyword}{def\ }seek\_delimiter(file:\ IO[bytes],\ delimiter:\ bytes,\ blocksize:\ int)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00184}00184\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}Seek\ current\ file\ to\ file\ start,\ file\ end,\ or\ byte\ after\ delimiter\ seq.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00185}00185\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00186}00186\ \textcolor{stringliteral}{\ \ \ \ Seeks\ file\ to\ next\ chunk\ delimiter,\ where\ chunks\ are\ defined\ on\ file\ start,}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ a\ delimiting\ sequence,\ and\ file\ end.\ Use\ file.tell()\ to\ see\ location\ afterwards.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ Note\ that\ file\ start\ is\ a\ valid\ split,\ so\ must\ be\ at\ offset\ >\ 0\ to\ seek\ for}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ delimiter.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00190}00190\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ file:\ a\ file}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ delimiter:\ bytes}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ a\ delimiter\ like\ \`{}\`{}b'\(\backslash\)n'\`{}\`{}\ or\ message\ sentinel,\ matching\ file\ .read()\ type}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ blocksize:\ int}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ bytes\ to\ read\ from\ the\ file\ at\ once.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00198}00198\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00199}00199\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ Returns\ True\ if\ a\ delimiter\ was\ found,\ False\ if\ at\ file\ start\ or\ end.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00203}00203\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00206}00206\ \ \ \ \ \textcolor{keywordflow}{if}\ file.tell()\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ beginning-\/of-\/file,\ return\ without\ seek}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00210}00210\ \ \ \ \ \textcolor{comment}{\#\ Interface\ is\ for\ binary\ IO,\ with\ delimiter\ as\ bytes,\ but\ initialize\ last}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00211}00211\ \ \ \ \ \textcolor{comment}{\#\ with\ result\ of\ file.read\ to\ preserve\ compatibility\ with\ text\ IO.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00212}00212\ \ \ \ \ last:\ bytes\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00213}00213\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ current\ =\ file.read(blocksize)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ current:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ end-\/of-\/file\ without\ delimiter}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ full\ =\ last\ +\ current\ \textcolor{keywordflow}{if}\ last\ \textcolor{keywordflow}{else}\ current}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ delimiter\ \textcolor{keywordflow}{in}\ full:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ full.index(delimiter)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ file.seek(file.tell()\ -\/\ (len(full)\ -\/\ i)\ +\ len(delimiter))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ len(current)\ <\ blocksize:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ end-\/of-\/file\ without\ delimiter}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (OSError,\ ValueError):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ last\ =\ full[-\/len(delimiter)\ :]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00230}00230\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00231}00231\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00232}00232\ \textcolor{keyword}{def\ }read\_block(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00233}00233\ \ \ \ \ f:\ IO[bytes],}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00234}00234\ \ \ \ \ offset:\ int,}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00235}00235\ \ \ \ \ length:\ int\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00236}00236\ \ \ \ \ delimiter:\ bytes\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00237}00237\ \ \ \ \ split\_before:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00238}00238\ )\ -\/>\ bytes:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00239}00239\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Read\ a\ block\ of\ bytes\ from\ a\ file}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00240}00240\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ f:\ File}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Open\ file}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ offset:\ int}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Byte\ offset\ to\ start\ read}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ length:\ int}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ bytes\ to\ read,\ read\ through\ end\ of\ file\ if\ None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00249}00249\ \textcolor{stringliteral}{\ \ \ \ delimiter:\ bytes\ (optional)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00250}00250\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Ensure\ reading\ starts\ and\ stops\ at\ delimiter\ bytestring}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00251}00251\ \textcolor{stringliteral}{\ \ \ \ split\_before:\ bool\ (optional)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00252}00252\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Start/stop\ read\ *before*\ delimiter\ bytestring.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00253}00253\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00254}00254\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ If\ using\ the\ \`{}\`{}delimiter=\`{}\`{}\ keyword\ argument\ we\ ensure\ that\ the\ read}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00256}00256\ \textcolor{stringliteral}{\ \ \ \ starts\ and\ stops\ at\ delimiter\ boundaries\ that\ follow\ the\ locations}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00257}00257\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}offset\`{}\`{}\ and\ \`{}\`{}offset\ +\ length\`{}\`{}.\ \ If\ \`{}\`{}offset\`{}\`{}\ is\ zero\ then\ we}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ start\ at\ zero,\ regardless\ of\ delimiter.\ \ The\ bytestring\ returned\ WILL}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00259}00259\ \textcolor{stringliteral}{\ \ \ \ include\ the\ terminating\ delimiter\ string.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00260}00260\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00262}00262\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00263}00263\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00264}00264\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ io\ import\ BytesIO\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ >>>\ f\ =\ BytesIO(b'Alice,\ 100\(\backslash\)\(\backslash\)nBob,\ 200\(\backslash\)\(\backslash\)nCharlie,\ 300')\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ >>>\ read\_block(f,\ 0,\ 13)\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ b'Alice,\ 100\(\backslash\)\(\backslash\)nBo'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00268}00268\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ >>>\ read\_block(f,\ 0,\ 13,\ delimiter=b'\(\backslash\)\(\backslash\)n')\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ b'Alice,\ 100\(\backslash\)\(\backslash\)nBob,\ 200\(\backslash\)\(\backslash\)n'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00271}00271\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00272}00272\ \textcolor{stringliteral}{\ \ \ \ >>>\ read\_block(f,\ 10,\ 10,\ delimiter=b'\(\backslash\)\(\backslash\)n')\ \ \#\ doctest:\ +SKIP}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00273}00273\ \textcolor{stringliteral}{\ \ \ \ b'Bob,\ 200\(\backslash\)\(\backslash\)nCharlie,\ 300'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00274}00274\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00275}00275\ \ \ \ \ \textcolor{keywordflow}{if}\ delimiter:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ f.seek(offset)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ found\_start\_delim\ =\ seek\_delimiter(f,\ delimiter,\ 2**16)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ length\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f.read()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ start\ =\ f.tell()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ length\ -\/=\ start\ -\/\ offset}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00282}00282\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ f.seek(start\ +\ length)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ found\_end\_delim\ =\ seek\_delimiter(f,\ delimiter,\ 2**16)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ end\ =\ f.tell()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Adjust\ split\ location\ to\ before\ delimiter\ if\ seek\ found\ the}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ delimiter\ sequence,\ not\ start\ or\ end\ of\ file.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ found\_start\_delim\ \textcolor{keywordflow}{and}\ split\_before:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ start\ -\/=\ len(delimiter)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ found\_end\_delim\ \textcolor{keywordflow}{and}\ split\_before:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ end\ -\/=\ len(delimiter)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00294}00294\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ offset\ =\ start}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ length\ =\ end\ -\/\ start}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00298}00298\ \ \ \ \ f.seek(offset)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00300}00300\ \ \ \ \ \textcolor{comment}{\#\ TODO:\ allow\ length\ to\ be\ None\ and\ read\ to\ the\ end\ of\ the\ file?}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00301}00301\ \ \ \ \ \textcolor{keyword}{assert}\ length\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00302}00302\ \ \ \ \ b\ =\ f.read(length)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00303}00303\ \ \ \ \ \textcolor{keywordflow}{return}\ b}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00305}00305\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00306}00306\ \textcolor{keyword}{def\ }tokenize(*args:\ Any,\ **kwargs:\ Any)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00307}00307\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Deterministic\ token}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00308}00308\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ (modified\ from\ dask.base)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00310}00310\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ >>>\ tokenize([1,\ 2,\ '3'])}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ '9d71491b50023b06fc76928e6eddb952'}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00313}00313\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ >>>\ tokenize('Hello')\ ==\ tokenize('Hello')}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00317}00317\ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ args\ +=\ (kwargs,)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00319}00319\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ h\ =\ md5(str(args).encode())}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00321}00321\ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ FIPS\ systems:\ https://github.com/fsspec/filesystem\_spec/issues/380}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ h\ =\ md5(str(args).encode(),\ usedforsecurity=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00324}00324\ \ \ \ \ \textcolor{keywordflow}{return}\ h.hexdigest()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00326}00326\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00327}00327\ \textcolor{keyword}{def\ }stringify\_path(filepath:\ str\ |\ os.PathLike[str]\ |\ pathlib.Path)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00328}00328\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Attempt\ to\ convert\ a\ path-\/like\ object\ to\ a\ string.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00329}00329\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00330}00330\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ filepath:\ object\ to\ be\ converted}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00333}00333\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00334}00334\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ filepath\_str:\ maybe\ a\ string\ version\ of\ the\ object}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00337}00337\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00340}00340\ \textcolor{stringliteral}{\ \ \ \ Objects\ supporting\ the\ fspath\ protocol\ are\ coerced\ according\ to\ its}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ \_\_fspath\_\_\ method.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00342}00342\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ For\ backwards\ compatibility\ with\ older\ Python\ version,\ pathlib.Path}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ objects\ are\ specially\ coerced.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00345}00345\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ Any\ other\ object\ is\ passed\ through\ unchanged,\ which\ includes\ bytes,}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ strings,\ buffers,\ or\ anything\ else\ that's\ not\ even\ path-\/like.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00349}00349\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(filepath,\ str):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filepath}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00351}00351\ \ \ \ \ \textcolor{keywordflow}{elif}\ hasattr(filepath,\ \textcolor{stringliteral}{"{}\_\_fspath\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filepath.\_\_fspath\_\_()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00353}00353\ \ \ \ \ \textcolor{keywordflow}{elif}\ hasattr(filepath,\ \textcolor{stringliteral}{"{}path"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filepath.path}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00355}00355\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filepath\ \ \textcolor{comment}{\#\ type:\ ignore[return-\/value]}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00357}00357\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00359}00359\ \textcolor{keyword}{def\ }make\_instance(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00360}00360\ \ \ \ \ cls:\ Callable[...,\ T],\ args:\ Sequence[Any],\ kwargs:\ dict[str,\ Any]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00361}00361\ )\ -\/>\ T:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00362}00362\ \ \ \ \ inst\ =\ cls(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00363}00363\ \ \ \ \ inst.\_determine\_worker()\ \ \textcolor{comment}{\#\ type:\ ignore[attr-\/defined]}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00364}00364\ \ \ \ \ \textcolor{keywordflow}{return}\ inst}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00367}00367\ \textcolor{keyword}{def\ }common\_prefix(paths:\ Iterable[str])\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00368}00368\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}For\ a\ list\ of\ paths,\ find\ the\ shortest\ prefix\ common\ to\ all"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00369}00369\ \ \ \ \ parts\ =\ [p.split(\textcolor{stringliteral}{"{}/"{}})\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00370}00370\ \ \ \ \ lmax\ =\ min(len(p)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ parts)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00371}00371\ \ \ \ \ end\ =\ 0}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00372}00372\ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(lmax):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ end\ =\ all(p[i]\ ==\ parts[0][i]\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ parts)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ end:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00376}00376\ \ \ \ \ i\ +=\ end}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00377}00377\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}/"{}}.join(parts[0][:i])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00378}00378\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00379}00379\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00380}00380\ \textcolor{keyword}{def\ }other\_paths(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00381}00381\ \ \ \ \ paths:\ list[str],}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00382}00382\ \ \ \ \ path2:\ str\ |\ list[str],}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00383}00383\ \ \ \ \ exists:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00384}00384\ \ \ \ \ flatten:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00385}00385\ )\ -\/>\ list[str]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00386}00386\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}In\ bulk\ file\ operations,\ construct\ a\ new\ file\ tree\ from\ a\ list\ of\ files}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00387}00387\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00388}00388\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00390}00390\ \textcolor{stringliteral}{\ \ \ \ paths:\ list\ of\ str}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ input\ file\ tree}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ path2:\ str\ or\ list\ of\ str}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Root\ to\ construct\ the\ new\ list\ in.\ If\ this\ is\ already\ a\ list\ of\ str,\ we\ just}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ assert\ it\ has\ the\ right\ number\ of\ elements.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00395}00395\ \textcolor{stringliteral}{\ \ \ \ exists:\ bool\ (optional)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00396}00396\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ a\ str\ destination,\ it\ is\ already\ exists\ (and\ is\ a\ dir),\ files\ should}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00397}00397\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ end\ up\ inside.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00398}00398\ \textcolor{stringliteral}{\ \ \ \ flatten:\ bool\ (optional)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00399}00399\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ to\ flatten\ the\ input\ directory\ tree\ structure\ so\ that\ the\ output\ files}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00400}00400\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ are\ in\ the\ same\ directory.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00401}00401\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00402}00402\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00403}00403\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00404}00404\ \textcolor{stringliteral}{\ \ \ \ list\ of\ str}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00405}00405\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00407}00407\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path2,\ str):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ path2\ =\ path2.rstrip(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ flatten:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ path2\ =\ [\textcolor{stringliteral}{"{}/"{}}.join((path2,\ p.split(\textcolor{stringliteral}{"{}/"{}})[-\/1]))\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ cp\ =\ common\_prefix(paths)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exists:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cp\ =\ cp.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[0]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ cp\ \textcolor{keywordflow}{and}\ all(\textcolor{keywordflow}{not}\ s.startswith(\textcolor{stringliteral}{"{}/"{}})\ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ paths):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path2\ =\ [\textcolor{stringliteral}{"{}/"{}}.join([path2,\ p])\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path2\ =\ [p.replace(cp,\ path2,\ 1)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ paths]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00420}00420\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ len(paths)\ ==\ len(path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00422}00422\ \ \ \ \ \textcolor{keywordflow}{return}\ path2}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00423}00423\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00424}00424\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00425}00425\ \textcolor{keyword}{def\ }is\_exception(obj:\ Any)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00426}00426\ \ \ \ \ \textcolor{keywordflow}{return}\ isinstance(obj,\ BaseException)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00429}00429\ \textcolor{keyword}{def\ }isfilelike(f:\ Any)\ -\/>\ TypeGuard[IO[bytes]]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00430}00430\ \ \ \ \ \textcolor{keywordflow}{return}\ all(hasattr(f,\ attr)\ \textcolor{keywordflow}{for}\ attr\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}read"{}},\ \textcolor{stringliteral}{"{}close"{}},\ \textcolor{stringliteral}{"{}tell"{}}])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00431}00431\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00433}00433\ \textcolor{keyword}{def\ }get\_protocol(url:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00434}00434\ \ \ \ \ url\ =\ stringify\_path(url)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00435}00435\ \ \ \ \ parts\ =\ re.split(\textcolor{stringliteral}{r"{}(\(\backslash\):\(\backslash\):|\(\backslash\)://)"{}},\ url,\ maxsplit=1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00436}00436\ \ \ \ \ \textcolor{keywordflow}{if}\ len(parts)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ parts[0]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00438}00438\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00439}00439\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00440}00440\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00441}00441\ \textcolor{keyword}{def\ }get\_file\_extension(url:\ str)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00442}00442\ \ \ \ \ url\ =\ stringify\_path(url)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00443}00443\ \ \ \ \ \textcolor{comment}{\#\ Only\ consider\ the\ final\ path\ component:\ a\ "{}."{}\ in\ a\ parent\ directory\ name}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00444}00444\ \ \ \ \ \textcolor{comment}{\#\ (e.g.\ "{}/path/to.dir/file"{})\ is\ not\ the\ file's\ extension.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00445}00445\ \ \ \ \ ext\_parts\ =\ url.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[-\/1].rsplit(\textcolor{stringliteral}{"{}."{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00446}00446\ \ \ \ \ \textcolor{keywordflow}{if}\ len(ext\_parts)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ext\_parts[-\/1]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00448}00448\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00449}00449\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00450}00450\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00451}00451\ \textcolor{keyword}{def\ }can\_be\_local(path:\ str)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00452}00452\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Can\ the\ given\ URL\ be\ used\ with\ open\_local?"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00453}00453\ \ \ \ \ \textcolor{keyword}{from}\ fsspec\ \textcolor{keyword}{import}\ get\_filesystem\_class}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00455}00455\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(get\_filesystem\_class(get\_protocol(path)),\ \textcolor{stringliteral}{"{}local\_file"{}},\ \textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00457}00457\ \ \ \ \ \textcolor{keywordflow}{except}\ (ValueError,\ ImportError):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ not\ in\ registry\ or\ import\ failed}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00460}00460\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00461}00461\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00462}00462\ \textcolor{keyword}{def\ }get\_package\_version\_without\_import(name:\ str)\ -\/>\ str\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00463}00463\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}For\ given\ package\ name,\ try\ to\ find\ the\ version\ without\ importing\ it}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00464}00464\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00465}00465\ \textcolor{stringliteral}{\ \ \ \ Import\ and\ package.\_\_version\_\_\ is\ still\ the\ backup\ here,\ so\ an\ import}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00466}00466\ \textcolor{stringliteral}{\ \ \ \ *might*\ happen.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00467}00467\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ Returns\ either\ the\ version\ string,\ or\ None\ if\ the\ package}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00469}00469\ \textcolor{stringliteral}{\ \ \ \ or\ the\ version\ was\ not\ readily\ \ found.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00470}00470\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00471}00471\ \ \ \ \ \textcolor{keywordflow}{if}\ name\ \textcolor{keywordflow}{in}\ sys.modules:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ mod\ =\ sys.modules[name]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(mod,\ \textcolor{stringliteral}{"{}\_\_version\_\_"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ mod.\_\_version\_\_}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00475}00475\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ version(name)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00477}00477\ \ \ \ \ \textcolor{keywordflow}{except}:\ \ \textcolor{comment}{\#\ noqa:\ E722}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00479}00479\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ importlib}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00481}00481\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ mod\ =\ importlib.import\_module(name)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ mod.\_\_version\_\_}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00484}00484\ \ \ \ \ \textcolor{keywordflow}{except}\ (ImportError,\ AttributeError):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00487}00487\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00488}00488\ \textcolor{keyword}{def\ }setup\_logging(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00489}00489\ \ \ \ \ logger:\ logging.Logger\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00490}00490\ \ \ \ \ logger\_name:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00491}00491\ \ \ \ \ level:\ str\ =\ \textcolor{stringliteral}{"{}DEBUG"{}},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00492}00492\ \ \ \ \ clear:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00493}00493\ )\ -\/>\ logging.Logger:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00494}00494\ \ \ \ \ \textcolor{keywordflow}{if}\ logger\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ logger\_name\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Provide\ either\ logger\ object\ or\ logger\ name"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00496}00496\ \ \ \ \ logger\ =\ logger\ \textcolor{keywordflow}{or}\ logging.getLogger(logger\_name)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00497}00497\ \ \ \ \ handle\ =\ logging.StreamHandler()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00498}00498\ \ \ \ \ formatter\ =\ logging.Formatter(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%(asctime)s\ -\/\ \%(name)s\ -\/\ \%(levelname)s\ -\/\ \%(funcName)s\ -\/-\/\ \%(message)s"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00500}00500\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00501}00501\ \ \ \ \ handle.setFormatter(formatter)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00502}00502\ \ \ \ \ \textcolor{keywordflow}{if}\ clear:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ logger.handlers.clear()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00504}00504\ \ \ \ \ logger.addHandler(handle)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00505}00505\ \ \ \ \ logger.setLevel(level)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00506}00506\ \ \ \ \ \textcolor{keywordflow}{return}\ logger}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00509}00509\ \textcolor{keyword}{def\ }\_unstrip\_protocol(name:\ str,\ fs:\ AbstractFileSystem)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00510}00510\ \ \ \ \ \textcolor{keywordflow}{return}\ fs.unstrip\_protocol(name)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00512}00512\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00513}00513\ \textcolor{keyword}{def\ }mirror\_from(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00514}00514\ \ \ \ \ origin\_name:\ str,\ methods:\ Iterable[str]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00515}00515\ )\ -\/>\ Callable[[type[T]],\ type[T]]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00516}00516\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Mirror\ attributes\ and\ methods\ from\ the\ given}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00517}00517\ \textcolor{stringliteral}{\ \ \ \ origin\_name\ attribute\ of\ the\ instance\ to\ the}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00518}00518\ \textcolor{stringliteral}{\ \ \ \ decorated\ class"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00520}00520\ \ \ \ \ \textcolor{keyword}{def\ }origin\_getter(method:\ str,\ self:\ Any)\ -\/>\ Any:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ origin\ =\ getattr(self,\ origin\_name)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(origin,\ method)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00524}00524\ \ \ \ \ \textcolor{keyword}{def\ }wrapper(cls:\ type[T])\ -\/>\ type[T]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ method\ \textcolor{keywordflow}{in}\ methods:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ wrapped\_method\ =\ partial(origin\_getter,\ method)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ setattr(cls,\ method,\ property(wrapped\_method))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cls}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00529}00529\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00530}00530\ \ \ \ \ \textcolor{keywordflow}{return}\ wrapper}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00532}00532\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00533}00533\ \textcolor{preprocessor}{@contextlib.contextmanager}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00534}00534\ \textcolor{keyword}{def\ }nullcontext(obj:\ T)\ -\/>\ Iterator[T]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00535}00535\ \ \ \ \ \textcolor{keywordflow}{yield}\ obj}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00536}00536\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00537}00537\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00538}00538\ \textcolor{keyword}{def\ }merge\_offset\_ranges(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00539}00539\ \ \ \ \ paths:\ list[str],}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00540}00540\ \ \ \ \ starts:\ list[int]\ |\ int,}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00541}00541\ \ \ \ \ ends:\ list[int]\ |\ int,}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00542}00542\ \ \ \ \ max\_gap:\ int\ =\ 0,}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00543}00543\ \ \ \ \ max\_block:\ int\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00544}00544\ \ \ \ \ sort:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00545}00545\ )\ -\/>\ tuple[list[str],\ list[int],\ list[int]]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00546}00546\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Merge\ adjacent\ byte-\/offset\ ranges\ when\ the\ inter-\/range}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00547}00547\ \textcolor{stringliteral}{\ \ \ \ gap\ is\ <=\ \`{}max\_gap\`{},\ and\ when\ the\ merged\ byte\ range\ does\ not}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00548}00548\ \textcolor{stringliteral}{\ \ \ \ exceed\ \`{}max\_block\`{}\ (if\ specified).\ By\ default,\ this\ function}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00549}00549\ \textcolor{stringliteral}{\ \ \ \ will\ re-\/order\ the\ input\ paths\ and\ byte\ ranges\ to\ ensure\ sorted}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00550}00550\ \textcolor{stringliteral}{\ \ \ \ order.\ If\ the\ user\ can\ guarantee\ that\ the\ inputs\ are\ already}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00551}00551\ \textcolor{stringliteral}{\ \ \ \ sorted,\ passing\ \`{}sort=False\`{}\ will\ skip\ the\ re-\/ordering.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00552}00552\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00553}00553\ \ \ \ \ \textcolor{comment}{\#\ Check\ input}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00554}00554\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(paths,\ list):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00556}00556\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(starts,\ list):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ starts\ =\ [starts]\ *\ len(paths)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00558}00558\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(ends,\ list):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ ends\ =\ [ends]\ *\ len(paths)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00560}00560\ \ \ \ \ \textcolor{keywordflow}{if}\ len(starts)\ !=\ len(paths)\ \textcolor{keywordflow}{or}\ len(ends)\ !=\ len(paths):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00563}00563\ \ \ \ \ \textcolor{comment}{\#\ Early\ Return}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00564}00564\ \ \ \ \ \textcolor{keywordflow}{if}\ len(starts)\ <=\ 1:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ paths,\ starts,\ ends}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00566}00566\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00567}00567\ \ \ \ \ starts\ =\ [s\ \textcolor{keywordflow}{or}\ 0\ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ starts]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00568}00568\ \ \ \ \ \textcolor{comment}{\#\ Sort\ by\ paths\ and\ then\ ranges\ if\ \`{}sort=True`}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00569}00569\ \ \ \ \ \textcolor{keywordflow}{if}\ sort:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ paths,\ starts,\ ends\ =\ (}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ list(v)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ v\ \textcolor{keywordflow}{in}\ zip(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ *sorted(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ zip(paths,\ starts,\ ends),}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00578}00578\ \ \ \ \ remove\ =\ []}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00579}00579\ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ (path,\ start,\ end)\ \textcolor{keywordflow}{in}\ enumerate(zip(paths,\ starts,\ ends)):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ e\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ p\ ==\ path\ \textcolor{keywordflow}{and}\ start\ >=\ s\ \textcolor{keywordflow}{and}\ end\ <=\ e\ \textcolor{keywordflow}{and}\ i\ !=\ i2}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i2,\ (p,\ s,\ e)\ \textcolor{keywordflow}{in}\ enumerate(zip(paths,\ starts,\ ends))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ remove.append(i)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00585}00585\ \ \ \ \ paths\ =\ [p\ \textcolor{keywordflow}{for}\ i,\ p\ \textcolor{keywordflow}{in}\ enumerate(paths)\ \textcolor{keywordflow}{if}\ i\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ remove]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00586}00586\ \ \ \ \ starts\ =\ [s\ \textcolor{keywordflow}{for}\ i,\ s\ \textcolor{keywordflow}{in}\ enumerate(starts)\ \textcolor{keywordflow}{if}\ i\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ remove]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00587}00587\ \ \ \ \ ends\ =\ [e\ \textcolor{keywordflow}{for}\ i,\ e\ \textcolor{keywordflow}{in}\ enumerate(ends)\ \textcolor{keywordflow}{if}\ i\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ remove]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00588}00588\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00589}00589\ \ \ \ \ \textcolor{keywordflow}{if}\ paths:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Loop\ through\ the\ coupled\ \`{}paths`,\ \`{}starts`,\ and}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}ends`,\ and\ merge\ adjacent\ blocks\ when\ appropriate}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ new\_paths\ =\ paths[:1]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ new\_starts\ =\ starts[:1]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ new\_ends\ =\ ends[:1]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ i\ \textcolor{keywordflow}{in}\ range(1,\ len(paths)):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ paths[i]\ ==\ paths[i\ -\/\ 1]\ \textcolor{keywordflow}{and}\ new\_ends[-\/1]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ (}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ paths[i]\ !=\ paths[i\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ ((starts[i]\ -\/\ new\_ends[-\/1])\ >\ max\_gap)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ (max\_block\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ (ends[i]\ -\/\ new\_starts[-\/1])\ >\ max\_block)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cannot\ merge\ with\ previous\ block.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Add\ new\ \`{}paths`,\ \`{}starts`,\ and\ \`{}ends`\ elements}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_paths.append(paths[i])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_starts.append(starts[i])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_ends.append(ends[i])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Merge\ with\ the\ previous\ block\ by\ updating\ the}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ last\ element\ of\ \`{}ends`}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_ends[-\/1]\ =\ ends[i]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ new\_paths,\ new\_starts,\ new\_ends}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00613}00613\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00614}00614\ \ \ \ \ \textcolor{comment}{\#\ \`{}paths`\ is\ empty.\ Just\ return\ input\ lists}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00615}00615\ \ \ \ \ \textcolor{keywordflow}{return}\ paths,\ starts,\ ends}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00616}00616\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00617}00617\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00618}00618\ \textcolor{keyword}{def\ }file\_size(filelike:\ IO[bytes])\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00619}00619\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Find\ length\ of\ any\ open\ read-\/mode\ file-\/like"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00620}00620\ \ \ \ \ pos\ =\ filelike.tell()}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00621}00621\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ filelike.seek(0,\ 2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00623}00623\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ filelike.seek(pos)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00625}00625\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00626}00626\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00627}00627\ \textcolor{preprocessor}{@contextlib.contextmanager}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00628}00628\ \textcolor{keyword}{def\ }atomic\_write(path:\ str,\ mode:\ str\ =\ \textcolor{stringliteral}{"{}wb"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00629}00629\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00630}00630\ \textcolor{stringliteral}{\ \ \ \ A\ context\ manager\ that\ opens\ a\ temporary\ file\ next\ to\ \`{}path\`{}\ and,\ on\ exit,}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00631}00631\ \textcolor{stringliteral}{\ \ \ \ replaces\ \`{}path\`{}\ with\ the\ temporary\ file,\ thereby\ updating\ \`{}path\`{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00632}00632\ \textcolor{stringliteral}{\ \ \ \ atomically.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00633}00633\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00634}00634\ \ \ \ \ fd,\ fn\ =\ tempfile.mkstemp(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ dir=os.path.dirname(path),\ prefix=os.path.basename(path)\ +\ \textcolor{stringliteral}{"{}-\/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00636}00636\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00637}00637\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(fd,\ mode)\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ fp}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00640}00640\ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ contextlib.suppress(FileNotFoundError):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ os.unlink(fn)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00644}00644\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ os.replace(fn,\ path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00646}00646\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00647}00647\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00648}00648\ \textcolor{keyword}{def\ }\_translate(pat,\ STAR,\ QUESTION\_MARK):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00649}00649\ \ \ \ \ \textcolor{comment}{\#\ Copied\ from:\ https://github.com/python/cpython/pull/106703.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00650}00650\ \ \ \ \ res:\ list[str]\ =\ []}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00651}00651\ \ \ \ \ add\ =\ res.append}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00652}00652\ \ \ \ \ i,\ n\ =\ 0,\ len(pat)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00653}00653\ \ \ \ \ \textcolor{keywordflow}{while}\ i\ <\ n:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ c\ =\ pat[i]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ i\ =\ i\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ c\ ==\ \textcolor{stringliteral}{"{}*"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ compress\ consecutive\ \`{}*`\ into\ one}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (\textcolor{keywordflow}{not}\ res)\ \textcolor{keywordflow}{or}\ res[-\/1]\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ STAR:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ add(STAR)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ c\ ==\ \textcolor{stringliteral}{"{}?"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ add(QUESTION\_MARK)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ c\ ==\ \textcolor{stringliteral}{"{}["{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ j\ =\ i}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ j\ <\ n\ \textcolor{keywordflow}{and}\ pat[j]\ ==\ \textcolor{stringliteral}{"{}!"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ j\ =\ j\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ j\ <\ n\ \textcolor{keywordflow}{and}\ pat[j]\ ==\ \textcolor{stringliteral}{"{}]"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ j\ =\ j\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ j\ <\ n\ \textcolor{keywordflow}{and}\ pat[j]\ !=\ \textcolor{stringliteral}{"{}]"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ j\ =\ j\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ j\ >=\ n:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ add(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)["{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ pat[i:j]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}-\/"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ stuff:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ stuff.replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{r"{}\(\backslash\)\(\backslash\)"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunks\ =\ []}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ k\ =\ i\ +\ 2\ \textcolor{keywordflow}{if}\ pat[i]\ ==\ \textcolor{stringliteral}{"{}!"{}}\ \textcolor{keywordflow}{else}\ i\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ k\ =\ pat.find(\textcolor{stringliteral}{"{}-\/"{}},\ k,\ j)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ k\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunks.append(pat[i:k])}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ k\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ k\ =\ k\ +\ 3}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunk\ =\ pat[i:j]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ chunk:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunks.append(chunk)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunks[-\/1]\ +=\ \textcolor{stringliteral}{"{}-\/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Remove\ empty\ ranges\ -\/-\/\ invalid\ in\ RE.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(len(chunks)\ -\/\ 1,\ 0,\ -\/1):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ chunks[k\ -\/\ 1][-\/1]\ >\ chunks[k][0]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunks[k\ -\/\ 1]\ =\ chunks[k\ -\/\ 1][:-\/1]\ +\ chunks[k][1:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ chunks[k]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Escape\ backslashes\ and\ hyphens\ for\ set\ difference\ (-\/-\/).}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Hyphens\ that\ create\ ranges\ shouldn't\ be\ escaped.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ \textcolor{stringliteral}{"{}-\/"{}}.join(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ s.replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{r"{}\(\backslash\)\(\backslash\)"{}}).replace(\textcolor{stringliteral}{"{}-\/"{}},\ \textcolor{stringliteral}{r"{}\(\backslash\)-\/"{}})\ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ chunks}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Escape\ set\ operations\ (\&\&,\ \string~\string~\ and\ ||).}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ re.sub(\textcolor{stringliteral}{r"{}([\&\string~|])"{}},\ \textcolor{stringliteral}{r"{}\(\backslash\)\(\backslash\)\(\backslash\)1"{}},\ stuff)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ i\ =\ j\ +\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ stuff:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Empty\ range:\ never\ match.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ add(\textcolor{stringliteral}{"{}(?!)"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ stuff\ ==\ \textcolor{stringliteral}{"{}!"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Negated\ empty\ range:\ match\ any\ character.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ add(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stuff[0]\ ==\ \textcolor{stringliteral}{"{}!"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ \textcolor{stringliteral}{"{}\string^"{}}\ +\ stuff[1:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ stuff[0]\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}\string^"{}},\ \textcolor{stringliteral}{"{}["{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stuff\ =\ \textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}}\ +\ stuff}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ add(f\textcolor{stringliteral}{"{}[\{stuff\}]"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \ \ \ \ add(re.escape(c))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00718}00718\ \ \ \ \ \textcolor{keyword}{assert}\ i\ ==\ n}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00719}00719\ \ \ \ \ \textcolor{keywordflow}{return}\ res}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00720}00720\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00721}00721\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00722}00722\ \textcolor{keyword}{def\ }glob\_translate(pat):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00723}00723\ \ \ \ \ \textcolor{comment}{\#\ Copied\ from:\ https://github.com/python/cpython/pull/106703.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00724}00724\ \ \ \ \ \textcolor{comment}{\#\ The\ keyword\ parameters'\ values\ are\ fixed\ to:}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00725}00725\ \ \ \ \ \textcolor{comment}{\#\ recursive=True,\ include\_hidden=True,\ seps=None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00726}00726\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Translate\ a\ pathname\ with\ shell\ wildcards\ to\ a\ regular\ expression."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00727}00727\ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.altsep:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ seps\ =\ os.path.sep\ +\ os.path.altsep}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00729}00729\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ seps\ =\ os.path.sep}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00731}00731\ \ \ \ \ escaped\_seps\ =\ \textcolor{stringliteral}{"{}"{}}.join(map(re.escape,\ seps))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00732}00732\ \ \ \ \ any\_sep\ =\ f\textcolor{stringliteral}{"{}[\{escaped\_seps\}]"{}}\ \textcolor{keywordflow}{if}\ len(seps)\ >\ 1\ \textcolor{keywordflow}{else}\ escaped\_seps}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00733}00733\ \ \ \ \ not\_sep\ =\ f\textcolor{stringliteral}{"{}[\string^\{escaped\_seps\}]"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00734}00734\ \ \ \ \ one\_last\_segment\ =\ f\textcolor{stringliteral}{"{}\{not\_sep\}+"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00735}00735\ \ \ \ \ one\_segment\ =\ f\textcolor{stringliteral}{"{}\{one\_last\_segment\}\{any\_sep\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00736}00736\ \ \ \ \ any\_segments\ =\ f\textcolor{stringliteral}{"{}(?:.+\{any\_sep\})?"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00737}00737\ \ \ \ \ any\_last\_segments\ =\ \textcolor{stringliteral}{"{}.*"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00738}00738\ \ \ \ \ results\ =\ []}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00739}00739\ \ \ \ \ parts\ =\ re.split(any\_sep,\ pat)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00740}00740\ \ \ \ \ last\_part\_idx\ =\ len(parts)\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00741}00741\ \ \ \ \ \textcolor{keywordflow}{for}\ idx,\ part\ \textcolor{keywordflow}{in}\ enumerate(parts):}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ part\ ==\ \textcolor{stringliteral}{"{}*"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \ \ \ \ results.append(one\_segment\ \textcolor{keywordflow}{if}\ idx\ <\ last\_part\_idx\ \textcolor{keywordflow}{else}\ one\_last\_segment)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ part\ ==\ \textcolor{stringliteral}{"{}**"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \ \ \ \ results.append(any\_segments\ \textcolor{keywordflow}{if}\ idx\ <\ last\_part\_idx\ \textcolor{keywordflow}{else}\ any\_last\_segments)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{stringliteral}{"{}**"{}}\ \textcolor{keywordflow}{in}\ part:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Invalid\ pattern:\ '**'\ can\ only\ be\ an\ entire\ path\ component"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ part:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \ \ \ \ results.extend(\_translate(part,\ f\textcolor{stringliteral}{"{}\{not\_sep\}*"{}},\ not\_sep))}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ idx\ <\ last\_part\_idx:}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \ \ \ \ results.append(any\_sep)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00756}00756\ \ \ \ \ res\ =\ \textcolor{stringliteral}{"{}"{}}.join(results)}
+\DoxyCodeLine{\Hypertarget{fsspec_2utils_8py_source_l00757}00757\ \ \ \ \ \textcolor{keywordflow}{return}\ rf\textcolor{stringliteral}{"{}(?s:\{res\})\(\backslash\)Z"{}}}
+
+\end{DoxyCode}

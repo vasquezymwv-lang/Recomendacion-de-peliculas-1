@@ -1,0 +1,762 @@
+\doxysection{runserver\+\_\+plus.\+py}
+\hypertarget{runserver__plus_8py_source}{}\label{runserver__plus_8py_source}\index{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/runserver\_plus.py@{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/runserver\_plus.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00001}00001\ \textcolor{comment}{\#\ -\/*-\/\ coding:\ utf-\/8\ -\/*-\/}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00002}00002\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00003}00003\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00004}00004\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00005}00005\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00006}00006\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00007}00007\ \textcolor{keyword}{import}\ traceback}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00008}00008\ \textcolor{keyword}{import}\ webbrowser}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00009}00009\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00010}00010\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00011}00011\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ List,\ Set\ \ \textcolor{comment}{\#\ NOQA}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00013}00013\ \textcolor{keyword}{import}\ django}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1base}{django.core.management.base}}\ \textcolor{keyword}{import}\ BaseCommand,\ CommandError,\ SystemCheckError}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1color}{django.core.management.color}}\ \textcolor{keyword}{import}\ color\_style}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1servers_1_1basehttp}{django.core.servers.basehttp}}\ \textcolor{keyword}{import}\ get\_internal\_wsgi\_application}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1dispatch}{django.dispatch}}\ \textcolor{keyword}{import}\ Signal}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1template_1_1autoreload}{django.template.autoreload}}\ \textcolor{keyword}{import}\ get\_template\_directories,\ reset\_loaders}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1autoreload}{django.utils.autoreload}}\ \textcolor{keyword}{import}\ file\_changed,\ get\_reloader}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1views}{django.views}}\ \textcolor{keyword}{import}\ debug\ \textcolor{keyword}{as}\ django\_views\_debug}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00023}00023\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00024}00024\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}whitenoise.runserver\_nostatic"{}}\ \textcolor{keywordflow}{in}\ settings.INSTALLED\_APPS:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ USE\_STATICFILES\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00026}00026\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1staticfiles_1_1handlers}{django.contrib.staticfiles.handlers}}\ \textcolor{keyword}{import}\ StaticFilesHandler}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00029}00029\ \ \ \ \ \ \ \ \ USE\_STATICFILES\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00030}00030\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00031}00031\ \ \ \ \ USE\_STATICFILES\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00033}00033\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00034}00034\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug\ \textcolor{keyword}{import}\ run\_simple}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug.debug\ \textcolor{keyword}{import}\ DebuggedApplication}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00036}00036\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug.serving\ \textcolor{keyword}{import}\ WSGIRequestHandler\ \textcolor{keyword}{as}\ \_WSGIRequestHandler}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00037}00037\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug.serving\ \textcolor{keyword}{import}\ make\_ssl\_devcert}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00038}00038\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug.\_internal\ \textcolor{keyword}{import}\ \_log\ \ \textcolor{comment}{\#\ type:\ ignore}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00039}00039\ \ \ \ \ \textcolor{keyword}{from}\ werkzeug\ \textcolor{keyword}{import}\ \_reloader}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00041}00041\ \ \ \ \ HAS\_WERKZEUG\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00042}00042\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00043}00043\ \ \ \ \ HAS\_WERKZEUG\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00045}00045\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00046}00046\ \ \ \ \ \textcolor{keyword}{import}\ OpenSSL\ \ \textcolor{comment}{\#\ NOQA}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00048}00048\ \ \ \ \ HAS\_OPENSSL\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00049}00049\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00050}00050\ \ \ \ \ HAS\_OPENSSL\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00052}00052\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1technical__response}{django\_extensions.management.technical\_response}}\ \textcolor{keyword}{import}\ null\_technical\_500\_response}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00053}00053\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1utils}{django\_extensions.management.utils}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00054}00054\ \ \ \ \ RedirectHandler,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00055}00055\ \ \ \ \ has\_ipdb,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00056}00056\ \ \ \ \ setup\_logger,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00057}00057\ \ \ \ \ signalcommand,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00058}00058\ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00059}00059\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1debug__cursor}{django\_extensions.management.debug\_cursor}}\ \textcolor{keyword}{import}\ monkey\_patch\_cursordebugwrapper}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00062}00062\ runserver\_plus\_started\ =\ Signal()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00063}00063\ naiveip\_re\ =\ re.compile(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00064}00064\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}\string^(?:}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00065}00065\ \textcolor{stringliteral}{(?P<addr>}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ (?P<ipv4>\(\backslash\)d\{1,3\}(?:\(\backslash\).\(\backslash\)d\{1,3\})\{3\})\ |\ \ \ \ \ \ \ \ \ \#\ IPv4\ address}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ (?P<ipv6>\(\backslash\)[[a-\/fA-\/F0-\/9:]+\(\backslash\)])\ |\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ IPv6\ address}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ (?P<fqdn>[a-\/zA-\/Z0-\/9-\/]+(?:\(\backslash\).[a-\/zA-\/Z0-\/9-\/]+)*)\ \#\ FQDN}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00069}00069\ \textcolor{stringliteral}{):)?(?P<port>\(\backslash\)d+)\$"{}"{}"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00070}00070\ \ \ \ \ re.X,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00071}00071\ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00072}00072\ \textcolor{comment}{\#\ 7-\/bit\ C1\ ANSI\ sequences\ (https://stackoverflow.com/questions/14693701/how-\/can-\/i-\/remove-\/the-\/ansi-\/escape-\/sequences-\/from-\/a-\/string-\/in-\/python)}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00073}00073\ ansi\_escape\ =\ re.compile(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00074}00074\ \ \ \ \ \textcolor{stringliteral}{r"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \(\backslash\)x1B\ \ \#\ ESC}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ (?:\ \ \ \#\ 7-\/bit\ C1\ Fe\ (except\ CSI)}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ [@-\/Z\(\backslash\)\(\backslash\)-\/\_]}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ |\ \ \ \ \ \#\ or\ [\ for\ CSI,\ followed\ by\ a\ control\ sequence}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \(\backslash\)[}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ [0-\/?]*\ \ \#\ Parameter\ bytes}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ [\ -\//]*\ \ \#\ Intermediate\ bytes}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ [@-\/\string~]\ \ \ \#\ Final\ byte}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ )}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00084}00084\ \textcolor{stringliteral}{"{}"{}"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00085}00085\ \ \ \ \ re.VERBOSE,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00086}00086\ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00087}00087\ DEFAULT\_PORT\ =\ \textcolor{stringliteral}{"{}8000"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00088}00088\ DEFAULT\_POLLER\_RELOADER\_INTERVAL\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00089}00089\ \ \ \ \ settings,\ \textcolor{stringliteral}{"{}RUNSERVERPLUS\_POLLER\_RELOADER\_INTERVAL"{}},\ 1}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00090}00090\ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00091}00091\ DEFAULT\_POLLER\_RELOADER\_TYPE\ =\ getattr(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00092}00092\ \ \ \ \ settings,\ \textcolor{stringliteral}{"{}RUNSERVERPLUS\_POLLER\_RELOADER\_TYPE"{}},\ \textcolor{stringliteral}{"{}auto"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00093}00093\ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00095}00095\ logger\ =\ logging.getLogger(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00096}00096\ \_error\_files\ =\ set()\ \ \textcolor{comment}{\#\ type:\ Set[str]}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00099}00099\ \textcolor{keyword}{def\ }get\_all\_template\_files()\ -\/>\ Set[str]:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00100}00100\ \ \ \ \ template\_list\ =\ set()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00102}00102\ \ \ \ \ \textcolor{keywordflow}{for}\ template\_dir\ \textcolor{keywordflow}{in}\ get\_template\_directories():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ base\_dir,\ \_,\ filenames\ \textcolor{keywordflow}{in}\ os.walk(template\_dir):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ filename\ \textcolor{keywordflow}{in}\ filenames:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ template\_list.add(os.path.join(base\_dir,\ filename))}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00107}00107\ \ \ \ \ \textcolor{keywordflow}{return}\ template\_list}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00109}00109\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00110}00110\ \textcolor{keywordflow}{if}\ HAS\_WERKZEUG:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00111}00111\ \ \ \ \ \textcolor{comment}{\#\ Monkey\ patch\ the\ reloader\ to\ support\ adding\ more\ files\ to\ extra\_files}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00112}00112\ \ \ \ \ \textcolor{keywordflow}{for}\ name,\ reloader\_loop\_klass\ \textcolor{keywordflow}{in}\ \_reloader.reloader\_loops.items():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00114}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop}{00114}}\ \ \ \ \ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop}{WrappedReloaderLoop}}(reloader\_loop\_klass):\ \ \textcolor{comment}{\#\ type:\ ignore}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_abaa0d40c3beaf0481119c1d81dcfccfb}{\_template\_files}}:\ Set[str]\ =\ get\_all\_template\_files()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ super().\_\_init\_\_(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_a19ee55d0a7ceb91327b846a23cc016d8}{\_extra\_files}}\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_ae6795eca17e79c5642997e042ede0c98}{extra\_files}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }extra\_files(self):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ template\_files\ =\ get\_all\_template\_files()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ reset\ loaders\ if\ there\ are\ new\ files\ detected}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_abaa0d40c3beaf0481119c1d81dcfccfb}{\_template\_files}})\ !=\ len(template\_files):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ changed\ =\ template\_files.difference(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_abaa0d40c3beaf0481119c1d81dcfccfb}{\_template\_files}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ filename\ \textcolor{keywordflow}{in}\ changed:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_log(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}info"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ *\ New\ file\ \{filename\}\ added,\ reset\ template\ loaders"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_a7fbbfbf4da90d2b4ccc85aab667a8f35}{register\_file\_changed}}(filename)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reset\_loaders()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_abaa0d40c3beaf0481119c1d81dcfccfb}{\_template\_files}}\ =\ template\_files}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_a19ee55d0a7ceb91327b846a23cc016d8}{\_extra\_files}}.union(\_error\_files,\ template\_files)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{preprocessor}{@extra\_files.setter}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }extra\_files(self,\ extra\_files):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_a19ee55d0a7ceb91327b846a23cc016d8}{\_extra\_files}}\ =\ extra\_files}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }trigger\_reload(self,\ filename:\ str)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ Path(filename)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ results\ =\ file\_changed.send(sender=self,\ file\_path=path)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ any(res[1]\ \textcolor{keywordflow}{for}\ res\ \textcolor{keywordflow}{in}\ results):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ super().trigger\_reload(filename)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_log(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}info"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ *\ Detected\ change\ in\ \{filename!r\},\ reset\ template\ loaders"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_wrapped_reloader_loop_a7fbbfbf4da90d2b4ccc85aab667a8f35}{register\_file\_changed}}(filename)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }register\_file\_changed(self,\ filename):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}mtimes"{}}):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mtime\ =\ os.stat(filename).st\_mtime}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.mtimes[filename]\ =\ mtime}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \_reloader.reloader\_loops[name]\ =\ WrappedReloaderLoop}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00164}00164\ \textcolor{keyword}{def\ }gen\_filenames():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00165}00165\ \ \ \ \ \textcolor{keywordflow}{return}\ get\_reloader().watched\_files()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00168}00168\ \textcolor{keyword}{def\ }check\_errors(fn):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00169}00169\ \ \ \ \ \textcolor{comment}{\#\ Inspired\ by\ https://github.com/django/django/blob/master/django/utils/autoreload.py}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00170}00170\ \ \ \ \ \textcolor{preprocessor}{@functools.wraps(fn)}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00171}00171\ \ \ \ \ \textcolor{keyword}{def\ }wrapper(*args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ fn(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \_exception\ =\ sys.exc\_info()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ ev,\ tb\ =\ \_exception}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(ev,\ \textcolor{stringliteral}{"{}filename"{}},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ get\ the\ filename\ from\ the\ last\ item\ in\ the\ stack}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filename\ =\ traceback.extract\_tb(tb)[-\/1][0]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filename\ =\ ev.filename}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ filename\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ \_error\_files:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_error\_files.add(filename)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00189}00189\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00190}00190\ \ \ \ \ \textcolor{keywordflow}{return}\ wrapper}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00193}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command}{00193}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00194}00194\ \ \ \ \ help\ =\ \textcolor{stringliteral}{"{}Starts\ a\ lightweight\ Web\ server\ for\ development."{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00195}00195\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00196}00196\ \ \ \ \ \textcolor{comment}{\#\ Validation\ is\ called\ explicitly\ each\ time\ the\ server\ is\ reloaded.}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00197}00197\ \ \ \ \ requires\_system\_checks:\ List[str]\ =\ []}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00198}00198\ \ \ \ \ DEFAULT\_CRT\_EXTENSION\ =\ \textcolor{stringliteral}{"{}.crt"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00199}00199\ \ \ \ \ DEFAULT\_KEY\_EXTENSION\ =\ \textcolor{stringliteral}{"{}.key"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00200}00200\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00201}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a8a0f34c8b2a6114360ce4b32ff262191}{00201}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a8a0f34c8b2a6114360ce4b32ff262191}{add\_arguments}}(self,\ parser):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a8a0f34c8b2a6114360ce4b32ff262191}{add\_arguments}}(parser)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}addrport"{}},\ nargs=\textcolor{stringliteral}{"{}?"{}},\ help=\textcolor{stringliteral}{"{}Optional\ port\ number,\ or\ ipaddr:port"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/ipv6"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/6"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_ipv6"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Tells\ Django\ to\ use\ a\ IPv6\ address."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/noreload"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_reloader"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Tells\ Django\ to\ NOT\ use\ the\ auto-\/reloader."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/browser"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}open\_browser"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Tells\ Django\ to\ open\ a\ browser."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/nothreading"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}threaded"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ run\ in\ multithreaded\ mode."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/threaded"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}threaded"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Run\ in\ multithreaded\ mode."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/output"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}output\_file"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Specifies\ an\ output\ file\ to\ send\ a\ copy\ of\ all\ messages\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}(not\ flushed\ immediately)."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/print-\/sql"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Print\ SQL\ queries\ as\ they're\ executed"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/truncate-\/sql"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ type=int,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Truncate\ SQL\ queries\ to\ a\ number\ of\ characters."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/print-\/sql-\/location"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Show\ location\ in\ code\ where\ SQL\ query\ generated\ from"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ cert\_group\ =\ parser.add\_mutually\_exclusive\_group()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ cert\_group.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/cert"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}cert\_path"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Deprecated\ alias\ for\ -\/-\/cert-\/file\ option."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ cert\_group.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/cert-\/file"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}cert\_path"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}SSL\ .crt\ file\ path.\ If\ not\ provided\ path\ from\ -\/-\/key-\/file\ will\ be\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}selected.\ Either\ -\/-\/cert-\/file\ or\ -\/-\/key-\/file\ must\ be\ provided\ to\ use\ SSL."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/key-\/file"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}key\_file\_path"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}SSL\ .key\ file\ path.\ If\ not\ provided\ path\ from\ -\/-\/cert-\/file\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}will\ be\ selected.\ Either\ -\/-\/cert-\/file\ or\ -\/-\/key-\/file\ must\ be\ provided\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}to\ use\ SSL."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/extra-\/file"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}extra\_files"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}auto-\/reload\ whenever\ the\ given\ file\ changes\ too"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (can\ be\ specified\ multiple\ times)"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/exclude-\/pattern"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}exclude\_patterns"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}ignore\ reload\ on\ changes\ to\ files\ matching\ this\ pattern"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (can\ be\ specified\ multiple\ times)"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/reloader-\/interval"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}reloader\_interval"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ type=int,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ default=DEFAULT\_POLLER\_RELOADER\_INTERVAL,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}After\ how\ many\ seconds\ auto-\/reload\ should\ scan\ for\ updates"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ in\ poller-\/mode\ [default=\%s]"{}}\ \%\ DEFAULT\_POLLER\_RELOADER\_INTERVAL,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/reloader-\/type"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}reloader\_type"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ type=str,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ default=DEFAULT\_POLLER\_RELOADER\_TYPE,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Werkzeug\ reloader\ type\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}[options\ are\ auto,\ watchdog,\ or\ stat,\ default=\%s]"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \%\ DEFAULT\_POLLER\_RELOADER\_TYPE,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/pdb"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}pdb"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Drop\ into\ pdb\ shell\ at\ the\ start\ of\ any\ view."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/ipdb"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}ipdb"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Drop\ into\ ipdb\ shell\ at\ the\ start\ of\ any\ view."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/pm"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}pm"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Drop\ into\ (i)pdb\ shell\ if\ an\ exception\ is\ raised\ in\ a\ view."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/startup-\/messages"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}startup\_messages"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{stringliteral}{"{}reload"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}When\ to\ show\ startup\ messages:\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}reload\ [default],\ once,\ always,\ never."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keep-\/meta-\/shutdown"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}keep\_meta\_shutdown\_func"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Keep\ request.META['werkzeug.server.shutdown']\ function\ which\ is\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}automatically\ removed\ because\ Django\ debug\ pages\ tries\ to\ call\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}function\ and\ unintentionally\ shuts\ down\ the\ Werkzeug\ server."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/nopin"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}nopin"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Disable\ the\ PIN\ in\ werkzeug.\ USE\ IT\ WISELY!"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00371}00371\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ USE\_STATICFILES:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/nostatic"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_static\_handler"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Tells\ Django\ to\ NOT\ automatically\ serve\ static\ files."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/insecure"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}insecure\_serving"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Allows\ serving\ static\ files\ even\ if\ DEBUG\ is\ False."{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00388}00388\ \ \ \ \ \textcolor{preprocessor}{@signalcommand}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00389}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a86cfd50a63b5aebefef5b3f80529a2a2}{00389}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a86cfd50a63b5aebefef5b3f80529a2a2}{handle}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ addrport\ =\ options[\textcolor{stringliteral}{"{}addrport"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ startup\_messages\ =\ options[\textcolor{stringliteral}{"{}startup\_messages"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ startup\_messages\ ==\ \textcolor{stringliteral}{"{}reload"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}\ =\ os.environ.get(\textcolor{stringliteral}{"{}RUNSERVER\_PLUS\_SHOW\_MESSAGES"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ startup\_messages\ ==\ \textcolor{stringliteral}{"{}once"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}\ =\ \textcolor{keywordflow}{not}\ os.environ.get(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}RUNSERVER\_PLUS\_SHOW\_MESSAGES"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ startup\_messages\ ==\ \textcolor{stringliteral}{"{}never"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00402}00402\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ os.environ[\textcolor{stringliteral}{"{}RUNSERVER\_PLUS\_SHOW\_MESSAGES"{}}]\ =\ \textcolor{stringliteral}{"{}1"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ setup\_logger(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ logger,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_aef08e0cb4ab9bbe3d747f25c311fee26}{stderr}},\ filename=options[\textcolor{stringliteral}{"{}output\_file"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ )\ \ \textcolor{comment}{\#\ ,\ fmt="{}[\%(name)s]\ \%(message)s"{})}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ logredirect\ =\ \doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1utils_1_1_redirect_handler}{RedirectHandler}}(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Redirect\ werkzeug\ log\ items}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ werklogger\ =\ logging.getLogger(\textcolor{stringliteral}{"{}werkzeug"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ werklogger.setLevel(logging.INFO)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ werklogger.addHandler(logredirect)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ werklogger.propagate\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00415}00415\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ pdb\_option\ =\ options[\textcolor{stringliteral}{"{}pdb"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ ipdb\_option\ =\ options[\textcolor{stringliteral}{"{}ipdb"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ pm\ =\ options[\textcolor{stringliteral}{"{}pm"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ django\_pdb.middleware\ \textcolor{keyword}{import}\ PdbMiddleware}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pdb\_option\ \textcolor{keywordflow}{or}\ ipdb\_option\ \textcolor{keywordflow}{or}\ pm:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}django-\/pdb\ is\ required\ for\ -\/-\/pdb,\ -\/-\/ipdb\ and\ -\/-\/pm\ options.\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Please\ visit\ https://pypi.python.org/pypi/django-\/pdb\ or\ install\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}via\ pip.\ (pip\ install\ django-\/pdb)"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ pm\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Add\ pdb\ middleware\ if\ -\/-\/pdb\ is\ specified\ or\ if\ in\ DEBUG\ mode}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pdb\_option\ \textcolor{keywordflow}{or}\ ipdb\_option\ \textcolor{keywordflow}{or}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ middleware\ =\ \textcolor{stringliteral}{"{}django\_pdb.middleware.PdbMiddleware"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings\_middleware\ =\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(settings,\ \textcolor{stringliteral}{"{}MIDDLEWARE"{}},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{or}\ settings.MIDDLEWARE\_CLASSES}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ middleware\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ settings\_middleware:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(settings\_middleware,\ tuple):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings\_middleware\ +=\ (middleware,)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings\_middleware\ +=\ [middleware]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00442}00442\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ -\/-\/pdb\ is\ specified\ then\ always\ break\ at\ the\ start\ of\ views.}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Otherwise\ break\ only\ if\ a\ 'pdb'\ query\ parameter\ is\ set\ in\ the\ url}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pdb\_option:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ PdbMiddleware.always\_break\ =\ \textcolor{stringliteral}{"{}pdb"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ ipdb\_option:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ PdbMiddleware.always\_break\ =\ \textcolor{stringliteral}{"{}ipdb"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00449}00449\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }postmortem(request,\ exc\_type,\ exc\_value,\ tb):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ has\_ipdb():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ ipdb}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00453}00453\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ ipdb}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ pdb}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00457}00457\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ pdb}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Exception\ occured:\ \%s,\ \%s"{}}\ \%\ (exc\_type,\ exc\_value),\ file=sys.stderr}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ p.post\_mortem(tb)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00463}00463\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ usurp\ django's\ handler}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ django\_views\_debug.technical\_500\_response\ =\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ postmortem\ \textcolor{keywordflow}{if}\ pm\ \textcolor{keywordflow}{else}\ null\_technical\_500\_response}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ad5af41916cbb5b15423cf168f193c165}{use\_ipv6}}\ =\ options[\textcolor{stringliteral}{"{}use\_ipv6"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ad5af41916cbb5b15423cf168f193c165}{use\_ipv6}}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ socket.has\_ipv6:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}Your\ Python\ does\ not\ support\ IPv6."{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0c5b1d2fb6898889e77a856fc0048884}{\_raw\_ipv6}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ addrport:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ addrport\ =\ settings.RUNSERVERPLUS\_SERVER\_ADDRESS\_PORT}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ addrport:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}}\ =\ DEFAULT\_PORT}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ m\ =\ re.match(naiveip\_re,\ addrport)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ m\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'"{}\%s"{}\ is\ not\ a\ valid\ port\ number\ or\ address:port\ pair.'}\ \%\ addrport}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}},\ \_ipv4,\ \_ipv6,\ \_fqdn,\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}}\ =\ m.groups()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}}.isdigit():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}\%r\ is\ not\ a\ valid\ port\ number."{}}\ \%\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \_ipv6:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}[1:-\/1]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ad5af41916cbb5b15423cf168f193c165}{use\_ipv6}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0c5b1d2fb6898889e77a856fc0048884}{\_raw\_ipv6}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ad5af41916cbb5b15423cf168f193c165}{use\_ipv6}}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \_fqdn:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{'"{}\%s"{}\ is\ not\ a\ valid\ IPv6\ address.'}\ \%\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}\ =\ \textcolor{stringliteral}{"{}::1"{}}\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ad5af41916cbb5b15423cf168f193c165}{use\_ipv6}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}127.0.0.1"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0c5b1d2fb6898889e77a856fc0048884}{\_raw\_ipv6}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00500}00500\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ truncate\ =\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}truncate\_sql"{}}]\ ==\ 0\ \textcolor{keywordflow}{else}\ options[\textcolor{stringliteral}{"{}truncate\_sql"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ monkey\_patch\_cursordebugwrapper(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ print\_sql=options[\textcolor{stringliteral}{"{}print\_sql"{}}],}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ print\_sql\_location=options[\textcolor{stringliteral}{"{}print\_sql\_location"{}}],}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ truncate=truncate,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ logger=logger.info,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ confprefix=\textcolor{stringliteral}{"{}RUNSERVER\_PLUS"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_aac0c1655e0abb5d6ddb6ce4aa22c869d}{inner\_run}}(options)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00512}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_abba634ae668522a8494709b8288d6f22}{00512}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_abba634ae668522a8494709b8288d6f22}{get\_handler}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ default\ WSGI\ handler\ for\ the\ runner."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ get\_internal\_wsgi\_application()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00515}00515\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00516}00516\ \ \ \ \ \textcolor{keyword}{def\ }get\_error\_handler(self,\ exc,\ **options):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }application(env,\ start\_response):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(exc,\ SystemCheckError):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ error\_message\ =\ ansi\_escape.sub(\textcolor{stringliteral}{"{}"{}},\ str(exc))}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_system_check_error}{SystemCheckError}}(error\_message)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00521}00521\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ exc}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ application}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00525}00525\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00526}00526\ \ \ \ \ \textcolor{keyword}{def\ }inner\_run(self,\ options):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ HAS\_WERKZEUG:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Werkzeug\ is\ required\ to\ use\ runserver\_plus.\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Please\ visit\ https://werkzeug.palletsprojects.com/\ or\ install\ via\ pip."{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ (pip\ install\ Werkzeug)"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00533}00533\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ colored\ output}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ set\_werkzeug\_log\_color()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ Exception}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ ):\ \ \textcolor{comment}{\#\ We\ are\ dealing\ with\ some\ internals,\ anything\ could\ go\ wrong}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Wrapping\ internal\ werkzeug\ logger\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}for\ color\ highlighting\ has\ failed!"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00546}00546\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{keyword}{class\ }WSGIRequestHandler(\_WSGIRequestHandler):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }make\_environ(self):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ environ\ =\ super().make\_environ()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ options[\textcolor{stringliteral}{"{}keep\_meta\_shutdown\_func"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}werkzeug.server.shutdown"{}}\ \textcolor{keywordflow}{in}\ environ}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ environ[\textcolor{stringliteral}{"{}werkzeug.server.shutdown"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ remote\_user\ =\ os.getenv(\textcolor{stringliteral}{"{}REMOTE\_USER"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ remote\_user\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ environ[\textcolor{stringliteral}{"{}REMOTE\_USER"{}}]\ =\ remote\_user}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ environ}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00559}00559\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ threaded\ =\ options[\textcolor{stringliteral}{"{}threaded"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ use\_reloader\ =\ options[\textcolor{stringliteral}{"{}use\_reloader"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ open\_browser\ =\ options[\textcolor{stringliteral}{"{}open\_browser"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ quit\_command\ =\ \textcolor{stringliteral}{"{}CONTROL-\/C"{}}\ \textcolor{keywordflow}{if}\ sys.platform\ !=\ \textcolor{stringliteral}{"{}win32"{}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}CTRL-\/BREAK"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ reloader\_interval\ =\ options[\textcolor{stringliteral}{"{}reloader\_interval"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ reloader\_type\ =\ options[\textcolor{stringliteral}{"{}reloader\_type"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a33f7b155e4e8537659bcf1f2555c9362}{extra\_files}}\ =\ set(options[\textcolor{stringliteral}{"{}extra\_files"{}}])}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ exclude\_patterns\ =\ set(options[\textcolor{stringliteral}{"{}exclude\_patterns"{}}])}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a79f8cc3fe540338ad20907a5cc2e5a74}{nopin}}\ =\ options[\textcolor{stringliteral}{"{}nopin"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00570}00570\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Performing\ system\ checks...\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00573}00573\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ check\_errors(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command}{check}})(display\_num\_errors=self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ check\_errors(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command}{check\_migrations}})()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ handler\ =\ check\_errors(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_abba634ae668522a8494709b8288d6f22}{get\_handler}})(**options)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_aef08e0cb4ab9bbe3d747f25c311fee26}{stderr}}.write(\textcolor{stringliteral}{"{}Error\ occurred\ during\ checks:\ \%r"{}}\ \%\ exc,\ ending=\textcolor{stringliteral}{"{}\(\backslash\)n\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ handler\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae65bc89eaecd3394237fdd827c0d03a8}{get\_error\_handler}}(exc,\ **options)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00581}00581\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ USE\_STATICFILES:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \ \ \ \ use\_static\_handler\ =\ options[\textcolor{stringliteral}{"{}use\_static\_handler"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ insecure\_serving\ =\ options[\textcolor{stringliteral}{"{}insecure\_serving"{}}]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ use\_static\_handler\ \textcolor{keywordflow}{and}\ (settings.DEBUG\ \textcolor{keywordflow}{or}\ insecure\_serving):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ handler\ =\ \doxymbox{\hyperlink{classdjango_1_1contrib_1_1staticfiles_1_1handlers_1_1_static_files_handler}{StaticFilesHandler}}(handler)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00587}00587\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}cert\_path"{}}]\ \textcolor{keywordflow}{or}\ options[\textcolor{stringliteral}{"{}key\_file\_path"{}}]:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ HAS\_OPENSSL:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Python\ OpenSSL\ Library\ is\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}required\ to\ use\ runserver\_plus\ with\ ssl\ support.\ "{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Install\ via\ pip\ (pip\ install\ pyOpenSSL)."{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00595}00595\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ certfile,\ keyfile\ =\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a22401c0548edc7def8f7db6ebdc400b4}{determine\_ssl\_files\_paths}}(options)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ dir\_path,\ root\ =\ os.path.split(certfile)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ root,\ \_\ =\ os.path.splitext(root)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(certfile)\ \textcolor{keywordflow}{and}\ os.path.exists(keyfile):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_context\ =\ (certfile,\ keyfile)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ Create\ cert,\ key\ files\ ourselves.}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_context\ =\ make\_ssl\_devcert(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.join(dir\_path,\ root),\ host=\textcolor{stringliteral}{"{}localhost"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Werkzeug\ version\ is\ less\ than\ 0.9,\ trying\ adhoc\ certificate."{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_context\ =\ \textcolor{stringliteral}{"{}adhoc"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_context\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00614}00614\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ bind\_url\ =\ \textcolor{stringliteral}{"{}\%s://\%s:\%s/"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}https"{}}\ \textcolor{keywordflow}{if}\ ssl\_context\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}http"{}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}}\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0c5b1d2fb6898889e77a856fc0048884}{\_raw\_ipv6}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}[\%s]"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00620}00620\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a628d4e6320da428b09f07acffa58b4db}{show\_startup\_messages}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\(\backslash\)nDjango\ version\ \%s,\ using\ settings\ \%r"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (django.get\_version(),\ settings.SETTINGS\_MODULE)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Development\ server\ is\ running\ at\ \%s"{}}\ \%\ (bind\_url,))}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Using\ the\ Werkzeug\ debugger\ (https://werkzeug.palletsprojects.com/)"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Quit\ the\ server\ with\ \%s."{}}\ \%\ quit\_command)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00629}00629\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ open\_browser:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ webbrowser.open(bind\_url)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ use\_reloader\ \textcolor{keywordflow}{and}\ settings.USE\_I18N:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a33f7b155e4e8537659bcf1f2555c9362}{extra\_files}}\ |=\ set(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filter(\textcolor{keyword}{lambda}\ filename:\ str(filename).endswith(\textcolor{stringliteral}{"{}.mo"{}}),\ gen\_filenames())}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(settings,\ \textcolor{stringliteral}{"{}RUNSERVER\_PLUS\_EXTRA\_FILES"{}},\ []):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a33f7b155e4e8537659bcf1f2555c9362}{extra\_files}}\ |=\ set(settings.RUNSERVER\_PLUS\_EXTRA\_FILES)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00640}00640\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ exclude\_patterns\ |=\ set(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ getattr(settings,\ \textcolor{stringliteral}{"{}RUNSERVER\_PLUS\_EXCLUDE\_PATTERNS"{}},\ [])}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00644}00644\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Werkzeug\ needs\ to\ be\ clued\ in\ its\ the\ main\ instance\ if\ running}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ without\ reloader\ or\ else\ it\ won't\ show\ key.}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://git.io/vVIgo}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ use\_reloader:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ os.environ[\textcolor{stringliteral}{"{}WERKZEUG\_RUN\_MAIN"{}}]\ =\ \textcolor{stringliteral}{"{}true"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00650}00650\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ run\ a\ second\ instance\ of\ the\ debugger\ /\ reloader}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ See\ also:\ https://github.com/django-\/extensions/django-\/extensions/issues/832}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.environ.get(\textcolor{stringliteral}{"{}WERKZEUG\_RUN\_MAIN"{}})\ !=\ \textcolor{stringliteral}{"{}true"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a79f8cc3fe540338ad20907a5cc2e5a74}{nopin}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.environ[\textcolor{stringliteral}{"{}WERKZEUG\_DEBUG\_PIN"{}}]\ =\ \textcolor{stringliteral}{"{}off"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ handler\ =\ DebuggedApplication(handler,\ \textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00657}00657\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ runserver\_plus\_started.send(sender=self)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ run\_simple(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae6c1f934ef00652dbe650703c1ca7066}{addr}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ int(self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a9115552addde7607a945310184ed0fb1}{port}}),}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ handler,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ use\_reloader=use\_reloader,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ use\_debugger=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ extra\_files=self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a33f7b155e4e8537659bcf1f2555c9362}{extra\_files}},}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ exclude\_patterns=exclude\_patterns,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ reloader\_interval=reloader\_interval,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ reloader\_type=reloader\_type,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ threaded=threaded,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ request\_handler=WSGIRequestHandler,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ ssl\_context=ssl\_context,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00673}00673\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00674}00674\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00675}00675\ \ \ \ \ \textcolor{keyword}{def\ }determine\_ssl\_files\_paths(cls,\ options):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ key\_file\_path\ =\ os.path.expanduser(options.get(\textcolor{stringliteral}{"{}key\_file\_path"{}})\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ cert\_path\ =\ os.path.expanduser(options.get(\textcolor{stringliteral}{"{}cert\_path"{}})\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ cert\_file\ =\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a019f570eba5eddb353ea6fdf84915d9b}{\_determine\_path\_for\_file}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ cert\_path,\ key\_file\_path,\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ae91c79fc55cf88b413ddd38c69dae9ff}{DEFAULT\_CRT\_EXTENSION}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ key\_file\ =\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a019f570eba5eddb353ea6fdf84915d9b}{\_determine\_path\_for\_file}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ key\_file\_path,\ cert\_path,\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a85780debc19201163f44123e69350e36}{DEFAULT\_KEY\_EXTENSION}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cert\_file,\ key\_file}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00685}00685\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00686}00686\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00687}00687\ \ \ \ \ \textcolor{keyword}{def\ }\_determine\_path\_for\_file(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ cls,\ current\_file\_path,\ other\_file\_path,\ expected\_extension}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00689}00689\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ directory\ =\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_aee529328bf721efe0a9f305dc7278418}{\_get\_directory\_basing\_on\_file\_paths}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ current\_file\_path,\ other\_file\_path}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ file\_name\ =\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0eea8819c4a348a827ced884ce3dadb6}{\_get\_file\_name}}(current\_file\_path)\ \textcolor{keywordflow}{or}\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a0eea8819c4a348a827ced884ce3dadb6}{\_get\_file\_name}}(}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ other\_file\_path}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ extension\ =\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_ab089834089a10ab4963139f897b27c3d}{\_get\_extension}}(current\_file\_path)\ \textcolor{keywordflow}{or}\ expected\_extension}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.join(directory,\ file\_name\ +\ extension)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00698}00698\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00699}00699\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00700}00700\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_directory\_basing\_on\_file\_paths(cls,\ current\_file\_path,\ other\_file\_path):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a496208aa2952a8aa67d98b3096fcadc4}{\_get\_directory}}(current\_file\_path)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ cls.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1runserver__plus_1_1_command_a496208aa2952a8aa67d98b3096fcadc4}{\_get\_directory}}(other\_file\_path)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ os.getcwd()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00706}00706\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00707}00707\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00708}00708\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_directory(cls,\ file\_path):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.split(file\_path)[0]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00710}00710\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00711}00711\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00712}00712\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_file\_name(cls,\ file\_path):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.splitext(os.path.split(file\_path)[1])[0]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00714}00714\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00715}00715\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00716}00716\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_extension(cls,\ file\_path):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.splitext(file\_path)[1]}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00718}00718\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00719}00719\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00720}00720\ \textcolor{keyword}{def\ }set\_werkzeug\_log\_color():}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00721}00721\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Try\ to\ set\ color\ to\ the\ werkzeug\ log."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00722}00722\ \ \ \ \ \_style\ =\ color\_style()}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00723}00723\ \ \ \ \ \_orig\_log\ =\ \_WSGIRequestHandler.log}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00724}00724\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00725}00725\ \ \ \ \ \textcolor{keyword}{def\ }werk\_log(self,\ type,\ message,\ *args):}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00726}00726\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}\%s\ -\/\ -\/\ [\%s]\ \%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.address\_string(),}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.log\_date\_time\_string(),}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ message\ \%\ args,}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \ \ \ \ http\_code\ =\ str(args[1])}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_orig\_log(type,\ message,\ *args)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00735}00735\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Utilize\ terminal\ colors,\ if\ available}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ http\_code[0]\ ==\ \textcolor{stringliteral}{"{}2"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Put\ 2XX\ first,\ since\ it\ should\ be\ the\ common\ case}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_SUCCESS(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ http\_code[0]\ ==\ \textcolor{stringliteral}{"{}1"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_INFO(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ http\_code\ ==\ \textcolor{stringliteral}{"{}304"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_NOT\_MODIFIED(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ http\_code[0]\ ==\ \textcolor{stringliteral}{"{}3"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_REDIRECT(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ http\_code\ ==\ \textcolor{stringliteral}{"{}404"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_NOT\_FOUND(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ http\_code[0]\ ==\ \textcolor{stringliteral}{"{}4"{}}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_BAD\_REQUEST(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Any\ 5XX,\ or\ any\ other\ response}}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \_style.HTTP\_SERVER\_ERROR(msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00753}00753\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \_log(type,\ msg)}
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00755}00755\ }
+\DoxyCodeLine{\Hypertarget{runserver__plus_8py_source_l00756}00756\ \ \ \ \ \_WSGIRequestHandler.log\ =\ werk\_log}
+
+\end{DoxyCode}

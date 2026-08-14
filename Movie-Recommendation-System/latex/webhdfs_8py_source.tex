@@ -1,0 +1,509 @@
+\doxysection{webhdfs.\+py}
+\hypertarget{webhdfs_8py_source}{}\label{webhdfs_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/implementations/webhdfs.py@{venv/lib/python3.13/site-\/packages/fsspec/implementations/webhdfs.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00001}00001\ \textcolor{comment}{\#\ https://hadoop.apache.org/docs/r1.0.4/webhdfs.html}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00003}00003\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00004}00004\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00005}00005\ \textcolor{keyword}{import}\ secrets}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00006}00006\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00007}00007\ \textcolor{keyword}{import}\ tempfile}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00008}00008\ \textcolor{keyword}{import}\ uuid}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00009}00009\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ suppress}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00010}00010\ \textcolor{keyword}{from}\ datetime\ \textcolor{keyword}{import}\ datetime}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00011}00011\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ quote}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00013}00013\ \textcolor{keyword}{import}\ requests}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00015}00015\ \textcolor{keyword}{from}\ ..spec\ \textcolor{keyword}{import}\ AbstractBufferedFile,\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00016}00016\ \textcolor{keyword}{from}\ ..utils\ \textcolor{keyword}{import}\ infer\_storage\_options,\ tokenize}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00018}00018\ logger\ =\ logging.getLogger(\textcolor{stringliteral}{"{}webhdfs"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00021}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s}{00021}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s}{WebHDFS}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system}{AbstractFileSystem}}):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00022}00022\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ Interface\ to\ HDFS\ over\ HTTP\ using\ the\ WebHDFS\ API.\ Supports\ also\ HttpFS\ gateways.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00024}00024\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ Four\ auth\ mechanisms\ are\ supported:}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00026}00026\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00027}00027\ \textcolor{stringliteral}{\ \ \ \ insecure:\ no\ auth\ is\ done,\ and\ the\ user\ is\ assumed\ to\ be\ whoever\ they}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ say\ they\ are\ (parameter\ \`{}\`{}user\`{}\`{}),\ or\ a\ predefined\ value\ such\ as}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00029}00029\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}dr.who"{}\ if\ not\ given}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ spnego:\ when\ kerberos\ authentication\ is\ enabled,\ auth\ is\ negotiated\ by}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ requests\_kerberos\ https://github.com/requests/requests-\/kerberos\ .}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00032}00032\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ establishes\ a\ session\ based\ on\ existing\ kinit\ login\ and/or}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ specified\ principal/password;\ parameters\ are\ passed\ with\ \`{}\`{}kerb\_kwargs\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ token:\ uses\ an\ existing\ Hadoop\ delegation\ token\ from\ another\ secured}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ service.\ Indeed,\ this\ client\ can\ also\ generate\ such\ tokens\ when}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ not\ insecure.\ Note\ that\ tokens\ expire,\ but\ can\ be\ renewed\ (by\ a}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ previously\ specified\ user)\ and\ may\ allow\ for\ proxying.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ basic-\/auth:\ used\ when\ both\ parameter\ \`{}\`{}user\`{}\`{}\ and\ parameter\ \`{}\`{}password\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ are\ provided.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00040}00040\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00043}00043\ \ \ \ \ tempdir\ =\ str(tempfile.gettempdir())}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00044}00044\ \ \ \ \ protocol\ =\ \textcolor{stringliteral}{"{}webhdfs"{}},\ \textcolor{stringliteral}{"{}webHDFS"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00046}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6b9cd07e28e98ec96593817101295a69}{00046}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6b9cd07e28e98ec96593817101295a69}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ host,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ port=50070,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ kerberos=False,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ token=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ user=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ password=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ proxy\_to=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ kerb\_kwargs=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ data\_proxy=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ use\_https=False,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ session\_cert=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ session\_verify=True,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00061}00061\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00064}00064\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ host:\ str}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Name-\/node\ address}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ port:\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Port\ for\ webHDFS}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00069}00069\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kerberos:\ bool}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ to\ authenticate\ with\ kerberos\ for\ this\ connection}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ token:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ use\ this\ token\ on\ every\ call\ to\ authenticate.\ A\ user}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ and\ user-\/proxy\ may\ be\ encoded\ in\ the\ token\ and\ should\ not\ be\ also}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ given}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ user:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ assert\ the\ user\ name\ to\ connect\ with}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ password:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ assert\ the\ password\ to\ use\ for\ basic\ auth.\ If\ password}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ is\ provided,\ user\ must\ be\ provided\ also}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ proxy\_to:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ the\ user\ has\ the\ authority\ to\ proxy,\ and\ this\ value\ is}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ the\ user\ in\ who's\ name\ actions\ are\ taken}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kerb\_kwargs:\ dict}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Any\ extra\ arguments\ for\ HTTPKerberosAuth,\ see}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}<https://github.com/requests/requests-\/kerberos/blob/master/requests\_kerberos/kerberos\_.py>\`{}\_}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ data\_proxy:\ dict,\ callable\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ given,\ map\ data-\/node\ addresses.\ This\ can\ be\ necessary\ if\ the}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ HDFS\ cluster\ is\ behind\ a\ proxy,\ running\ on\ Docker\ or\ otherwise\ has}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ a\ mismatch\ between\ the\ host-\/names\ given\ by\ the\ name-\/node\ and\ the}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00090}00090\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ address\ by\ which\ to\ refer\ to\ them\ from\ the\ client.\ If\ a\ dict,}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00091}00091\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ maps\ host\ names\ \`{}\`{}host-\/>data\_proxy[host]\`{}\`{};\ if\ a\ callable,\ full}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00092}00092\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ URLs\ are\ passed,\ and\ function\ must\ conform\ to}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00093}00093\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \`{}\`{}url-\/>data\_proxy(url)\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ use\_https:\ bool}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Whether\ to\ connect\ to\ the\ Name-\/node\ using\ HTTPS\ instead\ of\ HTTP}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ session\_cert:\ str\ or\ Tuple[str,\ str]\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Path\ to\ a\ certificate\ file,\ or\ tuple\ of\ (cert,\ key)\ files\ to\ use}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ for\ the\ requests.Session}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ session\_verify:\ str,\ bool\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Path\ to\ a\ certificate\ file\ to\ use\ for\ verifying\ the\ requests.Session.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kwargs}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s}{\_cached}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6b9cd07e28e98ec96593817101295a69}{\_\_init\_\_}}(**kwargs)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a9d5c501edd137f8008207e6acfd0df6f}{url}}\ =\ f\textcolor{stringliteral}{"{}\{'https'\ if\ use\_https\ else\ 'http'\}://\{host\}:\{port\}/webhdfs/v1"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d247043fc19e2a595a305884855f85e}{kerb}}\ =\ kerberos}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abea655d25f514d56c475865024c14ced}{kerb\_kwargs}}\ =\ kerb\_kwargs\ \textcolor{keywordflow}{or}\ \{\}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4e2e314c8dc595b43f36e88d81b33519}{pars}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}\ =\ data\_proxy\ \textcolor{keywordflow}{or}\ \{\}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ token\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ user\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ proxy\_to\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}If\ passing\ a\ delegation\ token,\ must\ not\ set\ "{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}user\ or\ proxy\_to,\ as\ these\ are\ encoded\ in\ the"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ token"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4e2e314c8dc595b43f36e88d81b33519}{pars}}[\textcolor{stringliteral}{"{}delegation"{}}]\ =\ token}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a16340f9c5072affab0b2b1fbe46091dd}{user}}\ =\ user}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d394a5dd448eb05d232ae619b5367e8}{password}}\ =\ password}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ password\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ user\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}If\ passing\ a\ password,\ the\ user\ must\ also\ be"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}set\ in\ order\ to\ set\ up\ the\ basic-\/auth"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ user\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4e2e314c8dc595b43f36e88d81b33519}{pars}}[\textcolor{stringliteral}{"{}user.name"{}}]\ =\ user}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ proxy\_to\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4e2e314c8dc595b43f36e88d81b33519}{pars}}[\textcolor{stringliteral}{"{}doas"{}}]\ =\ proxy\_to}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kerberos\ \textcolor{keywordflow}{and}\ user\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}If\ using\ Kerberos\ auth,\ do\ not\ specify\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}user,\ this\ is\ handled\ by\ kinit."{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac143e9c466ffc274c2332ab635729cff}{session\_cert}}\ =\ session\_cert}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a8ee561898c0839507e479d81060d74cc}{session\_verify}}\ =\ session\_verify}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00142}00142\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a81dd5e3ce2e2aa91ce5cd590481c85e9}{\_connect}}()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a41ef0fe85e760c228f47bd9618359107}{\_fsid}}\ =\ f\textcolor{stringliteral}{"{}webhdfs\_\{tokenize(host,\ port)\}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00146}00146\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00147}00147\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00148}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ad1a2e5a0f6d4280a7c528a2667fb5095}{00148}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ad1a2e5a0f6d4280a7c528a2667fb5095}{fsid}}(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a41ef0fe85e760c228f47bd9618359107}{\_fsid}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00151}00151\ \ \ \ \ \textcolor{keyword}{def\ }\_connect(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}\ =\ requests.Session()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00153}00153\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac143e9c466ffc274c2332ab635729cff}{session\_cert}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.cert\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac143e9c466ffc274c2332ab635729cff}{session\_cert}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.verify\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a8ee561898c0839507e479d81060d74cc}{session\_verify}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d247043fc19e2a595a305884855f85e}{kerb}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ requests\_kerberos\ \textcolor{keyword}{import}\ HTTPKerberosAuth}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.auth\ =\ HTTPKerberosAuth(**self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abea655d25f514d56c475865024c14ced}{kerb\_kwargs}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a16340f9c5072affab0b2b1fbe46091dd}{user}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d394a5dd448eb05d232ae619b5367e8}{password}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ requests.auth\ \textcolor{keyword}{import}\ HTTPBasicAuth}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.auth\ =\ HTTPBasicAuth(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a16340f9c5072affab0b2b1fbe46091dd}{user}},\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d394a5dd448eb05d232ae619b5367e8}{password}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00169}00169\ \ \ \ \ \textcolor{keyword}{def\ }\_call(self,\ op,\ method="{}get"{},\ path=None,\ data=None,\ redirect=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4c5845949f3d3b84810973fe53e1a34b}{\_strip\_protocol}}(path)\ \textcolor{keywordflow}{if}\ path\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ url\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a210fa08ce21a0c8e912349f5debb69b0}{\_apply\_proxy}}(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a9d5c501edd137f8008207e6acfd0df6f}{url}}\ +\ quote(path,\ safe=\textcolor{stringliteral}{"{}/="{}}))}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ args\ =\ kwargs.copy()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ args.update(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4e2e314c8dc595b43f36e88d81b33519}{pars}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ args[\textcolor{stringliteral}{"{}op"{}}]\ =\ op.upper()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}sending\ \%s\ with\ \%s"{}},\ url,\ method)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.request(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ method=method.upper(),}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ url=url,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ params=args,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ data=data,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ allow\_redirects=redirect,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ out.status\_code\ \textcolor{keywordflow}{in}\ [400,\ 401,\ 403,\ 404,\ 500]:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ err\ =\ out.json()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ err[\textcolor{stringliteral}{"{}RemoteException"{}}][\textcolor{stringliteral}{"{}message"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exp\ =\ err[\textcolor{stringliteral}{"{}RemoteException"{}}][\textcolor{stringliteral}{"{}exception"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (ValueError,\ KeyError):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exp\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}IllegalArgumentException"{}},\ \textcolor{stringliteral}{"{}UnsupportedOperationException"{}}]:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(msg)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ exp\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}SecurityException"{}},\ \textcolor{stringliteral}{"{}AccessControlException"{}}]:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ PermissionError(msg)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ exp\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}FileNotFoundException"{}}]:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileNotFoundError(msg)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(msg)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ out.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00201}00201\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00202}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a39bfcee14d502ee9c1d2ab45c7fe8f6e}{00202}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a39bfcee14d502ee9c1d2ab45c7fe8f6e}{\_open}}(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ mode="{}rb"{},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ block\_size=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ autocommit=True,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ replication=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ permissions=None,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00211}00211\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00213}00213\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ path:\ str}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ File\ location}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ mode:\ str}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 'rb',\ 'wb',\ etc.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ block\_size:\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Client\ buffer\ size\ for\ read-\/ahead\ or\ write\ buffer}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ autocommit:\ bool}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ If\ False,\ writes\ to\ temporary\ file\ that\ only\ gets\ put\ in\ final}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ location\ upon\ commit}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ replication:\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Number\ of\ copies\ of\ file\ on\ the\ cluster,\ write\ mode\ only}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ permissions:\ str\ or\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ posix\ permissions,\ write\ mode\ only}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00229}00229\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kwargs}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00230}00230\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ WebHDFile\ instance}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ block\_size\ =\ block\_size\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a381e2ec55355c739c974612face77a1e}{blocksize}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{WebHDFile}}(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ path,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ mode=mode,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ block\_size=block\_size,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ tempdir=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac1c4409971f5500e33aa2eb4a9e50ca0}{tempdir}},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ autocommit=autocommit,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ replication=replication,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ permissions=permissions,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00247}00247\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00248}00248\ \ \ \ \ \textcolor{keyword}{def\ }\_process\_info(info):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ info[\textcolor{stringliteral}{"{}type"{}}]\ =\ info[\textcolor{stringliteral}{"{}type"{}}].lower()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ info[\textcolor{stringliteral}{"{}size"{}}]\ =\ info[\textcolor{stringliteral}{"{}length"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ info}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00253}00253\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00254}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4c5845949f3d3b84810973fe53e1a34b}{00254}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4c5845949f3d3b84810973fe53e1a34b}{\_strip\_protocol}}(cls,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ infer\_storage\_options(path)[\textcolor{stringliteral}{"{}path"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00256}00256\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00257}00257\ \ \ \ \ \textcolor{preprocessor}{@staticmethod}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00258}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a618605fa3d03131ad1909720f7766636}{00258}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a618605fa3d03131ad1909720f7766636}{\_get\_kwargs\_from\_urls}}(urlpath):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ out\ =\ infer\_storage\_options(urlpath)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ out.pop(\textcolor{stringliteral}{"{}path"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ out.pop(\textcolor{stringliteral}{"{}protocol"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}username"{}}\ \textcolor{keywordflow}{in}\ out:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ out[\textcolor{stringliteral}{"{}user"{}}]\ =\ out.pop(\textcolor{stringliteral}{"{}username"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00266}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac7b019a9ce5cafae7dd1a414b779a8ca}{00266}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac7b019a9ce5cafae7dd1a414b779a8ca}{info}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETFILESTATUS"{}},\ path=path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ info\ =\ out.json()[\textcolor{stringliteral}{"{}FileStatus"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ info[\textcolor{stringliteral}{"{}name"{}}]\ =\ path}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a625b661354ab7b19b8dd0ec2e1cac553}{\_process\_info}}(info)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00271}00271\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00272}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aa0792399624af7937fb8c15e428acc78}{00272}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aa0792399624af7937fb8c15e428acc78}{created}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ created\ timestamp\ of\ a\ file\ as\ a\ datetime.datetime"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ API\ does\ not\ provide\ creation\ time,\ so\ we\ use\ modification\ time}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac7b019a9ce5cafae7dd1a414b779a8ca}{info}}(path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ mtime\ =\ info.get(\textcolor{stringliteral}{"{}modificationTime"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mtime\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ datetime.fromtimestamp(mtime\ /\ 1000)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Could\ not\ retrieve\ creation\ time\ (modification\ time)."{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00281}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d56e85db3eceae8a15f8d600d79b6eb}{00281}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a7d56e85db3eceae8a15f8d600d79b6eb}{modified}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ modified\ timestamp\ of\ a\ file\ as\ a\ datetime.datetime"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac7b019a9ce5cafae7dd1a414b779a8ca}{info}}(path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ mtime\ =\ info.get(\textcolor{stringliteral}{"{}modificationTime"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ mtime\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ datetime.fromtimestamp(mtime\ /\ 1000)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Could\ not\ retrieve\ modification\ time."{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00288}00288\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00289}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6a720389dd8f44377909b92b1e1c45e6}{00289}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6a720389dd8f44377909b92b1e1c45e6}{ls}}(self,\ path,\ detail=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}LISTSTATUS"{}},\ path=path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ infos\ =\ out.json()[\textcolor{stringliteral}{"{}FileStatuses"{}}][\textcolor{stringliteral}{"{}FileStatus"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ info\ \textcolor{keywordflow}{in}\ infos:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a625b661354ab7b19b8dd0ec2e1cac553}{\_process\_info}}(info)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ info[\textcolor{stringliteral}{"{}name"{}}]\ =\ path.rstrip(\textcolor{stringliteral}{"{}/"{}})\ +\ \textcolor{stringliteral}{"{}/"{}}\ +\ info[\textcolor{stringliteral}{"{}pathSuffix"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ detail:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(infos,\ key=\textcolor{keyword}{lambda}\ i:\ i[\textcolor{stringliteral}{"{}name"{}}])}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(info[\textcolor{stringliteral}{"{}name"{}}]\ \textcolor{keywordflow}{for}\ info\ \textcolor{keywordflow}{in}\ infos)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00300}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a70bb9ab171d0e342ca5946d295bdee4f}{00300}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a70bb9ab171d0e342ca5946d295bdee4f}{content\_summary}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Total\ numbers\ of\ files,\ directories\ and\ bytes\ under\ path"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETCONTENTSUMMARY"{}},\ path=path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out.json()[\textcolor{stringliteral}{"{}ContentSummary"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00305}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a41a635200a602aed8b3202f314e0c933}{00305}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a41a635200a602aed8b3202f314e0c933}{ukey}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Checksum\ info\ of\ file,\ giving\ method\ and\ result"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETFILECHECKSUM"{}},\ path=path,\ redirect=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}Location"{}}\ \textcolor{keywordflow}{in}\ out.headers:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a210fa08ce21a0c8e912349f5debb69b0}{\_apply\_proxy}}(out.headers[\textcolor{stringliteral}{"{}Location"{}}])}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ out2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac5979a34089830472e93cf0a5cd2583d}{session}}.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4b5ea78c880b7d9fc761bf9211e88afc}{get}}(location)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ out2.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out2.json()[\textcolor{stringliteral}{"{}FileChecksum"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ out.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out.json()[\textcolor{stringliteral}{"{}FileChecksum"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00317}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aad0f4eabc9a1a69bae8d992c462681b2}{00317}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aad0f4eabc9a1a69bae8d992c462681b2}{home\_directory}}(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Get\ user's\ home\ directory"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETHOMEDIRECTORY"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out.json()[\textcolor{stringliteral}{"{}Path"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00321}00321\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00322}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aa855e89fef07e2be3adb92b28a841eb2}{00322}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_aa855e89fef07e2be3adb92b28a841eb2}{get\_delegation\_token}}(self,\ renewer=None):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Retrieve\ token\ which\ can\ give\ the\ same\ authority\ to\ other\ uses}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00324}00324\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00325}00325\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00326}00326\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00327}00327\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ renewer:\ str\ or\ None}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00328}00328\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ User\ who\ may\ use\ this\ token;\ if\ None,\ will\ be\ current\ user}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00329}00329\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ renewer:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETDELEGATIONTOKEN"{}},\ renewer=renewer)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}GETDELEGATIONTOKEN"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ t\ =\ out.json()[\textcolor{stringliteral}{"{}Token"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}No\ token\ available\ for\ this\ user/security\ context"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ t[\textcolor{stringliteral}{"{}urlString"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00339}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a51b75a7ed36f62e3e74560e31400054c}{00339}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a51b75a7ed36f62e3e74560e31400054c}{renew\_delegation\_token}}(self,\ token):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Make\ token\ live\ longer.\ Returns\ new\ expiry\ time"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}RENEWDELEGATIONTOKEN"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ token=token)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out.json()[\textcolor{stringliteral}{"{}long"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00343}00343\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00344}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a66c96fccd0dabaa98e1f289597734c05}{00344}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a66c96fccd0dabaa98e1f289597734c05}{cancel\_delegation\_token}}(self,\ token):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Stop\ the\ token\ from\ being\ useful"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}CANCELDELEGATIONTOKEN"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ token=token)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00347}00347\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00348}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_af9b08261704fa270e1c443bc5cbd64bb}{00348}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_af9b08261704fa270e1c443bc5cbd64bb}{chmod}}(self,\ path,\ mod):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Set\ the\ permission\ at\ path}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00350}00350\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ path:\ str}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ location\ to\ set\ (file\ or\ directory)}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00355}00355\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ mod:\ str\ or\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00356}00356\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ posix\ epresentation\ or\ permission,\ give\ as\ oct\ string,\ e.g,\ '777'}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ or\ 0o777}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}SETPERMISSION"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ path=path,\ permission=mod)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00360}00360\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00361}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a2c2f059a60e861757e47d2d2c057f878}{00361}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a2c2f059a60e861757e47d2d2c057f878}{chown}}(self,\ path,\ owner=None,\ group=None):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Change\ owning\ user\ and/or\ group"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ owner\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}owner"{}}]\ =\ owner}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ group\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}group"{}}]\ =\ group}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}SETOWNER"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ path=path,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00369}00369\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00370}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a375f6ae405d83a9c8e5d79c6264093ab}{00370}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a375f6ae405d83a9c8e5d79c6264093ab}{set\_replication}}(self,\ path,\ replication):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Set\ file\ replication\ factor}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00373}00373\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00375}00375\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ path:\ str}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ File\ location\ (not\ for\ directories)}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ replication:\ int}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00379}00379\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Number\ of\ copies\ of\ file\ on\ the\ cluster.\ Should\ be\ smaller\ than}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00380}00380\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ number\ of\ data\ nodes;\ normally\ 3\ on\ most\ systems.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}SETREPLICATION"{}},\ path=path,\ method=\textcolor{stringliteral}{"{}put"{}},\ replication=replication)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00384}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac59ba3562d223ea0e1fc2224307348fd}{00384}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac59ba3562d223ea0e1fc2224307348fd}{mkdir}}(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}MKDIRS"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ path=path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00386}00386\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00387}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4c9ebfdc34ed17356701f0f15d65e1d0}{00387}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a4c9ebfdc34ed17356701f0f15d65e1d0}{makedirs}}(self,\ path,\ exist\_ok=False):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ exist\_ok\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a38f0da8b8f2ade72d8532734fda243be}{exists}}(path):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileExistsError(path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_ac59ba3562d223ea0e1fc2224307348fd}{mkdir}}(path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00392}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a101a04343aee6f0e19f9d7f577134dd3}{00392}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a101a04343aee6f0e19f9d7f577134dd3}{mv}}(self,\ path1,\ path2,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(\textcolor{stringliteral}{"{}RENAME"{}},\ method=\textcolor{stringliteral}{"{}put"{}},\ path=path1,\ destination=path2)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00394}00394\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00395}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_afae4703f883f9f1fd98098dd5feef0b0}{00395}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_afae4703f883f9f1fd98098dd5feef0b0}{rm}}(self,\ path,\ recursive=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_abe02923976850d1d65fbd047abfd254d}{\_call}}(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DELETE"{}},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ method=\textcolor{stringliteral}{"{}delete"{}},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ path=path,}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ recursive=\textcolor{stringliteral}{"{}true"{}}\ \textcolor{keywordflow}{if}\ recursive\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}false"{}},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00402}00402\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00403}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6f433947735454a49aa074b05cb494bf}{00403}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a6f433947735454a49aa074b05cb494bf}{rm\_file}}(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_afae4703f883f9f1fd98098dd5feef0b0}{rm}}(path)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00405}00405\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00406}00406\ \ \ \ \ \textcolor{keyword}{def\ }cp\_file(self,\ lpath,\ rpath,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4085ff6332d386f87f2dec35963afab1}{open}}(lpath)\ \textcolor{keyword}{as}\ lstream:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ tmp\_fname\ =\ \textcolor{stringliteral}{"{}/"{}}.join([self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_ae2bec85686fb34eb5394a6721203a062}{\_parent}}(rpath),\ f\textcolor{stringliteral}{"{}.tmp.\{secrets.token\_hex(16)\}"{}}])}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Perform\ an\ atomic\ copy\ (stream\ to\ a\ temporary\ file\ and}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ move\ it\ to\ the\ actual\ destination).}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4085ff6332d386f87f2dec35963afab1}{open}}(tmp\_fname,\ \textcolor{stringliteral}{"{}wb"{}})\ \textcolor{keyword}{as}\ rstream:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.copyfileobj(lstream,\ rstream)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a101a04343aee6f0e19f9d7f577134dd3}{mv}}(tmp\_fname,\ rpath)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ suppress(FileNotFoundError):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_afae4703f883f9f1fd98098dd5feef0b0}{rm}}(tmp\_fname)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00419}00419\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00420}00420\ \ \ \ \ \textcolor{keyword}{def\ }\_apply\_proxy(self,\ location):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}\ \textcolor{keywordflow}{and}\ callable(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}(location)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ a\ dict}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_f_s_a0a2b51b749fb4988d40ed81db7427ef0}{proxy}}.items():}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ location.replace(k,\ v,\ 1)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ location}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00429}00429\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00430}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{00430}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{WebHDFile}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file}{AbstractBufferedFile}}):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00431}00431\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ file\ living\ in\ HDFS\ over\ webHDFS"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00433}00433\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ fs,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(fs,\ path,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ kwargs\ =\ kwargs.copy()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs.get(\textcolor{stringliteral}{"{}permissions"{}},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs.pop(\textcolor{stringliteral}{"{}permissions"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs.get(\textcolor{stringliteral}{"{}replication"{}},\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs.pop(\textcolor{stringliteral}{"{}replication"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a22eb62ad54ddfa4c1e1a8b69e0a610a6}{permissions}}\ =\ kwargs.pop(\textcolor{stringliteral}{"{}permissions"{}},\ 511)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ tempdir\ =\ kwargs.pop(\textcolor{stringliteral}{"{}tempdir"{}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ kwargs.pop(\textcolor{stringliteral}{"{}autocommit"{}},\ \textcolor{keyword}{False})\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a106d12c1794e46fdd66dbd8e65da24ff}{target}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}}\ =\ os.path.join(tempdir,\ str(uuid.uuid4()))}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00445}00445\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00446}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a9b598dbee132b0fe679c596541b1a9a0}{00446}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a9b598dbee132b0fe679c596541b1a9a0}{\_upload\_chunk}}(self,\ final=False):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Write\ one\ part\ of\ a\ multi-\/block\ file\ upload}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00448}00448\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00450}00450\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ==========}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ final:\ bool}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00452}00452\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ This\ is\ the\ last\ block,\ so\ should\ complete\ file,\ if}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00453}00453\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.autocommit\ is\ True.}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00454}00454\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.session.post(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{location}},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ data=self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a340c79fdc71b2b2ed77e1ce3e24008ee}{buffer}}.getvalue(),}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ headers=\{\textcolor{stringliteral}{"{}content-\/type"{}}:\ \textcolor{stringliteral}{"{}application/octet-\/stream"{}}\},}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ out.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00462}00462\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00463}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_aa3a76a73942b817862436ece8d6a03e7}{00463}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_aa3a76a73942b817862436ece8d6a03e7}{\_initiate\_upload}}(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ remote\ file/upload"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ kwargs\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_aa3a06f918887da07fa72b93bfb1a2133}{kwargs}}.copy()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}a"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{mode}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ op,\ method\ =\ \textcolor{stringliteral}{"{}APPEND"{}},\ \textcolor{stringliteral}{"{}POST"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ op,\ method\ =\ \textcolor{stringliteral}{"{}CREATE"{}},\ \textcolor{stringliteral}{"{}PUT"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}overwrite"{}}]\ =\ \textcolor{stringliteral}{"{}true"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_call(op,\ method,\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}},\ redirect=\textcolor{keyword}{False},\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ location\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_apply\_proxy(out.headers[\textcolor{stringliteral}{"{}Location"{}}])}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}w"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{mode}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ create\ empty\ file\ to\ append\ to}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ out2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.session.put(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location,\ headers=\{\textcolor{stringliteral}{"{}content-\/type"{}}:\ \textcolor{stringliteral}{"{}application/octet-\/stream"{}}\}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ out2.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ after\ creating\ empty\ file,\ change\ location\ to\ append\ to}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ out2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_call(\textcolor{stringliteral}{"{}APPEND"{}},\ \textcolor{stringliteral}{"{}POST"{}},\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}},\ redirect=\textcolor{keyword}{False},\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{location}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_apply\_proxy(out2.headers[\textcolor{stringliteral}{"{}Location"{}}])}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00483}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a00e2a02023051c3dc584ced45f90a07b}{00483}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a00e2a02023051c3dc584ced45f90a07b}{\_fetch\_range}}(self,\ start,\ end):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ start\ =\ max(start,\ 0)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ end\ =\ min(self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_ac622243b6ec6164e9c37d8e6a7bbbc27}{size}},\ end)}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ start\ >=\ end\ \textcolor{keywordflow}{or}\ start\ >=\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_ac622243b6ec6164e9c37d8e6a7bbbc27}{size}}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ out\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_call(}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}OPEN"{}},\ path=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}},\ offset=start,\ length=end\ -\/\ start,\ redirect=\textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ out.raise\_for\_status()}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}Location"{}}\ \textcolor{keywordflow}{in}\ out.headers:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ out.headers[\textcolor{stringliteral}{"{}Location"{}}]}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ out2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.session.get(self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.\_apply\_proxy(location))}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out2.content}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ out.content}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00499}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_ac98043ff8b3201083bb974289b2448e8}{00499}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_ac98043ff8b3201083bb974289b2448e8}{commit}}(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.mv(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}},\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a106d12c1794e46fdd66dbd8e65da24ff}{target}})}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00502}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a1dc5e165398bdb2ccd763e0c13727d63}{00502}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file_a1dc5e165398bdb2ccd763e0c13727d63}{discard}}(self):}
+\DoxyCodeLine{\Hypertarget{webhdfs_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_buffered_file_a29a49a6d51b0a8c2b4e17733d52210fc}{fs}}.rm(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1webhdfs_1_1_web_h_d_file}{path}})}
+
+\end{DoxyCode}

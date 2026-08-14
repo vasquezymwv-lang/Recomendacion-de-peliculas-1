@@ -1,0 +1,910 @@
+\doxysection{install.\+py}
+\hypertarget{install_8py_source}{}\label{install_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/commands/install.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/commands/install.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00003}00003\ \textcolor{keyword}{import}\ contextlib}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00004}00004\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00005}00005\ \textcolor{keyword}{import}\ json}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00006}00006\ \textcolor{keyword}{import}\ operator}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00007}00007\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00008}00008\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00009}00009\ \textcolor{keyword}{import}\ site}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00010}00010\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Iterator}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00012}00012\ \textcolor{keyword}{from}\ optparse\ \textcolor{keyword}{import}\ SUPPRESS\_HELP,\ Values}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00013}00013\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00014}00014\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ Any}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1packaging_1_1requirements}{pip.\_vendor.packaging.requirements}}\ \textcolor{keyword}{import}\ InvalidRequirement,\ Requirement}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1packaging_1_1utils}{pip.\_vendor.packaging.utils}}\ \textcolor{keyword}{import}\ canonicalize\_name}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1requests_1_1exceptions}{pip.\_vendor.requests.exceptions}}\ \textcolor{keyword}{import}\ InvalidProxyURL}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich}{pip.\_vendor.rich}}\ \textcolor{keyword}{import}\ print\_json}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00021}00021\ \textcolor{comment}{\#\ Eagerly\ import\ self\_outdated\_check\ to\ avoid\ crashes.\ Otherwise,}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00022}00022\ \textcolor{comment}{\#\ this\ module\ would\ be\ imported\ *after*\ pip\ was\ replaced,\ resulting}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00023}00023\ \textcolor{comment}{\#\ in\ crashes\ if\ the\ new\ self\_outdated\_check\ module\ was\ incompatible}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00024}00024\ \textcolor{comment}{\#\ with\ the\ rest\ of\ pip\ that's\ already\ imported,\ or\ allowing\ a}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00025}00025\ \textcolor{comment}{\#\ wheel\ to\ execute\ arbitrary\ code\ on\ install\ by\ replacing}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00026}00026\ \textcolor{comment}{\#\ self\_outdated\_check.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00027}00027\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1self__outdated__check}{pip.\_internal.self\_outdated\_check}}\ \ \textcolor{comment}{\#\ noqa:\ F401}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00028}00028\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cache}{pip.\_internal.cache}}\ \textcolor{keyword}{import}\ WheelCache}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli}{pip.\_internal.cli}}\ \textcolor{keyword}{import}\ cmdoptions}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00030}00030\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli_1_1cmdoptions}{pip.\_internal.cli.cmdoptions}}\ \textcolor{keyword}{import}\ make\_target\_python}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00031}00031\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli_1_1req__command}{pip.\_internal.cli.req\_command}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00032}00032\ \ \ \ \ RequirementCommand,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00033}00033\ \ \ \ \ with\_cleanup,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00034}00034\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00035}00035\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1cli_1_1status__codes}{pip.\_internal.cli.status\_codes}}\ \textcolor{keyword}{import}\ ERROR,\ SUCCESS}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00036}00036\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1exceptions}{pip.\_internal.exceptions}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00037}00037\ \ \ \ \ CommandError,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00038}00038\ \ \ \ \ InstallationError,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00039}00039\ \ \ \ \ InstallWheelBuildError,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00040}00040\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00041}00041\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1locations}{pip.\_internal.locations}}\ \textcolor{keyword}{import}\ get\_scheme}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00042}00042\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1metadata}{pip.\_internal.metadata}}\ \textcolor{keyword}{import}\ BaseEnvironment,\ get\_environment}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00043}00043\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1models_1_1installation__report}{pip.\_internal.models.installation\_report}}\ \textcolor{keyword}{import}\ InstallationReport}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00044}00044\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1operations_1_1build_1_1build__tracker}{pip.\_internal.operations.build.build\_tracker}}\ \textcolor{keyword}{import}\ get\_build\_tracker}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00045}00045\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1operations_1_1check}{pip.\_internal.operations.check}}\ \textcolor{keyword}{import}\ ConflictDetails,\ check\_install\_conflicts}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00046}00046\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req}{pip.\_internal.req}}\ \textcolor{keyword}{import}\ InstallationResult,\ install\_given\_reqs}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00047}00047\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1req_1_1req__install}{pip.\_internal.req.req\_install}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00048}00048\ \ \ \ \ InstallRequirement,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00049}00049\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00050}00050\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1compat}{pip.\_internal.utils.compat}}\ \textcolor{keyword}{import}\ WINDOWS}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00051}00051\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1deprecation}{pip.\_internal.utils.deprecation}}\ \textcolor{keyword}{import}\ deprecated}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00052}00052\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1filesystem}{pip.\_internal.utils.filesystem}}\ \textcolor{keyword}{import}\ test\_writable\_dir}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00053}00053\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1logging}{pip.\_internal.utils.logging}}\ \textcolor{keyword}{import}\ getLogger}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00054}00054\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1misc}{pip.\_internal.utils.misc}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00055}00055\ \ \ \ \ check\_externally\_managed,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00056}00056\ \ \ \ \ ensure\_dir,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00057}00057\ \ \ \ \ get\_pip\_version,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00058}00058\ \ \ \ \ protect\_pip\_from\_modification\_on\_windows,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00059}00059\ \ \ \ \ warn\_if\_run\_as\_root,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00060}00060\ \ \ \ \ write\_output,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00061}00061\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00062}00062\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1temp__dir}{pip.\_internal.utils.temp\_dir}}\ \textcolor{keyword}{import}\ TempDirectory}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00063}00063\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1virtualenv}{pip.\_internal.utils.virtualenv}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00064}00064\ \ \ \ \ running\_under\_virtualenv,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00065}00065\ \ \ \ \ virtualenv\_no\_global,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00066}00066\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00067}00067\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1wheel__builder}{pip.\_internal.wheel\_builder}}\ \textcolor{keyword}{import}\ build}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00069}00069\ logger\ =\ getLogger(\_\_name\_\_)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00072}00072\ \_IMPORT\_AUDIT\_HOOK\_INSTALLED\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00073}00073\ \_MISSING\_MODULES:\ set[str]\ =\ set()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00075}00075\ \textcolor{comment}{\#\ Non-\/stdlib\ modules\ pip\ (or\ its\ vendored\ dependencies)\ may\ import\ lazily}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00076}00076\ \textcolor{comment}{\#\ after\ installation\ has\ started.\ Importing\ them\ eagerly\ keeps\ the\ audit}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00077}00077\ \textcolor{comment}{\#\ hook\ from\ misattributing\ them\ to\ a\ freshly\ installed\ distribution.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00078}00078\ \_EAGER\_IMPORTS:\ tuple[str,\ ...]\ =\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00079}00079\ \ \ \ \ \textcolor{comment}{\#\ Used\ by\ rich\ when\ emitting\ output\ to\ a\ legacy\ Windows\ console.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00080}00080\ \ \ \ \ \textcolor{stringliteral}{"{}pip.\_vendor.rich.\_windows\_renderer"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00081}00081\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00082}00082\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00084}00084\ \textcolor{comment}{\#\ Imports\ of\ standard\ library\ modules\ are\ always\ safe:\ they\ cannot\ be}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00085}00085\ \textcolor{comment}{\#\ shadowed\ by\ a\ distribution\ pip\ has\ just\ installed.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00086}00086\ \_STDLIB\_MODULE\_NAMES:\ frozenset[str]\ =\ frozenset(sys.stdlib\_module\_names)\ |\ frozenset(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00087}00087\ \ \ \ \ sys.builtin\_module\_names}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00088}00088\ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00091}00091\ \textcolor{keyword}{def\ }\_prevent\_import\_hook(name:\ str,\ args:\ tuple[Any,\ ...])\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00092}00092\ \ \ \ \ \textcolor{keywordflow}{if}\ name\ !=\ \textcolor{stringliteral}{"{}import"{}}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00094}00094\ \ \ \ \ module\ =\ args[0]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00095}00095\ \ \ \ \ \textcolor{keywordflow}{if}\ module\ \textcolor{keywordflow}{in}\ \_MISSING\_MODULES:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ImportError(f\textcolor{stringliteral}{"{}No\ module\ named\ \{module!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00097}00097\ \ \ \ \ \textcolor{keywordflow}{if}\ module.partition(\textcolor{stringliteral}{"{}."{}})[0]\ \textcolor{keywordflow}{in}\ \_STDLIB\_MODULE\_NAMES:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00099}00099\ \ \ \ \ deprecated(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ reason=f\textcolor{stringliteral}{"{}Unexpected\ import\ of\ \{module!r\}\ after\ pip\ install\ started."{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ replacement=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ gone\_in=\textcolor{stringliteral}{"{}26.3"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ issue=13842,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ include\_source=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ stacklevel=3,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00106}00106\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00109}00109\ \textcolor{keyword}{def\ }\_eagerly\_import\_modules()\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00110}00110\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Import\ modules\ pip\ uses\ lazily\ so\ the\ audit\ hook\ ignores\ them\ later."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00111}00111\ \ \ \ \ \textcolor{keywordflow}{for}\ module\ \textcolor{keywordflow}{in}\ \_EAGER\_IMPORTS:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ \_\_import\_\_(module)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Record\ the\ module\ as\ missing\ so\ the\ hook\ can\ raise\ ImportError}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead\ of\ trying\ to\ import\ it\ again.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \_MISSING\_MODULES.add(module)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00120}00120\ \textcolor{keyword}{def\ }\_prevent\_further\_imports()\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00121}00121\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Install\ an\ audit\ hook\ that\ warns\ on\ unexpected\ imports\ after\ pip\ install\ starts.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00122}00122\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ Eagerly\ pre-\/imports\ the\ known\ lazy\ imports\ first\ so\ the\ hook\ only\ fires}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ on\ genuinely\ unexpected\ modules.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00126}00126\ \ \ \ \ \textcolor{keyword}{global}\ \_IMPORT\_AUDIT\_HOOK\_INSTALLED}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00127}00127\ \ \ \ \ \textcolor{keywordflow}{if}\ \_IMPORT\_AUDIT\_HOOK\_INSTALLED:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00130}00130\ \ \ \ \ \_IMPORT\_AUDIT\_HOOK\_INSTALLED\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00131}00131\ \ \ \ \ sys.addaudithook(\_prevent\_import\_hook)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00134}00134\ \textcolor{keyword}{def\ }\_arg\_refers\_to\_pip(arg:\ str)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00135}00135\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ req\ =\ Requirement(arg)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00137}00137\ \ \ \ \ \textcolor{keywordflow}{except}\ InvalidRequirement:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00139}00139\ \ \ \ \ \textcolor{keywordflow}{return}\ canonicalize\_name(req.name)\ ==\ \textcolor{stringliteral}{"{}pip"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00142}\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command}{00142}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command}{InstallCommand}}(\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command}{RequirementCommand}}):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00143}00143\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ Install\ packages\ from:}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00145}00145\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ -\/\ PyPI\ (and\ other\ indexes)\ using\ requirement\ specifiers.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ -\/\ VCS\ project\ urls.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ -\/\ Local\ project\ directories.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ -\/\ Local\ or\ remote\ source\ archives.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00150}00150\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ pip\ also\ supports\ installing\ from\ "{}requirements\ files"{},\ which\ provide}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ an\ easy\ way\ to\ specify\ a\ whole\ environment\ to\ be\ installed.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00155}00155\ \ \ \ \ usage\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \%prog\ [options]\ <requirement\ specifier>\ [package-\/index-\/options]\ ...}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \%prog\ [options]\ -\/r\ <requirements\ file>\ [package-\/index-\/options]\ ...}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ \ \ \%prog\ [options]\ [-\/e]\ <vcs\ project\ url>\ ...}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \%prog\ [options]\ [-\/e]\ <local\ project\ path>\ ...}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ \ \ \%prog\ [options]\ <archive\ url/path>\ ..."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00162}00162\ \ \ \ \ \textcolor{keyword}{def\ }add\_options(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.requirements())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.constraints())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.build\_constraints())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.requirements\_from\_scripts())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.no\_deps())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.editable())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/dry-\/run"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}dry\_run"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Don't\ actually\ install\ anything,\ just\ print\ what\ would\ be.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can\ be\ used\ in\ combination\ with\ -\/-\/ignore-\/installed\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}to\ 'resolve'\ the\ requirements."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/t"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/target"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}target\_dir"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}dir"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Install\ packages\ into\ <dir>.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}By\ default\ this\ will\ not\ replace\ existing\ files/folders\ in\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}<dir>.\ Use\ -\/-\/upgrade\ to\ replace\ existing\ packages\ in\ <dir>\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}with\ new\ versions."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ cmdoptions.add\_target\_python\_options(self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00195}00195\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/user"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_user\_site"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Install\ to\ the\ Python\ user\ install\ directory\ for\ your\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}platform.\ Typically\ \string~/.local/,\ or\ \%APPDATA\%\(\backslash\)\(\backslash\)Python\ on\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Windows.\ (See\ the\ Python\ documentation\ for\ site.USER\_BASE\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}for\ full\ details.)"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/user"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_user\_site"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ help=SUPPRESS\_HELP,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/root"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}root\_path"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}dir"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Install\ everything\ relative\ to\ this\ alternate\ root\ directory."{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/prefix"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}prefix\_path"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}dir"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Installation\ prefix\ where\ lib,\ bin\ and\ other\ top-\/level\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}folders\ are\ placed.\ Note\ that\ the\ resulting\ installation\ may\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}contain\ scripts\ and\ other\ resources\ which\ reference\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Python\ interpreter\ of\ pip,\ and\ not\ that\ of\ \`{}\`{}-\/-\/prefix``.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}See\ also\ the\ \`{}\`{}-\/-\/python``\ option\ if\ the\ intention\ is\ to\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}install\ packages\ into\ another\ (possibly\ pip-\/free)\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}environment."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00235}00235\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.src())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/U"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/upgrade"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}upgrade"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Upgrade\ all\ specified\ packages\ to\ the\ newest\ available\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}version.\ The\ handling\ of\ dependencies\ depends\ on\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}upgrade-\/strategy\ used."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/upgrade-\/strategy"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}upgrade\_strategy"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{stringliteral}{"{}only-\/if-\/needed"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ choices=[\textcolor{stringliteral}{"{}only-\/if-\/needed"{}},\ \textcolor{stringliteral}{"{}eager"{}}],}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Determines\ how\ dependency\ upgrading\ should\ be\ handled\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}[default:\ \%default].\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'"{}eager"{}\ -\/\ dependencies\ are\ upgraded\ regardless\ of\ '}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}whether\ the\ currently\ installed\ version\ satisfies\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}requirements\ of\ the\ upgraded\ package(s).\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'"{}only-\/if-\/needed"{}\ -\/\ \ are\ upgraded\ only\ when\ they\ do\ not\ '}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}satisfy\ the\ requirements\ of\ the\ upgraded\ package(s)."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/force-\/reinstall"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}force\_reinstall"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Reinstall\ all\ packages\ even\ if\ they\ are\ already\ up-\/to-\/date."{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/I"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/ignore-\/installed"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}ignore\_installed"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Ignore\ the\ installed\ packages,\ overwriting\ them.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}This\ can\ break\ your\ system\ if\ the\ existing\ package\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\ of\ a\ different\ version\ or\ was\ installed\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}with\ a\ different\ package\ manager!"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00285}00285\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.ignore\_requires\_python())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.no\_build\_isolation())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.use\_pep517())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.check\_build\_deps())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.override\_externally\_managed())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00291}00291\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.config\_settings())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00293}00293\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/compile"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}compile"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Compile\ Python\ source\ files\ to\ bytecode"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/compile"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}compile"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ compile\ Python\ source\ files\ to\ bytecode"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00308}00308\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/warn-\/script-\/location"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}warn\_script\_location"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ warn\ when\ installing\ scripts\ outside\ PATH"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/warn-\/conflicts"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}warn\_about\_conflicts"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Do\ not\ warn\ about\ broken\ dependencies"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.require\_hashes())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.progress\_bar())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(cmdoptions.root\_user\_action())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00326}00326\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ index\_opts\ =\ cmdoptions.make\_option\_group(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ cmdoptions.index\_group,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_af55279eb904d389000b26fec0cdfb165}{parser}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ selection\_opts\ =\ cmdoptions.make\_option\_group(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ cmdoptions.package\_selection\_group,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_af55279eb904d389000b26fec0cdfb165}{parser}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00336}00336\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_af55279eb904d389000b26fec0cdfb165}{parser}}.insert\_option\_group(0,\ index\_opts)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_af55279eb904d389000b26fec0cdfb165}{parser}}.insert\_option\_group(0,\ selection\_opts)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_af55279eb904d389000b26fec0cdfb165}{parser}}.insert\_option\_group(0,\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00340}00340\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ac92a9689689c17dc866ddeeb2a276ef1}{cmd\_opts}}.add\_option(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/report"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}json\_report\_file"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}file"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Generate\ a\ JSON\ file\ describing\ what\ pip\ did\ to\ install\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}the\ provided\ requirements.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can\ be\ used\ in\ combination\ with\ -\/-\/dry-\/run\ and\ -\/-\/ignore-\/installed\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}to\ 'resolve'\ the\ requirements.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}When\ -\/\ is\ used\ as\ file\ name\ it\ writes\ to\ stdout.\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}When\ writing\ to\ stdout,\ please\ combine\ with\ the\ -\/-\/quiet\ option\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}to\ avoid\ mixing\ pip\ logging\ output\ with\ JSON\ output."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00356}00356\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00357}00357\ \ \ \ \ \textcolor{preprocessor}{@contextlib.contextmanager}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00358}\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_af34258236b37cf111172d814bfaea5a5}{00358}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_af34258236b37cf111172d814bfaea5a5}{pip\_version\_check}}(self,\ options:\ Values,\ args:\ list[str])\ -\/>\ Iterator[\textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Skip\ the\ self-\/version\ check\ when\ pip\ itself\ is\ a\ requirement.\ The}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ running\ pip\ may\ be\ replaced\ mid-\/command,\ and\ the\ upgrade\ prompt}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ redundant.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(\_arg\_refers\_to\_pip(arg)\ \textcolor{keywordflow}{for}\ arg\ \textcolor{keywordflow}{in}\ args):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ super().\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_af34258236b37cf111172d814bfaea5a5}{pip\_version\_check}}(options,\ args):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00368}00368\ \ \ \ \ \textcolor{preprocessor}{@with\_cleanup}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00369}00369\ \ \ \ \ \textcolor{keyword}{def\ }run(self,\ options:\ Values,\ args:\ list[str])\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.use\_user\_site\ \textcolor{keywordflow}{and}\ options.target\_dir\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}Can\ not\ combine\ '-\/-\/user'\ and\ '-\/-\/target'"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00372}00372\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ whether\ the\ environment\ we're\ installing\ into\ is\ externally}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ managed,\ as\ specified\ in\ PEP\ 668.\ Specifying\ -\/-\/root,\ -\/-\/target,\ or}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/-\/prefix\ disables\ the\ check,\ since\ there's\ no\ reliable\ way\ to\ locate}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ EXTERNALLY-\/MANAGED\ file\ for\ those\ cases.\ An\ exception\ is\ also}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ made\ specifically\ for\ "{}-\/-\/dry-\/run\ -\/-\/report"{}\ for\ convenience.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ installing\_into\_current\_environment\ =\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ (options.dry\_run\ \textcolor{keywordflow}{and}\ options.json\_report\_file)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ options.root\_path\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ options.target\_dir\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ options.prefix\_path\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ installing\_into\_current\_environment}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ options.override\_externally\_managed}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ check\_externally\_managed()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00389}00389\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ upgrade\_strategy\ =\ \textcolor{stringliteral}{"{}to-\/satisfy-\/only"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.upgrade:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ upgrade\_strategy\ =\ options.upgrade\_strategy}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ cmdoptions.check\_build\_constraints(options)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ cmdoptions.check\_dist\_restriction(options,\ check\_target=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ cmdoptions.check\_release\_control\_exclusive(options)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ logger.verbose(\textcolor{stringliteral}{"{}Using\ \%s"{}},\ get\_pip\_version())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ options.use\_user\_site\ =\ decide\_user\_install(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\_path=options.prefix\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ target\_dir=options.target\_dir,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ root\_path=options.root\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ isolated\_mode=options.isolated\_mode,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ target\_temp\_dir:\ TempDirectory\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ target\_temp\_dir\_path:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.target\_dir:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ options.ignore\_installed\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ options.target\_dir\ =\ os.path.abspath(options.target\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fmt:\ off}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.exists(options.target\_dir)\ \textcolor{keywordflow}{and}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ os.path.isdir(options.target\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fmt:\ on}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Target\ path\ exists\ but\ is\ not\ a\ directory,\ will\ not\ continue."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Create\ a\ target\ directory\ for\ using\ with\ the\ target\ option}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ target\_temp\_dir\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1temp__dir_1_1_temp_directory}{TempDirectory}}(kind=\textcolor{stringliteral}{"{}target"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ target\_temp\_dir\_path\ =\ target\_temp\_dir.path}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1command__context_1_1_command_context_mix_in_a1a4327ab36cea3f5d59ceceecb6fed23}{enter\_context}}(target\_temp\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00426}00426\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ session\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1index__command_1_1_session_command_mixin_a0534b58b9b2272a9c287282c3af31a97}{get\_default\_session}}(options)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ target\_python\ =\ make\_target\_python(options)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ finder\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_a82d68fac6876722d5c63dc161c6575a4}{\_build\_package\_finder}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ options=options,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ session=session,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ target\_python=target\_python,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ ignore\_requires\_python=options.ignore\_requires\_python,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ build\_tracker\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1command__context_1_1_command_context_mix_in_a1a4327ab36cea3f5d59ceceecb6fed23}{enter\_context}}(get\_build\_tracker())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00437}00437\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ directory\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1temp__dir_1_1_temp_directory}{TempDirectory}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ delete=\textcolor{keywordflow}{not}\ options.no\_clean,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ kind=\textcolor{stringliteral}{"{}install"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ globally\_managed=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00443}00443\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ reqs\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_a87566fcc1b61b9ea5f4f7335243345e4}{get\_requirements}}(args,\ options,\ finder,\ session)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ wheel\_cache\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1cache_1_1_wheel_cache}{WheelCache}}(options.cache\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00448}00448\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ when\ installing\ is\ it\ permitted\ to\ use\ PEP\ 660.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ other\ circumstances\ (pip\ wheel,\ pip\ download)\ we\ generate}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ regular\ (i.e.\ non\ editable)\ metadata\ and\ wheels.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ req\ \textcolor{keywordflow}{in}\ reqs:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ req.permit\_editable\_wheels\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00454}00454\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ preparer\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_a0831590f8f79612bdacefcf3ce64a675}{make\_requirement\_preparer}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ temp\_build\_dir=directory,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ options=options,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ build\_tracker=build\_tracker,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ session=session,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ finder=finder,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ use\_user\_site=options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ verbosity=self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ae0cee0c3cc3e808996a9da51e2a79301}{verbosity}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ resolver\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_a878b6e0ad66884df4ced45b3e6eb859c}{make\_resolver}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ preparer=preparer,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ finder=finder,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ options=options,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wheel\_cache=wheel\_cache,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ use\_user\_site=options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ignore\_installed=options.ignore\_installed,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ignore\_requires\_python=options.ignore\_requires\_python,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ force\_reinstall=options.force\_reinstall,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ upgrade\_strategy=upgrade\_strategy,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ py\_version\_info=options.python\_version,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_af1f8c63d1fb9670a7594ce1d28d7f114}{trace\_basic\_info}}(finder)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00478}00478\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ requirement\_set\ =\ resolver.resolve(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reqs,\ check\_supported\_wheels=\textcolor{keywordflow}{not}\ options.target\_dir}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.json\_report\_file:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ report\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1models_1_1installation__report_1_1_installation_report}{InstallationReport}}(requirement\_set.requirements\_to\_install)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.json\_report\_file\ ==\ \textcolor{stringliteral}{"{}-\/"{}}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print\_json(data=report.to\_dict())}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(options.json\_report\_file,\ \textcolor{stringliteral}{"{}w"{}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ json.dump(report.to\_dict(),\ f,\ indent=2,\ ensure\_ascii=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00490}00490\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.dry\_run:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ would\_install\_items\ =\ sorted(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (r.metadata[\textcolor{stringliteral}{"{}name"{}}],\ r.metadata[\textcolor{stringliteral}{"{}version"{}}])}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ r\ \textcolor{keywordflow}{in}\ requirement\_set.requirements\_to\_install}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ would\_install\_items:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ write\_output(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Would\ install\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ "{}}.join(\textcolor{stringliteral}{"{}-\/"{}}.join(item)\ \textcolor{keywordflow}{for}\ item\ \textcolor{keywordflow}{in}\ would\_install\_items),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ SUCCESS}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ is\ any\ more\ preparation\ to\ do\ for\ the\ actual\ installation,\ do}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ now.\ This\ includes\ actually\ downloading\ the\ files\ in\ the\ case\ that}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we\ have\ been\ using\ PEP-\/658\ metadata\ so\ far.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ preparer.prepare\_linked\_requirements\_more(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ requirement\_set.requirements.values()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00509}00509\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pip\_req\ =\ requirement\_set.get\_requirement(\textcolor{stringliteral}{"{}pip"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ modifying\_pip\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we're\ not\ replacing\ an\ already\ installed\ pip,}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ we're\ not\ modifying\ it.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ modifying\_pip\ =\ pip\_req.satisfied\_by\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ protect\_pip\_from\_modification\_on\_windows(modifying\_pip=modifying\_pip)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ reqs\_to\_build\ =\ [}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ r\ \textcolor{keywordflow}{for}\ r\ \textcolor{keywordflow}{in}\ requirement\_set.requirements\_to\_install\ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ r.is\_wheel}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ build\_failures\ =\ build(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ reqs\_to\_build,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ wheel\_cache=wheel\_cache,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ verify=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00529}00529\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ build\_failures:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_install_wheel_build_error}{InstallWheelBuildError}}(build\_failures)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00532}00532\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ to\_install\ =\ resolver.get\_installation\_order(requirement\_set)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00534}00534\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ for\ conflicts\ in\ the\ package\ set\ we're\ installing.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ conflicts:\ ConflictDetails\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ should\_warn\_about\_conflicts\ =\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ options.ignore\_dependencies\ \textcolor{keywordflow}{and}\ options.warn\_about\_conflicts}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ should\_warn\_about\_conflicts:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conflicts\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_ad4ec364de0109b873fb23f11862011fe}{\_determine\_conflicts}}(to\_install)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00542}00542\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ warn\ about\ script\ install\ locations\ if}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/-\/target\ or\ -\/-\/prefix\ has\ been\ specified}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ warn\_script\_location\ =\ options.warn\_script\_location}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.target\_dir\ \textcolor{keywordflow}{or}\ options.prefix\_path:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warn\_script\_location\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00548}00548\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Warn\ on\ late\ imports\ so\ we\ don't\ silently\ pick\ up\ a\ module}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ a\ distribution\ pip\ is\ about\ to\ install.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_eagerly\_import\_modules()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \_prevent\_further\_imports()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00555}00555\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ installed\ =\ install\_given\_reqs(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ to\_install,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ root=options.root\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ home=target\_temp\_dir\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prefix=options.prefix\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warn\_script\_location=warn\_script\_location,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ use\_user\_site=options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pycompile=options.compile,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ progress\_bar=options.progress\_bar,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00566}00566\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ lib\_locations\ =\ get\_lib\_location\_guesses(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user=options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ home=target\_temp\_dir\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ root=options.root\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ prefix=options.prefix\_path,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ isolated=options.isolated\_mode,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ env\ =\ get\_environment(lib\_locations)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00575}00575\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ conflicts\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_a1cce9948aa8904f28ae5e464a3497705}{\_warn\_about\_conflicts}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conflicts,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ resolver\_variant=self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1req__command_1_1_requirement_command_a75339aaf17acf8564c926f7484507a74}{determine\_resolver\_variant}}(options),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ summary\ :=\ installed\_packages\_summary(installed,\ env):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ write\_output(summary)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ error:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ show\_traceback\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1cli_1_1base__command_1_1_command_ae0cee0c3cc3e808996a9da51e2a79301}{verbosity}}\ >=\ 1}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ message\ =\ create\_os\_error\_message(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ error,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ show\_traceback,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ options.use\_user\_site,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ logger.error(message,\ exc\_info=show\_traceback)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00592}00592\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ERROR}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00594}00594\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.target\_dir:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ target\_temp\_dir}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1commands_1_1install_1_1_install_command_af43c0aefb628fc5d2f30ac7abd8d0d9d}{\_handle\_target\_dir}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ options.target\_dir,\ target\_temp\_dir,\ options.upgrade}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options.root\_user\_action\ ==\ \textcolor{stringliteral}{"{}warn"{}}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ warn\_if\_run\_as\_root()}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ SUCCESS}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00603}00603\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00604}00604\ \ \ \ \ \textcolor{keyword}{def\ }\_handle\_target\_dir(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ self,\ target\_dir:\ str,\ target\_temp\_dir:\ TempDirectory,\ upgrade:\ bool}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00606}00606\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ ensure\_dir(target\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00608}00608\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Checking\ both\ purelib\ and\ platlib\ directories\ for\ installed}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ packages\ to\ be\ moved\ to\ target\ directory}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ lib\_dir\_list\ =\ []}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00612}00612\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Checking\ both\ purelib\ and\ platlib\ directories\ for\ installed}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ packages\ to\ be\ moved\ to\ target\ directory}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ scheme\ =\ get\_scheme(\textcolor{stringliteral}{"{}"{}},\ home=target\_temp\_dir.path)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ purelib\_dir\ =\ scheme.purelib}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ platlib\_dir\ =\ scheme.platlib}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ data\_dir\ =\ scheme.data}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00619}00619\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(purelib\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ lib\_dir\_list.append(purelib\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(platlib\_dir)\ \textcolor{keywordflow}{and}\ platlib\_dir\ !=\ purelib\_dir:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ lib\_dir\_list.append(platlib\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(data\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ lib\_dir\_list.append(data\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00626}00626\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ lib\_dir\ \textcolor{keywordflow}{in}\ lib\_dir\_list:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ item\ \textcolor{keywordflow}{in}\ os.listdir(lib\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ lib\_dir\ ==\ data\_dir:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ddir\ =\ os.path.join(data\_dir,\ item)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(s.startswith(ddir)\ \textcolor{keywordflow}{for}\ s\ \textcolor{keywordflow}{in}\ lib\_dir\_list[:-\/1]):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\_item\_dir\ =\ os.path.join(target\_dir,\ item)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(target\_item\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ upgrade:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ logger.warning(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Target\ directory\ \%s\ already\ exists.\ Specify\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/upgrade\ to\ force\ replacement."{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\_item\_dir,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.islink(target\_item\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ logger.warning(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Target\ directory\ \%s\ already\ exists\ and\ is\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}a\ link.\ pip\ will\ not\ automatically\ replace\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}links,\ please\ remove\ if\ replacement\ is\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}desired."{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ target\_item\_dir,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isdir(target\_item\_dir):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.rmtree(target\_item\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.remove(target\_item\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00655}00655\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.move(os.path.join(lib\_dir,\ item),\ target\_item\_dir)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00657}00657\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00658}00658\ \ \ \ \ \textcolor{keyword}{def\ }\_determine\_conflicts(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ self,\ to\_install:\ list[InstallRequirement]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00660}00660\ \ \ \ \ )\ -\/>\ ConflictDetails\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ check\_install\_conflicts(to\_install)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ logger.exception(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Error\ while\ checking\ for\ conflicts.\ Please\ file\ an\ issue\ on\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pip's\ issue\ tracker:\ https://github.com/pypa/pip/issues/new"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00669}00669\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00670}00670\ \ \ \ \ \textcolor{keyword}{def\ }\_warn\_about\_conflicts(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ self,\ conflict\_details:\ ConflictDetails,\ resolver\_variant:\ str}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00672}00672\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ package\_set,\ (missing,\ conflicting)\ =\ conflict\_details}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ missing\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ conflicting:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00676}00676\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ parts:\ list[str]\ =\ []}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ resolver\_variant\ ==\ \textcolor{stringliteral}{"{}legacy"{}}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pip's\ legacy\ dependency\ resolver\ does\ not\ consider\ dependency\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}conflicts\ when\ selecting\ packages.\ This\ behaviour\ is\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}source\ of\ the\ following\ dependency\ conflicts."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ resolver\_variant\ ==\ \textcolor{stringliteral}{"{}resolvelib"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pip's\ dependency\ resolver\ does\ not\ currently\ take\ into\ account\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}all\ the\ packages\ that\ are\ installed.\ This\ behaviour\ is\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}source\ of\ the\ following\ dependency\ conflicts."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00691}00691\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NOTE:\ There\ is\ some\ duplication\ here,\ with\ commands/check.py}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ project\_name\ \textcolor{keywordflow}{in}\ missing:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ version\ =\ package\_set[project\_name][0]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dependency\ \textcolor{keywordflow}{in}\ missing[project\_name]:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ message\ =\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{project\_name\}\ \{version\}\ requires\ \{dependency[1]\},\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}which\ is\ not\ installed."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(message)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00701}00701\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ project\_name\ \textcolor{keywordflow}{in}\ conflicting:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \ \ \ \ version\ =\ package\_set[project\_name][0]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dep\_name,\ dep\_version,\ req\ \textcolor{keywordflow}{in}\ conflicting[project\_name]:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ message\ =\ (}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\{name\}\ \{version\}\ requires\ \{requirement\},\ but\ \{you\}\ have\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\{dep\_name\}\ \{dep\_version\}\ which\ is\ incompatible."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ).format(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=project\_name,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ version=version,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ requirement=req,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_name=dep\_name,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dep\_version=dep\_version,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ you=(\textcolor{stringliteral}{"{}you"{}}\ \textcolor{keywordflow}{if}\ resolver\_variant\ ==\ \textcolor{stringliteral}{"{}resolvelib"{}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}you'll"{}}),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(message)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00717}00717\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ logger.critical(\textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(parts))}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00719}00719\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00720}00720\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00721}00721\ \textcolor{keyword}{def\ }installed\_packages\_summary(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00722}00722\ \ \ \ \ installed:\ list[InstallationResult],\ env:\ BaseEnvironment}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00723}00723\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00724}00724\ \ \ \ \ \textcolor{comment}{\#\ Format\ a\ summary\ of\ installed\ packages,\ with\ extra\ care\ to}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00725}00725\ \ \ \ \ \textcolor{comment}{\#\ display\ a\ package\ name\ as\ it\ was\ requested\ by\ the\ user.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00726}00726\ \ \ \ \ installed.sort(key=operator.attrgetter(\textcolor{stringliteral}{"{}name"{}}))}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00727}00727\ \ \ \ \ summary\ =\ []}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00728}00728\ \ \ \ \ installed\_versions\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00729}00729\ \ \ \ \ \textcolor{keywordflow}{for}\ distribution\ \textcolor{keywordflow}{in}\ env.iter\_all\_distributions():}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ installed\_versions[distribution.canonical\_name]\ =\ distribution.version}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00731}00731\ \ \ \ \ \textcolor{keywordflow}{for}\ package\ \textcolor{keywordflow}{in}\ installed:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ display\_name\ =\ package.name}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ version\ =\ installed\_versions.get(canonicalize\_name(display\_name),\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ version:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ \ \ \ \ text\ =\ f\textcolor{stringliteral}{"{}\{display\_name\}-\/\{version\}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ text\ =\ display\_name}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ summary.append(text)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00739}00739\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00740}00740\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ summary:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00742}00742\ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}Successfully\ installed\ \{'\ '.join(summary)\}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00743}00743\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00744}00744\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00745}00745\ \textcolor{keyword}{def\ }get\_lib\_location\_guesses(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00746}00746\ \ \ \ \ user:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00747}00747\ \ \ \ \ home:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00748}00748\ \ \ \ \ root:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00749}00749\ \ \ \ \ isolated:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00750}00750\ \ \ \ \ prefix:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00751}00751\ )\ -\/>\ list[str]:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00752}00752\ \ \ \ \ scheme\ =\ get\_scheme(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ user=user,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ home=home,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ root=root,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ isolated=isolated,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ prefix=prefix,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00759}00759\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00760}00760\ \ \ \ \ \textcolor{keywordflow}{return}\ [scheme.purelib,\ scheme.platlib]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00761}00761\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00762}00762\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00763}00763\ \textcolor{keyword}{def\ }site\_packages\_writable(root:\ str\ |\ \textcolor{keywordtype}{None},\ isolated:\ bool)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00764}00764\ \ \ \ \ \textcolor{keywordflow}{return}\ all(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ test\_writable\_dir(d)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ set(get\_lib\_location\_guesses(root=root,\ isolated=isolated))}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00767}00767\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00768}00768\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00769}00769\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00770}00770\ \textcolor{keyword}{def\ }decide\_user\_install(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00771}00771\ \ \ \ \ use\_user\_site:\ bool\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00772}00772\ \ \ \ \ prefix\_path:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00773}00773\ \ \ \ \ target\_dir:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00774}00774\ \ \ \ \ root\_path:\ str\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00775}00775\ \ \ \ \ isolated\_mode:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00776}00776\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00777}00777\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Determine\ whether\ to\ do\ a\ user\ install\ based\ on\ the\ input\ options.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00778}00778\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00779}00779\ \textcolor{stringliteral}{\ \ \ \ If\ use\_user\_site\ is\ False,\ no\ additional\ checks\ are\ done.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00780}00780\ \textcolor{stringliteral}{\ \ \ \ If\ use\_user\_site\ is\ True,\ it\ is\ checked\ for\ compatibility\ with\ other}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00781}00781\ \textcolor{stringliteral}{\ \ \ \ options.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00782}00782\ \textcolor{stringliteral}{\ \ \ \ If\ use\_user\_site\ is\ None,\ the\ default\ behaviour\ depends\ on\ the\ environment,}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00783}00783\ \textcolor{stringliteral}{\ \ \ \ which\ is\ provided\ by\ the\ other\ arguments.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00784}00784\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00785}00785\ \ \ \ \ \textcolor{comment}{\#\ In\ some\ cases\ (config\ from\ tox),\ use\_user\_site\ can\ be\ set\ to\ an\ integer}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00786}00786\ \ \ \ \ \textcolor{comment}{\#\ rather\ than\ a\ bool,\ which\ 'use\_user\_site\ is\ False'\ wouldn't\ catch.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00787}00787\ \ \ \ \ \textcolor{keywordflow}{if}\ (use\_user\_site\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None})\ \textcolor{keywordflow}{and}\ (\textcolor{keywordflow}{not}\ use\_user\_site):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}Non-\/user\ install\ by\ explicit\ request"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00790}00790\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00791}00791\ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ been\ asked\ for\ a\ user\ install\ explicitly,\ check\ compatibility.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00792}00792\ \ \ \ \ \textcolor{keywordflow}{if}\ use\_user\_site:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ prefix\_path:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can\ not\ combine\ '-\/-\/user'\ and\ '-\/-\/prefix'\ as\ they\ imply\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}different\ installation\ locations"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ virtualenv\_no\_global():}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_installation_error}{InstallationError}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can\ not\ perform\ a\ '-\/-\/user'\ install.\ User\ site-\/packages\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}are\ not\ visible\ in\ this\ virtualenv."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Catch\ all\ remaining\ cases\ which\ honour\ the\ site.ENABLE\_USER\_SITE}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ value,\ such\ as\ a\ plain\ Python\ installation\ (e.g.\ no\ virtualenv).}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00805}00805\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ site.ENABLE\_USER\_SITE:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1exceptions_1_1_installation_error}{InstallationError}}(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Can\ not\ perform\ a\ '-\/-\/user'\ install.\ User\ site-\/packages\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}are\ disabled\ for\ this\ Python."{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}User\ install\ by\ explicit\ request"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00812}00812\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00813}00813\ \ \ \ \ \textcolor{comment}{\#\ If\ we\ are\ here,\ user\ installs\ have\ not\ been\ explicitly\ requested/avoided}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00814}00814\ \ \ \ \ \textcolor{keyword}{assert}\ use\_user\_site\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00815}00815\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00816}00816\ \ \ \ \ \textcolor{comment}{\#\ user\ install\ incompatible\ with\ -\/-\/prefix/-\/-\/target}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00817}00817\ \ \ \ \ \textcolor{keywordflow}{if}\ prefix\_path\ \textcolor{keywordflow}{or}\ target\_dir:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}Non-\/user\ install\ due\ to\ -\/-\/prefix\ or\ -\/-\/target\ option"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00820}00820\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00821}00821\ \ \ \ \ \textcolor{comment}{\#\ If\ user\ installs\ are\ not\ enabled,\ choose\ a\ non-\/user\ install}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00822}00822\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ site.ENABLE\_USER\_SITE:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}Non-\/user\ install\ because\ user\ site-\/packages\ disabled"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00825}00825\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00826}00826\ \ \ \ \ \textcolor{comment}{\#\ If\ we\ have\ permission\ for\ a\ non-\/user\ install,\ do\ that,}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00827}00827\ \ \ \ \ \textcolor{comment}{\#\ otherwise\ do\ a\ user\ install.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00828}00828\ \ \ \ \ \textcolor{keywordflow}{if}\ site\_packages\_writable(root=root\_path,\ isolated=isolated\_mode):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}Non-\/user\ install\ because\ site-\/packages\ writeable"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00830}00830\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00831}00831\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00832}00832\ \ \ \ \ logger.info(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Defaulting\ to\ user\ installation\ because\ normal\ site-\/packages\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\ not\ writeable"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00835}00835\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00836}00836\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00837}00837\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00838}00838\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00839}00839\ \textcolor{keyword}{def\ }create\_os\_error\_message(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00840}00840\ \ \ \ \ error:\ OSError,\ show\_traceback:\ bool,\ using\_user\_site:\ bool}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00841}00841\ )\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00842}00842\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Format\ an\ error\ message\ for\ an\ OSError}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00843}00843\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00844}00844\ \textcolor{stringliteral}{\ \ \ \ It\ may\ occur\ anytime\ during\ the\ execution\ of\ the\ install\ command.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00845}00845\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00846}00846\ \ \ \ \ parts\ =\ []}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00847}00847\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00848}00848\ \ \ \ \ \textcolor{comment}{\#\ Mention\ the\ error\ if\ we\ are\ not\ going\ to\ show\ a\ traceback}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00849}00849\ \ \ \ \ parts.append(\textcolor{stringliteral}{"{}Could\ not\ install\ packages\ due\ to\ an\ OSError"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00850}00850\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ show\_traceback:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00851}00851\ \ \ \ \ \ \ \ \ parts.append(\textcolor{stringliteral}{"{}:\ "{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00852}00852\ \ \ \ \ \ \ \ \ parts.append(str(error))}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00853}00853\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ parts.append(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00855}00855\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00856}00856\ \ \ \ \ \textcolor{comment}{\#\ Spilt\ the\ error\ indication\ from\ a\ helper\ message\ (if\ any)}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00857}00857\ \ \ \ \ parts[-\/1]\ +=\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00858}00858\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00859}00859\ \ \ \ \ \textcolor{comment}{\#\ Suggest\ useful\ actions\ to\ the\ user:}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00860}00860\ \ \ \ \ \textcolor{comment}{\#\ \ (1)\ using\ user\ site-\/packages\ or\ (2)\ verifying\ the\ permissions}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00861}00861\ \ \ \ \ \textcolor{keywordflow}{if}\ error.errno\ ==\ errno.EACCES:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00862}00862\ \ \ \ \ \ \ \ \ user\_option\_part\ =\ \textcolor{stringliteral}{"{}Consider\ using\ the\ \`{}-\/-\/user`\ option"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00863}00863\ \ \ \ \ \ \ \ \ permissions\_part\ =\ \textcolor{stringliteral}{"{}Check\ the\ permissions"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00864}00864\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ running\_under\_virtualenv()\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ using\_user\_site:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00866}00866\ \ \ \ \ \ \ \ \ \ \ \ \ parts.extend(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ user\_option\_part,}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00869}00869\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ or\ "{}},}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ permissions\_part.lower(),}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00873}00873\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(permissions\_part)}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ parts.append(\textcolor{stringliteral}{"{}.\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00876}00876\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00877}00877\ \ \ \ \ \textcolor{comment}{\#\ Suggest\ to\ check\ "{}pip\ config\ debug"{}\ in\ case\ of\ invalid\ proxy}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00878}00878\ \ \ \ \ \textcolor{keywordflow}{if}\ type(error)\ \textcolor{keywordflow}{is}\ InvalidProxyURL:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ parts.append(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'Consider\ checking\ your\ local\ proxy\ configuration\ with\ "{}pip\ config\ debug"{}'}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00881}00881\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ parts.append(\textcolor{stringliteral}{"{}.\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00883}00883\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00884}00884\ \ \ \ \ \textcolor{comment}{\#\ On\ Windows,\ errors\ like\ EINVAL\ or\ ENOENT\ may\ occur}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00885}00885\ \ \ \ \ \textcolor{comment}{\#\ if\ a\ file\ or\ folder\ name\ exceeds\ 255\ characters,}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00886}00886\ \ \ \ \ \textcolor{comment}{\#\ or\ if\ the\ full\ path\ exceeds\ 260\ characters\ and\ long\ path\ support\ isn't\ enabled.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00887}00887\ \ \ \ \ \textcolor{comment}{\#\ This\ condition\ checks\ for\ such\ cases\ and\ adds\ a\ hint\ to\ the\ error\ output.}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00888}00888\ }
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00889}00889\ \ \ \ \ \textcolor{keywordflow}{if}\ WINDOWS\ \textcolor{keywordflow}{and}\ error.errno\ \textcolor{keywordflow}{in}\ (errno.EINVAL,\ errno.ENOENT)\ \textcolor{keywordflow}{and}\ error.filename:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00890}00890\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ any(len(part)\ >\ 255\ \textcolor{keywordflow}{for}\ part\ \textcolor{keywordflow}{in}\ Path(error.filename).parts):}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00891}00891\ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00892}00892\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}HINT:\ This\ error\ might\ be\ caused\ by\ a\ file\ or\ folder\ name\ exceeding\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}255\ characters,\ which\ is\ a\ Windows\ limitation\ even\ if\ long\ paths\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00894}00894\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}are\ enabled.\(\backslash\)n\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00895}00895\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(error.filename)\ >\ 260:}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ \ \ \ \ parts.append(}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}HINT:\ This\ error\ might\ have\ occurred\ since\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}this\ system\ does\ not\ have\ Windows\ Long\ Path\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}support\ enabled.\ You\ can\ find\ information\ on\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}how\ to\ enable\ this\ at\ "{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00902}00902\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}https://pip.pypa.io/warnings/enable-\/long-\/paths\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00903}00903\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{install_8py_source_l00904}00904\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}.join(parts).strip()\ +\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}}
+
+\end{DoxyCode}

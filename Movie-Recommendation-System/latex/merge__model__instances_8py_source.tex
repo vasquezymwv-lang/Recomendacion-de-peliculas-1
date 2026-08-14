@@ -1,0 +1,241 @@
+\doxysection{merge\+\_\+model\+\_\+instances.\+py}
+\hypertarget{merge__model__instances_8py_source}{}\label{merge__model__instances_8py_source}\index{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/merge\_model\_instances.py@{venv/lib/python3.13/site-\/packages/django\_extensions/management/commands/merge\_model\_instances.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00001}00001\ \textcolor{comment}{\#\ -\/*-\/\ coding:\ utf-\/8\ -\/*-\/}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00002}00002\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1apps}{django.apps}}\ \textcolor{keyword}{import}\ apps}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00003}00003\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1contrib_1_1contenttypes_1_1fields}{django.contrib.contenttypes.fields}}\ \textcolor{keyword}{import}\ GenericForeignKey}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00004}00004\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management}{django.core.management}}\ \textcolor{keyword}{import}\ BaseCommand}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ transaction}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango__extensions_1_1management_1_1utils}{django\_extensions.management.utils}}\ \textcolor{keyword}{import}\ signalcommand}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00010}00010\ \textcolor{keyword}{def\ }get\_model\_to\_deduplicate():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00011}00011\ \ \ \ \ models\ =\ apps.get\_models()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00012}00012\ \ \ \ \ iterator\ =\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00013}00013\ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ models:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00014}00014\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\%s.\ \%s"{}}\ \%\ (iterator,\ model.\_\_name\_\_))}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00015}00015\ \ \ \ \ \ \ \ \ iterator\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00016}00016\ \ \ \ \ model\_choice\ =\ int(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00017}00017\ \ \ \ \ \ \ \ \ input(\textcolor{stringliteral}{"{}Enter\ the\ number\ of\ the\ model\ you\ would\ like\ to\ de-\/duplicate:"{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00018}00018\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00019}00019\ \ \ \ \ model\_to\_deduplicate\ =\ models[model\_choice\ -\/\ 1]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00020}00020\ \ \ \ \ \textcolor{keywordflow}{return}\ model\_to\_deduplicate}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00023}00023\ \textcolor{keyword}{def\ }get\_field\_names(model):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00024}00024\ \ \ \ \ fields\ =\ [field.name\ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ model.\_meta.get\_fields()]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00025}00025\ \ \ \ \ iterator\ =\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00026}00026\ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ fields:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\%s.\ \%s"{}}\ \%\ (iterator,\ field))}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00028}00028\ \ \ \ \ \ \ \ \ iterator\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00029}00029\ \ \ \ \ validated\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00030}00030\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keywordflow}{not}\ validated:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ first\_field\ =\ int(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \ \ \ \ input(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Enter\ the\ number\ of\ the\ (first)\ field\ you\ would\ like\ to\ de-\/duplicate."{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ first\_field\ \textcolor{keywordflow}{in}\ range(1,\ iterator):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ \ \ \ \ validated\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Invalid\ input.\ Please\ try\ again."{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00040}00040\ \ \ \ \ fields\_to\_deduplicate\ =\ [fields[first\_field\ -\/\ 1]]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00042}00042\ \ \ \ \ done\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00043}00043\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keywordflow}{not}\ done:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ available\_fields\ =\ [f\ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ fields\ \textcolor{keywordflow}{if}\ f\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ fields\_to\_deduplicate]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ iterator\ =\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ available\_fields:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\%s.\ \%s"{}}\ \%\ (iterator,\ field))}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \ \ \ \ iterator\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}C.\ Done\ adding\ fields."{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ validated\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keywordflow}{not}\ validated:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}You\ are\ currently\ deduplicating\ on\ the\ following\ fields:"{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(fields\_to\_deduplicate)\ +\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ additional\_field\ =\ input(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ Enter\ the\ number\ of\ the\ field\ you\ would\ like\ to\ de-\/duplicate.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ If\ you\ have\ entered\ all\ fields,\ enter\ C\ to\ continue.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ "{}"{}"{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ additional\_field\ ==\ \textcolor{stringliteral}{"{}C"{}}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ done\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ validated\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ int(additional\_field)\ \textcolor{keywordflow}{in}\ list(range(1,\ len(available\_fields)\ +\ 1)):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fields\_to\_deduplicate\ +=\ [available\_fields[int(additional\_field)\ -\/\ 1]]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ validated\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}Invalid\ input.\ Please\ try\ again."{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00069}00069\ \ \ \ \ \textcolor{keywordflow}{return}\ fields\_to\_deduplicate}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00072}00072\ \textcolor{keyword}{def\ }keep\_first\_or\_last\_instance():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00073}00073\ \ \ \ \ \textcolor{keywordflow}{while}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ first\_or\_last\ =\ input(\textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Do\ you\ want\ to\ keep\ the\ first\ or\ last\ duplicate\ instance?}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00076}00076\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ Enter\ "{}first"{}\ or\ "{}last"{}\ to\ continue.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ "{}"{}"{}})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ first\_or\_last\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}first"{}},\ \textcolor{stringliteral}{"{}last"{}}]:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ first\_or\_last}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00082}00082\ \textcolor{keyword}{def\ }get\_generic\_fields():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00083}00083\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ list\ of\ all\ GenericForeignKeys\ in\ all\ models."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00084}00084\ \ \ \ \ generic\_fields\ =\ []}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00085}00085\ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ apps.get\_models():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\_name,\ field\ \textcolor{keywordflow}{in}\ model.\_\_dict\_\_.items():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(field,\ GenericForeignKey):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ generic\_fields.append(field)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00089}00089\ \ \ \ \ \textcolor{keywordflow}{return}\ generic\_fields}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00092}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command}{00092}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00093}00093\ \ \ \ \ help\ =\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Removes\ duplicate\ model\ instances\ based\ on\ a\ specified}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model\ and\ field\ name(s).}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00096}00096\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Makes\ sure\ that\ any\ OneToOne,\ ForeignKey,\ or\ ManyToMany\ relationships}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00098}00098\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ attached\ to\ a\ deleted\ model(s)\ get\ reattached\ to\ the\ remaining\ model.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00099}00099\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Based\ on\ the\ following:}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ https://djangosnippets.org/snippets/2283/}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ https://stackoverflow.com/a/41291137/2532070}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00103}00103\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ https://gist.github.com/edelvalle/01886b6f79ba0c4dce66}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00105}00105\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00106}00106\ \ \ \ \ \textcolor{preprocessor}{@signalcommand}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00107}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command_a881432518ae83048a60576119fb612a0}{00107}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command_a881432518ae83048a60576119fb612a0}{handle}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ model\ =\ get\_model\_to\_deduplicate()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ field\_names\ =\ get\_field\_names(model)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ first\_or\_last\ =\ keep\_first\_or\_last\_instance()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ total\_deleted\_objects\_count\ =\ 0}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ instance\ \textcolor{keywordflow}{in}\ model.objects.all():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\_name\ \textcolor{keywordflow}{in}\ field\_names:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ instance\_field\_value\ =\ instance.\_\_getattribute\_\_(field\_name)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs.update(\{field\_name:\ instance\_field\_value\})}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.objects.get(**kwargs)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ model.MultipleObjectsReturned:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ instances\ =\ model.objects.filter(**kwargs)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ first\_or\_last\ ==\ \textcolor{stringliteral}{"{}first"{}}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_object\ =\ instances.first()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_objects\ =\ instances.exclude(pk=primary\_object.pk)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ first\_or\_last\ ==\ \textcolor{stringliteral}{"{}last"{}}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_object\ =\ instances.last()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_objects\ =\ instances.exclude(pk=primary\_object.pk)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_object,\ deleted\_objects,\ deleted\_objects\_count\ =\ (}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command_a915efc0243e133c6409722ed4994df3d}{merge\_model\_instances}}(primary\_object,\ alias\_objects)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ total\_deleted\_objects\_count\ +=\ deleted\_objects\_count}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Successfully\ deleted\ \{\}\ model\ instances."{}}.format(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ total\_deleted\_objects\_count}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00139}00139\ \ \ \ \ \textcolor{preprocessor}{@transaction.atomic()}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00140}\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command_a915efc0243e133c6409722ed4994df3d}{00140}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango__extensions_1_1management_1_1commands_1_1merge__model__instances_1_1_command_a915efc0243e133c6409722ed4994df3d}{merge\_model\_instances}}(self,\ primary\_object,\ alias\_objects):}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Merge\ several\ model\ instances\ into\ one,\ the\ \`{}primary\_object\`{}.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ this\ function\ to\ merge\ model\ objects\ and\ migrate\ all\ of\ the\ related}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ fields\ from\ the\ alias\ objects\ the\ primary\ object.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ generic\_fields\ =\ get\_generic\_fields()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ get\ related\ fields}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ related\_fields\ =\ list(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ filter(\textcolor{keyword}{lambda}\ x:\ x.is\_relation\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True},\ primary\_object.\_meta.get\_fields())}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ many\_to\_many\_fields\ =\ list(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ filter(\textcolor{keyword}{lambda}\ x:\ x.many\_to\_many\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True},\ related\_fields)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ related\_fields\ =\ list(filter(\textcolor{keyword}{lambda}\ x:\ x.many\_to\_many\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{False},\ related\_fields))}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Loop\ through\ all\ alias\ objects\ and\ migrate\ their\ references\ to\ the}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ primary\ object}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ deleted\_objects\ =\ []}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ deleted\_objects\_count\ =\ 0}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ alias\_object\ \textcolor{keywordflow}{in}\ alias\_objects:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Migrate\ all\ foreign\ key\ references\ from\ alias\ object\ to\ primary}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ object.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ many\_to\_many\_field\ \textcolor{keywordflow}{in}\ many\_to\_many\_fields:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_varname\ =\ many\_to\_many\_field.name}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_objects\ =\ getattr(alias\_object,\ alias\_varname)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ related\_objects.all():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Handle\ regular\ M2M\ relationships.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(alias\_object,\ alias\_varname).remove(obj)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ getattr(primary\_object,\ alias\_varname).add(obj)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ AttributeError:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Handle\ M2M\ relationships\ with\ a\ 'through'\ model.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ does\ not\ delete\ the\ 'through\ model.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ Allow\ the\ user\ to\ delete\ a\ duplicate\ 'through'\ model.}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ through\_model\ =\ getattr(alias\_object,\ alias\_varname).through}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs\ =\ \{}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ many\_to\_many\_field.m2m\_reverse\_field\_name():\ obj,}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ many\_to\_many\_field.m2m\_field\_name():\ alias\_object,}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ through\_model\_instances\ =\ through\_model.objects.filter(**kwargs)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ instance\ \textcolor{keywordflow}{in}\ through\_model\_instances:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Re-\/attach\ the\ through\ model\ to\ the\ primary\_object}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ instance,}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ many\_to\_many\_field.m2m\_field\_name(),}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_object,}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ instance.save()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ Here,\ try\ to\ delete\ duplicate\ instances\ that\ are}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ disallowed\ by\ a\ unique\_together\ constraint}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ related\_field\ \textcolor{keywordflow}{in}\ related\_fields:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ related\_field.one\_to\_many:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_varname\ =\ related\_field.get\_accessor\_name()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_objects\ =\ getattr(alias\_object,\ alias\_varname)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ obj\ \textcolor{keywordflow}{in}\ related\_objects.all():}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ field\_name\ =\ related\_field.field.name}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(obj,\ field\_name,\ primary\_object)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ obj.save()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ related\_field.one\_to\_one\ \textcolor{keywordflow}{or}\ related\_field.many\_to\_one:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_varname\ =\ related\_field.name}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_object\ =\ getattr(alias\_object,\ alias\_varname)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_related\_object\ =\ getattr(primary\_object,\ alias\_varname)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ primary\_related\_object\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(primary\_object,\ alias\_varname,\ related\_object)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ primary\_object.save()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ related\_field.one\_to\_one:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Deleted\ \{\}\ with\ id\ \{\}\(\backslash\)n"{}}.format(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_object,\ related\_object.id}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_object.delete()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00217}00217\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ generic\_fields:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filter\_kwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filter\_kwargs[field.fk\_field]\ =\ alias\_object.\_get\_pk\_val()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ filter\_kwargs[field.ct\_field]\ =\ field.get\_content\_type(alias\_object)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ related\_objects\ =\ field.model.objects.filter(**filter\_kwargs)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ generic\_related\_object\ \textcolor{keywordflow}{in}\ related\_objects:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ setattr(generic\_related\_object,\ field.name,\ primary\_object)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ generic\_related\_object.save()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00226}00226\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ alias\_object.id:}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ deleted\_objects\ +=\ [alias\_object]}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Deleted\ \{\}\ with\ id\ \{\}\(\backslash\)n"{}}.format(alias\_object,\ alias\_object.id)}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias\_object.delete()}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ deleted\_objects\_count\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{merge__model__instances_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ primary\_object,\ deleted\_objects,\ deleted\_objects\_count}
+
+\end{DoxyCode}

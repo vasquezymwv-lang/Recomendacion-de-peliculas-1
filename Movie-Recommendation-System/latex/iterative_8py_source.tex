@@ -1,0 +1,1057 @@
+\doxysection{iterative.\+py}
+\hypertarget{iterative_8py_source}{}\label{iterative_8py_source}\index{venv/lib/python3.13/site-\/packages/scipy/sparse/linalg/\_isolve/iterative.py@{venv/lib/python3.13/site-\/packages/scipy/sparse/linalg/\_isolve/iterative.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00001}00001\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00002}00002\ \textcolor{keyword}{import}\ numpy\ \textcolor{keyword}{as}\ np}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00003}00003\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1sparse_1_1linalg_1_1__interface}{scipy.sparse.linalg.\_interface}}\ \textcolor{keyword}{import}\ LinearOperator}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00004}00004\ \textcolor{keyword}{from}\ .utils\ \textcolor{keyword}{import}\ make\_system}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1linalg}{scipy.linalg}}\ \textcolor{keyword}{import}\ get\_lapack\_funcs}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00007}00007\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{'bicg'},\ \textcolor{stringliteral}{'bicgstab'},\ \textcolor{stringliteral}{'cg'},\ \textcolor{stringliteral}{'cgs'},\ \textcolor{stringliteral}{'gmres'},\ \textcolor{stringliteral}{'qmr'}]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00010}00010\ \textcolor{keyword}{def\ }\_get\_atol\_rtol(name,\ b\_norm,\ atol=0.,\ rtol=1e-\/5):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00011}00011\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00012}00012\ \textcolor{stringliteral}{\ \ \ \ A\ helper\ function\ to\ handle\ tolerance\ normalization}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00013}00013\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00014}00014\ \ \ \ \ \textcolor{keywordflow}{if}\ atol\ ==\ \textcolor{stringliteral}{'legacy'}\ \textcolor{keywordflow}{or}\ atol\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ atol\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00015}00015\ \ \ \ \ \ \ \ \ msg\ =\ (f\textcolor{stringliteral}{"{}'scipy.sparse.linalg.\{name\}'\ called\ with\ invalid\ \`{}atol`=\{atol\};\ "{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00016}00016\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}if\ set,\ \`{}atol`\ must\ be\ a\ real,\ non-\/negative\ number."{}})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00017}00017\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(msg)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00019}00019\ \ \ \ \ atol\ =\ max(float(atol),\ float(rtol)\ *\ float(b\_norm))}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00020}00020\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00021}00021\ \ \ \ \ \textcolor{keywordflow}{return}\ atol,\ rtol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00024}00024\ \textcolor{keyword}{def\ }bicg(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ maxiter=None,\ M=None,\ callback=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00025}00025\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ BIConjugate\ Gradient\ method.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00027}00027\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00029}00029\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real\ or\ complex\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00032}00032\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}A\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ and\ \`{}\`{}A\string^T\ x\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00038}00038\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ rtol,\ atol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations.\ \ Iteration\ will\ stop\ after\ maxiter}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been\ achieved.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ M\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Preconditioner\ for\ \`{}A\`{}.\ It\ should\ approximate\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ inverse\ of\ \`{}A\`{}\ (see\ Notes).\ Effective\ preconditioning\ dramatically\ improves\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ rate\ of\ convergence,\ which\ implies\ that\ fewer\ iterations\ are\ needed}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00050}00050\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ reach\ a\ given\ error\ tolerance.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00051}00051\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00052}00052\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00053}00053\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ \`{}\`{}callback(xk)\`{}\`{},\ where\ \`{}\`{}xk\`{}\`{}\ is\ the\ current\ solution\ vector.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00054}00054\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00057}00057\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00058}00058\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00059}00059\ \textcolor{stringliteral}{\ \ \ \ info\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00060}00060\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00061}00061\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00062}00062\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ <0\ :\ parameter\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00064}00064\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00066}00066\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ The\ preconditioner\ \`{}M\`{}\ should\ be\ a\ matrix\ such\ that\ \`{}\`{}M\ @\ A\`{}\`{}\ has\ a\ smaller}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ condition\ number\ than\ \`{}A\`{},\ see\ [1]\_\ .}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00069}00069\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00070}00070\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00071}00071\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ "{}Preconditioner"{},\ Wikipedia,\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Preconditioner}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00074}00074\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ "{}Biconjugate\ gradient\ method"{},\ Wikipedia,\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00075}00075\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Biconjugate\_gradient\_method}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00076}00076\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00079}00079\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ bicg}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array([[3,\ 2,\ 0],\ [1,\ -\/1,\ 0],\ [0,\ 5,\ 1.]])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00083}00083\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([2.,\ 4.,\ -\/1.])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00084}00084\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exitCode\ =\ bicg(A,\ b,\ atol=1e-\/5)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00085}00085\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exitCode)\ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00086}00086\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00087}00087\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00088}00088\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00089}00089\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00090}00090\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ M,\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00091}00091\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00093}00093\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'bicg'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00095}00095\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00098}00098\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00099}00099\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00101}00101\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00104}00104\ \ \ \ \ matvec,\ rmatvec\ =\ A.matvec,\ A.rmatvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00105}00105\ \ \ \ \ psolve,\ rpsolve\ =\ M.matvec,\ M.rmatvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00107}00107\ \ \ \ \ rhotol\ =\ np.finfo(x.dtype.char).eps**2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00109}00109\ \ \ \ \ \textcolor{comment}{\#\ Dummy\ values\ to\ initialize\ vars,\ silence\ linter\ warnings}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00110}00110\ \ \ \ \ rho\_prev,\ p,\ ptilde\ =\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00112}00112\ \ \ \ \ r\ =\ b\ -\/\ matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00113}00113\ \ \ \ \ rtilde\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00114}00114\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00115}00115\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(r)\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ z\ =\ psolve(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ ztilde\ =\ rpsolve(rtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ order\ matters\ in\ this\ dot\ product}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ rho\_cur\ =\ dotprod(rtilde,\ z)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(rho\_cur)\ <\ rhotol:\ \ \textcolor{comment}{\#\ Breakdown\ case}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ beta\ =\ rho\_cur\ /\ rho\_prev}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ p\ *=\ beta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ p\ +=\ z}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ ptilde\ *=\ beta.conj()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ ptilde\ +=\ ztilde}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ First\ spin}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ z.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ ptilde\ =\ ztilde.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ q\ =\ matvec(p)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ qtilde\ =\ rmatvec(ptilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ rv\ =\ dotprod(ptilde,\ q)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rv\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/11}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ alpha\ =\ rho\_cur\ /\ rv}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ x\ +=\ alpha*p}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ r\ -\/=\ alpha*q}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ rtilde\ -\/=\ alpha.conj()*qtilde}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ rho\_prev\ =\ rho\_cur}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00153}00153\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ for\ loop\ exhausted}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Return\ incomplete\ progress}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00158}00158\ \textcolor{keyword}{def\ }bicgstab(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ maxiter=None,\ M=None,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \ callback=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00160}00160\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ BIConjugate\ Gradient\ STABilized\ method.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00162}00162\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real\ or\ complex\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}A\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ and\ \`{}\`{}A\string^T\ x\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00174}00174\ \textcolor{stringliteral}{\ \ \ \ rtol,\ atol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations.\ \ Iteration\ will\ stop\ after\ maxiter}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been\ achieved.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ M\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Preconditioner\ for\ \`{}A\`{}.\ It\ should\ approximate\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ inverse\ of\ \`{}A\`{}\ (see\ Notes).\ Effective\ preconditioning\ dramatically\ improves\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ rate\ of\ convergence,\ which\ implies\ that\ fewer\ iterations\ are\ needed}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ reach\ a\ given\ error\ tolerance.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00186}00186\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ \`{}\`{}callback(xk)\`{}\`{},\ where\ \`{}\`{}xk\`{}\`{}\ is\ the\ current\ solution\ vector.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00189}00189\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ info\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ <0\ :\ parameter\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00199}00199\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ The\ preconditioner\ \`{}M\`{}\ should\ be\ a\ matrix\ such\ that\ \`{}\`{}M\ @\ A\`{}\`{}\ has\ a\ smaller}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00203}00203\ \textcolor{stringliteral}{\ \ \ \ condition\ number\ than\ \`{}A\`{},\ see\ [1]\_\ .}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00204}00204\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ "{}Preconditioner"{},\ Wikipedia,\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00208}00208\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Preconditioner}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00209}00209\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ "{}Biconjugate\ gradient\ stabilized\ method"{},\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Wikipedia,\ https://en.wikipedia.org/wiki/Biconjugate\_gradient\_stabilized\_method}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00211}00211\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00213}00213\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ bicgstab}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ >>>\ R\ =\ np.array([[4,\ 2,\ 0,\ 1],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [3,\ 0,\ 0,\ 2],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 1,\ 1,\ 1],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 2,\ 1,\ 0]])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array(R)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([-\/1,\ -\/0.5,\ -\/1,\ 2])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exit\_code\ =\ bicgstab(A,\ b,\ atol=1e-\/5)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exit\_code)\ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00229}00229\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ M,\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00230}00230\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00231}00231\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00232}00232\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'bicgstab'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00234}00234\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00236}00236\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00237}00237\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00238}00238\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00239}00239\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00240}00240\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00241}00241\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00244}00244\ \ \ \ \ matvec\ =\ A.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00245}00245\ \ \ \ \ psolve\ =\ M.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00246}00246\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00247}00247\ \ \ \ \ \textcolor{comment}{\#\ These\ values\ make\ no\ sense\ but\ coming\ from\ original\ Fortran\ code}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00248}00248\ \ \ \ \ \textcolor{comment}{\#\ sqrt\ might\ have\ been\ meant\ instead.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00249}00249\ \ \ \ \ rhotol\ =\ np.finfo(x.dtype.char).eps**2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00250}00250\ \ \ \ \ omegatol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00252}00252\ \ \ \ \ \textcolor{comment}{\#\ Dummy\ values\ to\ initialize\ vars,\ silence\ linter\ warnings}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00253}00253\ \ \ \ \ rho\_prev,\ omega,\ alpha,\ p,\ v\ =\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00254}00254\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00255}00255\ \ \ \ \ r\ =\ b\ -\/\ matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00256}00256\ \ \ \ \ rtilde\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00258}00258\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(r)\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ rho\ =\ dotprod(rtilde,\ r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(rho)\ <\ rhotol:\ \ \textcolor{comment}{\#\ rho\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(omega)\ <\ omegatol:\ \ \textcolor{comment}{\#\ omega\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/11}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00269}00269\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ beta\ =\ (rho\ /\ rho\_prev)\ *\ (alpha\ /\ omega)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ p\ -\/=\ omega*v}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ p\ *=\ beta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ p\ +=\ r}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ First\ spin}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ s\ =\ np.empty\_like(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ phat\ =\ psolve(p)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ v\ =\ matvec(phat)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ rv\ =\ dotprod(rtilde,\ v)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rv\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/11}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ alpha\ =\ rho\ /\ rv}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ r\ -\/=\ alpha*v}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ s[:]\ =\ r[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(s)\ <\ atol:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ x\ +=\ alpha*phat}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ shat\ =\ psolve(s)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ t\ =\ matvec(shat)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ omega\ =\ dotprod(t,\ s)\ /\ dotprod(t,\ t)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ x\ +=\ alpha*phat}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ x\ +=\ omega*shat}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ r\ -\/=\ omega*t}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ rho\_prev\ =\ rho}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00302}00302\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ for\ loop\ exhausted}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Return\ incomplete\ progress}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00305}00305\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00306}00306\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00307}00307\ \textcolor{keyword}{def\ }cg(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ maxiter=None,\ M=None,\ callback=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00308}00308\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ Conjugate\ Gradient\ method,\ for\ a\ symmetric,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ positive-\/definite\ \`{}A\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00311}00311\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00313}00313\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real\ or\ complex\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}A\`{}\ must\ represent\ a\ hermitian,\ positive\ definite\ matrix.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}A\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00320}00320\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00321}00321\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00322}00322\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00323}00323\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00324}00324\ \textcolor{stringliteral}{\ \ \ \ rtol,\ atol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00325}00325\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00326}00326\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00327}00327\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00328}00328\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00329}00329\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations.\ \ Iteration\ will\ stop\ after\ maxiter}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00330}00330\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been\ achieved.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ M\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00332}00332\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Preconditioner\ for\ \`{}A\`{}.\ \`{}M\`{}\ must\ represent\ a\ hermitian,\ positive\ definite}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00333}00333\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ matrix.\ It\ should\ approximate\ the\ inverse\ of\ \`{}A\`{}\ (see\ Notes).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00334}00334\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Effective\ preconditioning\ dramatically\ improves\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ rate\ of\ convergence,\ which\ implies\ that\ fewer\ iterations\ are\ needed}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ reach\ a\ given\ error\ tolerance.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ \`{}\`{}callback(xk)\`{}\`{},\ where\ \`{}\`{}xk\`{}\`{}\ is\ the\ current\ solution\ vector.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00340}00340\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00345}00345\ \textcolor{stringliteral}{\ \ \ \ info\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00349}00349\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ The\ preconditioner\ \`{}M\`{}\ should\ be\ a\ matrix\ such\ that\ \`{}\`{}M\ @\ A\`{}\`{}\ has\ a\ smaller}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ condition\ number\ than\ \`{}A\`{},\ see\ [2]\_.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00354}00354\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00355}00355\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00356}00356\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ "{}Conjugate\ Gradient\ Method,\ Wikipedia,\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Conjugate\_gradient\_method}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00359}00359\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ "{}Preconditioner"{},\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00360}00360\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ Wikipedia,\ https://en.wikipedia.org/wiki/Preconditioner}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00361}00361\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00362}00362\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00363}00363\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00364}00364\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00365}00365\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00366}00366\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ cg}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00367}00367\ \textcolor{stringliteral}{\ \ \ \ >>>\ P\ =\ np.array([[4,\ 0,\ 1,\ 0],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00368}00368\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 5,\ 0,\ 0],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [1,\ 0,\ 3,\ 2],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00370}00370\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 0,\ 2,\ 4]])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array(P)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([-\/1,\ -\/0.5,\ -\/1,\ 2])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00373}00373\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exit\_code\ =\ cg(A,\ b,\ atol=1e-\/5)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exit\_code)\ \ \ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00375}00375\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00376}00376\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00379}00379\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ M,\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00380}00380\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00382}00382\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'cg'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00384}00384\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00386}00386\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00387}00387\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00388}00388\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00389}00389\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00392}00392\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00393}00393\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00394}00394\ \ \ \ \ matvec\ =\ A.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00395}00395\ \ \ \ \ psolve\ =\ M.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00396}00396\ \ \ \ \ r\ =\ b\ -\/\ matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00398}00398\ \ \ \ \ \textcolor{comment}{\#\ Dummy\ value\ to\ initialize\ var,\ silences\ warnings}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00399}00399\ \ \ \ \ rho\_prev,\ p\ =\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00400}00400\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00401}00401\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(r)\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ z\ =\ psolve(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ rho\_cur\ =\ dotprod(r,\ z)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ beta\ =\ rho\_cur\ /\ rho\_prev}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ p\ *=\ beta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ p\ +=\ z}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ First\ spin}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ np.empty\_like(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ p[:]\ =\ z[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ q\ =\ matvec(p)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ alpha\ =\ rho\_cur\ /\ dotprod(p,\ q)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ x\ +=\ alpha*p}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ r\ -\/=\ alpha*q}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ rho\_prev\ =\ rho\_cur}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00423}00423\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00424}00424\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ for\ loop\ exhausted}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Return\ incomplete\ progress}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00428}00428\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00429}00429\ \textcolor{keyword}{def\ }cgs(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ maxiter=None,\ M=None,\ callback=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00430}00430\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00431}00431\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ Conjugate\ Gradient\ Squared\ method.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00432}00432\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00433}00433\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00434}00434\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00435}00435\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00436}00436\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real-\/valued\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00437}00437\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}A\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00438}00438\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00439}00439\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00440}00440\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00441}00441\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00442}00442\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00443}00443\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00444}00444\ \textcolor{stringliteral}{\ \ \ \ rtol,\ atol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00445}00445\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00446}00446\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00447}00447\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00448}00448\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00449}00449\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations.\ \ Iteration\ will\ stop\ after\ maxiter}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00450}00450\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been\ achieved.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00451}00451\ \textcolor{stringliteral}{\ \ \ \ M\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00452}00452\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Preconditioner\ for\ \`{}\`{}A\`{}\`{}.\ It\ should\ approximate\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00453}00453\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ inverse\ of\ \`{}A\`{}\ (see\ Notes).\ Effective\ preconditioning\ dramatically\ improves\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00454}00454\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ rate\ of\ convergence,\ which\ implies\ that\ fewer\ iterations\ are\ needed}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00455}00455\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ reach\ a\ given\ error\ tolerance.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00456}00456\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00457}00457\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00458}00458\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ \`{}\`{}callback(xk)\`{}\`{},\ where\ \`{}\`{}xk\`{}\`{}\ is\ the\ current\ solution\ vector.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00459}00459\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00460}00460\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00461}00461\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00462}00462\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00463}00463\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00464}00464\ \textcolor{stringliteral}{\ \ \ \ info\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00465}00465\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00466}00466\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00467}00467\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00468}00468\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ <0\ :\ parameter\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00469}00469\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00470}00470\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00471}00471\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00472}00472\ \textcolor{stringliteral}{\ \ \ \ The\ preconditioner\ \`{}M\`{}\ should\ be\ a\ matrix\ such\ that\ \`{}\`{}M\ @\ A\`{}\`{}\ has\ a\ smaller}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00473}00473\ \textcolor{stringliteral}{\ \ \ \ condition\ number\ than\ \`{}A\`{},\ see\ [1]\_.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00474}00474\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00475}00475\ \textcolor{stringliteral}{\ \ \ \ References}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00476}00476\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00477}00477\ \textcolor{stringliteral}{\ \ \ \ ..\ [1]\ "{}Preconditioner"{},\ Wikipedia,\ }}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00478}00478\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Preconditioner}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00479}00479\ \textcolor{stringliteral}{\ \ \ \ ..\ [2]\ "{}Conjugate\ gradient\ squared"{},\ Wikipedia,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00480}00480\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ https://en.wikipedia.org/wiki/Conjugate\_gradient\_squared\_method}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00481}00481\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00482}00482\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00483}00483\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00484}00484\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00485}00485\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00486}00486\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ cgs}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00487}00487\ \textcolor{stringliteral}{\ \ \ \ >>>\ R\ =\ np.array([[4,\ 2,\ 0,\ 1],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00488}00488\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [3,\ 0,\ 0,\ 2],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00489}00489\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 1,\ 1,\ 1],}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00490}00490\ \textcolor{stringliteral}{\ \ \ \ ...\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ [0,\ 2,\ 1,\ 0]])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array(R)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([-\/1,\ -\/0.5,\ -\/1,\ 2])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exit\_code\ =\ cgs(A,\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00494}00494\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exit\_code)\ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00495}00495\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00496}00496\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00497}00497\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00498}00498\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00499}00499\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ M,\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00500}00500\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00502}00502\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'cgs'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00503}00503\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00504}00504\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00506}00506\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00507}00507\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00508}00508\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00509}00509\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00511}00511\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00513}00513\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00514}00514\ \ \ \ \ matvec\ =\ A.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00515}00515\ \ \ \ \ psolve\ =\ M.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00516}00516\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00517}00517\ \ \ \ \ rhotol\ =\ np.finfo(x.dtype.char).eps**2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00518}00518\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00519}00519\ \ \ \ \ r\ =\ b\ -\/\ matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00520}00520\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00521}00521\ \ \ \ \ rtilde\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00522}00522\ \ \ \ \ bnorm\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00523}00523\ \ \ \ \ \textcolor{keywordflow}{if}\ bnorm\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ bnorm\ =\ 1}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00525}00525\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00526}00526\ \ \ \ \ \textcolor{comment}{\#\ Dummy\ values\ to\ initialize\ vars,\ silence\ linter\ warnings}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00527}00527\ \ \ \ \ rho\_prev,\ p,\ u,\ q\ =\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00528}00528\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00529}00529\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ rnorm\ =\ np.linalg.norm(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rnorm\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00533}00533\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ rho\_cur\ =\ dotprod(rtilde,\ r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(rho\_cur)\ <\ rhotol:\ \ \textcolor{comment}{\#\ Breakdown\ case}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00537}00537\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ beta\ =\ rho\_cur\ /\ rho\_prev}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00540}00540\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ u\ =\ r\ +\ beta\ *\ q}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ p\ =\ u\ +\ beta\ *\ (q\ +\ beta\ *\ p);}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ u[:]\ =\ r[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ u\ +=\ beta*q}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00545}00545\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ p\ *=\ beta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ p\ +=\ q}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ p\ *=\ beta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ p\ +=\ u}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00550}00550\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ First\ spin}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ u\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ q\ =\ np.empty\_like(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00555}00555\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ phat\ =\ psolve(p)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ vhat\ =\ matvec(phat)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ rv\ =\ dotprod(rtilde,\ vhat)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00559}00559\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rv\ ==\ 0:\ \ \textcolor{comment}{\#\ Dot\ product\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/11}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00562}00562\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ alpha\ =\ rho\_cur\ /\ rv}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ q[:]\ =\ u[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ q\ -\/=\ alpha*vhat}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ uhat\ =\ psolve(u\ +\ q)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ x\ +=\ alpha*uhat}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Due\ to\ numerical\ error\ build-\/up\ the\ actual\ residual\ is\ computed}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead\ of\ the\ following\ two\ lines\ that\ were\ in\ the\ original}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ FORTRAN\ templates,\ still\ using\ a\ single\ matvec.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00572}00572\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ qhat\ =\ matvec(uhat)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ r\ -\/=\ alpha*qhat}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ r\ =\ b\ -\/\ matvec(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00576}00576\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ rho\_prev\ =\ rho\_cur}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00578}00578\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00581}00581\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00582}00582\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ for\ loop\ exhausted}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Return\ incomplete\ progress}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00585}00585\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00586}00586\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00587}00587\ \textcolor{keyword}{def\ }gmres(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ restart=None,\ maxiter=None,\ M=None,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ callback=None,\ callback\_type=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00589}00589\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ Generalized\ Minimal\ RESidual\ method.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00591}00591\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00592}00592\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00593}00593\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00594}00594\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00595}00595\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real\ or\ complex\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00596}00596\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}A\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00597}00597\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00598}00598\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00599}00599\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00600}00600\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00601}00601\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00602}00602\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution\ (a\ vector\ of\ zeros\ by\ default).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00603}00603\ \textcolor{stringliteral}{\ \ \ \ atol,\ rtol\ :\ float}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00604}00604\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00605}00605\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00606}00606\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00607}00607\ \textcolor{stringliteral}{\ \ \ \ restart\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00608}00608\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ iterations\ between\ restarts.\ Larger\ values\ increase}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00609}00609\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ iteration\ cost,\ but\ may\ be\ necessary\ for\ convergence.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00610}00610\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ omitted,\ \`{}\`{}min(20,\ n)\`{}\`{}\ is\ used.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00611}00611\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00612}00612\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations\ (restart\ cycles).\ \ Iteration\ will\ stop}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00613}00613\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ after\ maxiter\ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00614}00614\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ achieved.\ See\ \`{}callback\_type\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00615}00615\ \textcolor{stringliteral}{\ \ \ \ M\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00616}00616\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Inverse\ of\ the\ preconditioner\ of\ \`{}A\`{}.\ \ \`{}M\`{}\ should\ approximate\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00617}00617\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ inverse\ of\ \`{}A\`{}\ and\ be\ easy\ to\ solve\ for\ (see\ Notes).\ \ Effective}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00618}00618\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ preconditioning\ dramatically\ improves\ the\ rate\ of\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00619}00619\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ which\ implies\ that\ fewer\ iterations\ are\ needed\ to\ reach\ a\ given}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00620}00620\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ error\ tolerance.\ \ By\ default,\ no\ preconditioner\ is\ used.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00621}00621\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ In\ this\ implementation,\ left\ preconditioning\ is\ used,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00622}00622\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ the\ preconditioned\ residual\ is\ minimized.\ However,\ the\ final}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00623}00623\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ convergence\ is\ tested\ with\ respect\ to\ the\ \`{}\`{}b\ -\/\ A\ @\ x\`{}\`{}\ residual.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00624}00624\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00625}00625\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00626}00626\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ \`{}\`{}callback(args)\`{}\`{},\ where\ \`{}\`{}args\`{}\`{}\ are\ selected\ by\ \`{}callback\_type\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00627}00627\ \textcolor{stringliteral}{\ \ \ \ callback\_type\ :\ \{'x',\ 'pr\_norm',\ 'legacy'\},\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00628}00628\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Callback\ function\ argument\ requested:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00629}00629\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}x\`{}\`{}:\ current\ iterate\ (ndarray),\ called\ on\ every\ restart}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00630}00630\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}pr\_norm\`{}\`{}:\ relative\ (preconditioned)\ residual\ norm\ (float),}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00631}00631\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ called\ on\ every\ inner\ iteration}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00632}00632\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}legacy\`{}\`{}\ (default):\ same\ as\ \`{}\`{}pr\_norm\`{}\`{},\ but\ also\ changes\ the}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00633}00633\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ meaning\ of\ \`{}maxiter\`{}\ to\ count\ inner\ iterations\ instead\ of\ restart}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00634}00634\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ cycles.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00635}00635\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00636}00636\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ keyword\ has\ no\ effect\ if\ \`{}callback\`{}\ is\ not\ set.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00637}00637\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00638}00638\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00639}00639\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00640}00640\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00641}00641\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00642}00642\ \textcolor{stringliteral}{\ \ \ \ info\ :\ int}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00643}00643\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00644}00644\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00645}00645\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00646}00646\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00647}00647\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00648}00648\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00649}00649\ \textcolor{stringliteral}{\ \ \ \ LinearOperator}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00650}00650\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00651}00651\ \textcolor{stringliteral}{\ \ \ \ Notes}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00652}00652\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00653}00653\ \textcolor{stringliteral}{\ \ \ \ A\ preconditioner,\ P,\ is\ chosen\ such\ that\ P\ is\ close\ to\ A\ but\ easy\ to\ solve}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00654}00654\ \textcolor{stringliteral}{\ \ \ \ for.\ The\ preconditioner\ parameter\ required\ by\ this\ routine\ is}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00655}00655\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}M\ =\ P\string^-\/1\`{}\`{}.\ The\ inverse\ should\ preferably\ not\ be\ calculated}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00656}00656\ \textcolor{stringliteral}{\ \ \ \ explicitly.\ \ Rather,\ use\ the\ following\ template\ to\ produce\ M::}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00657}00657\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00658}00658\ \textcolor{stringliteral}{\ \ \ \ \ \ \#\ Construct\ a\ linear\ operator\ that\ computes\ P\string^-\/1\ @\ x.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00659}00659\ \textcolor{stringliteral}{\ \ \ \ \ \ import\ scipy.sparse.linalg\ as\ spla}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00660}00660\ \textcolor{stringliteral}{\ \ \ \ \ \ M\_x\ =\ lambda\ x:\ spla.spsolve(P,\ x)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00661}00661\ \textcolor{stringliteral}{\ \ \ \ \ \ M\ =\ spla.LinearOperator((n,\ n),\ M\_x)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00662}00662\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00663}00663\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00664}00664\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00665}00665\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00666}00666\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00667}00667\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ gmres}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00668}00668\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array([[3,\ 2,\ 0],\ [1,\ -\/1,\ 0],\ [0,\ 5,\ 1]],\ dtype=float)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00669}00669\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([2,\ 4,\ -\/1],\ dtype=float)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00670}00670\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exitCode\ =\ gmres(A,\ b,\ atol=1e-\/5)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00671}00671\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exitCode)\ \ \ \ \ \ \ \ \ \ \ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00672}00672\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00673}00673\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00674}00674\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00675}00675\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00676}00676\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ callback\_type\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Warn\ about\ 'callback\_type'\ semantic\ changes.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Probably\ should\ be\ removed\ only\ in\ far\ future,\ Scipy\ 2.0\ or\ so.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ msg\ =\ (\textcolor{stringliteral}{"{}scipy.sparse.linalg.gmres\ called\ without\ specifying\ "{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\`{}callback\_type`.\ The\ default\ value\ will\ be\ changed\ in"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ a\ future\ release.\ For\ compatibility,\ specify\ a\ value\ "{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}for\ \`{}callback\_type`\ explicitly,\ e.g.,\ "{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\`{}\`{}gmres(...,\ callback\_type='pr\_norm')``,\ or\ to\ retain\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}old\ behavior\ \`{}\`{}gmres(...,\ callback\_type='legacy')``"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ warnings.warn(msg,\ category=DeprecationWarning,\ stacklevel=3)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00687}00687\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00688}00688\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ callback\_type\ =\ \textcolor{stringliteral}{'legacy'}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00690}00690\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00691}00691\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{'x'},\ \textcolor{stringliteral}{'pr\_norm'},\ \textcolor{stringliteral}{'legacy'}):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(f\textcolor{stringliteral}{"{}Unknown\ callback\_type:\ \{callback\_type!r\}"{}})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00693}00693\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00694}00694\ \ \ \ \ \textcolor{keywordflow}{if}\ callback\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ callback\_type\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00696}00696\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00697}00697\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ M,\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00698}00698\ \ \ \ \ matvec\ =\ A.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00699}00699\ \ \ \ \ psolve\ =\ M.matvec}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00700}00700\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00701}00701\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00702}00702\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00703}00703\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'gmres'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00704}00704\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00705}00705\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00707}00707\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00708}00708\ \ \ \ \ eps\ =\ np.finfo(x.dtype.char).eps}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00709}00709\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00710}00710\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00711}00711\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00712}00712\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00714}00714\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00715}00715\ \ \ \ \ \textcolor{keywordflow}{if}\ restart\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ restart\ =\ 20}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00717}00717\ \ \ \ \ restart\ =\ min(restart,\ n)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00718}00718\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00719}00719\ \ \ \ \ Mb\_nrm2\ =\ np.linalg.norm(psolve(b))}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00720}00720\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00721}00721\ \ \ \ \ \textcolor{comment}{\#\ ====================================================}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00722}00722\ \ \ \ \ \textcolor{comment}{\#\ ===========\ Tolerance\ control\ from\ gh-\/8400\ =========}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00723}00723\ \ \ \ \ \textcolor{comment}{\#\ ====================================================}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00724}00724\ \ \ \ \ \textcolor{comment}{\#\ Tolerance\ passed\ to\ GMRESREVCOM\ applies\ to\ the\ inner}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00725}00725\ \ \ \ \ \textcolor{comment}{\#\ iteration\ and\ deals\ with\ the\ left-\/preconditioned}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00726}00726\ \ \ \ \ \textcolor{comment}{\#\ residual.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00727}00727\ \ \ \ \ ptol\_max\_factor\ =\ 1.}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00728}00728\ \ \ \ \ ptol\ =\ Mb\_nrm2\ *\ min(ptol\_max\_factor,\ atol\ /\ bnrm2)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00729}00729\ \ \ \ \ presid\ =\ 0.}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00730}00730\ \ \ \ \ \textcolor{comment}{\#\ ====================================================}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00731}00731\ \ \ \ \ lartg\ =\ get\_lapack\_funcs(\textcolor{stringliteral}{'lartg'},\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00732}00732\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00733}00733\ \ \ \ \ \textcolor{comment}{\#\ allocate\ internal\ variables}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00734}00734\ \ \ \ \ v\ =\ np.empty([restart+1,\ n],\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00735}00735\ \ \ \ \ h\ =\ np.zeros([restart,\ restart+1],\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00736}00736\ \ \ \ \ givens\ =\ np.zeros([restart,\ 2],\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00737}00737\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00738}00738\ \ \ \ \ \textcolor{comment}{\#\ legacy\ iteration\ count}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00739}00739\ \ \ \ \ inner\_iter\ =\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00740}00740\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00741}00741\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \ \ \ \ r\ =\ b\ -\/\ matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(r)\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00746}00746\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ v[0,\ :]\ =\ psolve(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ tmp\ =\ np.linalg.norm(v[0,\ :])}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ v[0,\ :]\ *=\ (1\ /\ tmp)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ RHS\ of\ the\ Hessenberg\ problem}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ S\ =\ np.zeros(restart+1,\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ S[0]\ =\ tmp}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00753}00753\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ breakdown\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ col\ \textcolor{keywordflow}{in}\ range(restart):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ \ \ \ \ av\ =\ matvec(v[col,\ :])}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ w\ =\ psolve(av)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00758}00758\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Modified\ Gram-\/Schmidt}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ h0\ =\ np.linalg.norm(w)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(col+1):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tmp\ =\ dotprod(v[k,\ :],\ w)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ h[col,\ k]\ =\ tmp}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ w\ -\/=\ tmp*v[k,\ :]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00765}00765\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ h1\ =\ np.linalg.norm(w)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ h[col,\ col\ +\ 1]\ =\ h1}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ v[col\ +\ 1,\ :]\ =\ w[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00769}00769\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Exact\ solution\ indicator}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ h1\ <=\ eps*h0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ h[col,\ col\ +\ 1]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ breakdown\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ v[col\ +\ 1,\ :]\ *=\ (1\ /\ h1)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00776}00776\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ apply\ past\ Givens\ rotations\ to\ current\ h\ column}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(col):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ c,\ s\ =\ givens[k,\ 0],\ givens[k,\ 1]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ n0,\ n1\ =\ h[col,\ [k,\ k+1]]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ h[col,\ [k,\ k\ +\ 1]]\ =\ [c*n0\ +\ s*n1,\ -\/s.conj()*n0\ +\ c*n1]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00782}00782\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ get\ and\ apply\ current\ rotation\ to\ h\ and\ S}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ c,\ s,\ mag\ =\ lartg(h[col,\ col],\ h[col,\ col+1])}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \ \ \ \ givens[col,\ :]\ =\ [c,\ s]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \ \ \ \ h[col,\ [col,\ col+1]]\ =\ mag,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00787}00787\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ S[col+1]\ component\ is\ always\ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ \ \ \ \ tmp\ =\ -\/np.conjugate(s)*S[col]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ \ \ \ \ S[[col,\ col\ +\ 1]]\ =\ [c*S[col],\ tmp]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ \ \ \ \ presid\ =\ np.abs(tmp)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ \ \ \ \ inner\_iter\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00793}00793\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{'legacy'},\ \textcolor{stringliteral}{'pr\_norm'}):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ callback(presid\ /\ bnrm2)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00796}00796\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Legacy\ behavior}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00797}00797\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ ==\ \textcolor{stringliteral}{'legacy'}\ \textcolor{keywordflow}{and}\ inner\_iter\ ==\ maxiter:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ presid\ <=\ ptol\ \textcolor{keywordflow}{or}\ breakdown:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00801}00801\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Solve\ h(col,\ col)\ upper\ triangular\ system\ and\ allow\ pseudo-\/solve}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ singular\ cases\ as\ in\ (but\ without\ the\ f2py\ copies):}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ y\ =\ trsv(h[:col+1,\ :col+1].T,\ S[:col+1])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00805}00805\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ h[col,\ col]\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ \ \ \ \ S[col]\ =\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00808}00808\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ y\ =\ np.zeros([col+1],\ dtype=x.dtype)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ y[:]\ =\ S[:col+1]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k\ \textcolor{keywordflow}{in}\ range(col,\ 0,\ -\/1):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00812}00812\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y[k]\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ y[k]\ /=\ h[k,\ k]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00814}00814\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ tmp\ =\ y[k]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00815}00815\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ y[:k]\ -\/=\ tmp*h[k,\ :k]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ y[0]\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ \ \ \ \ y[0]\ /=\ h[0,\ 0]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00818}00818\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ x\ +=\ y\ @\ v[:col+1,\ :]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00820}00820\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ r\ =\ b\ -\/\ matvec(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ rnorm\ =\ np.linalg.norm(r)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00823}00823\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Legacy\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ ==\ \textcolor{stringliteral}{'legacy'}\ \textcolor{keywordflow}{and}\ inner\_iter\ ==\ maxiter:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00826}00826\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0\ \textcolor{keywordflow}{if}\ rnorm\ <=\ atol\ \textcolor{keywordflow}{else}\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00827}00827\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback\_type\ ==\ \textcolor{stringliteral}{'x'}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00830}00830\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rnorm\ <=\ atol:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ breakdown:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Reached\ breakdown\ (=\ exact\ solution),\ but\ the\ external}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00835}00835\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ tolerance\ check\ failed.\ Bail\ out\ with\ failure.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00836}00836\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ presid\ <=\ ptol:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00838}00838\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Inner\ loop\ passed\ but\ outer\ didn't}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00839}00839\ \ \ \ \ \ \ \ \ \ \ \ \ ptol\_max\_factor\ =\ max(eps,\ 0.25\ *\ ptol\_max\_factor)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \ \ \ \ ptol\_max\_factor\ =\ min(1.0,\ 1.5\ *\ ptol\_max\_factor)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00842}00842\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00843}00843\ \ \ \ \ \ \ \ \ ptol\ =\ presid\ *\ min(ptol\_max\_factor,\ atol\ /\ rnorm)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00844}00844\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00845}00845\ \ \ \ \ info\ =\ 0\ \textcolor{keywordflow}{if}\ (rnorm\ <=\ atol)\ \textcolor{keywordflow}{else}\ maxiter}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00846}00846\ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ info}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00847}00847\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00848}00848\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00849}00849\ \textcolor{keyword}{def\ }qmr(A,\ b,\ x0=None,\ *,\ rtol=1e-\/5,\ atol=0.,\ maxiter=None,\ M1=None,\ M2=None,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00850}00850\ \ \ \ \ \ \ \ \ callback=None):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00851}00851\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00852}00852\ \textcolor{stringliteral}{\ \ \ \ Solve\ \`{}\`{}Ax\ =\ b\`{}\`{}\ with\ the\ Quasi-\/Minimal\ Residual\ method.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00853}00853\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00854}00854\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00855}00855\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00856}00856\ \textcolor{stringliteral}{\ \ \ \ A\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00857}00857\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ real-\/valued\ N-\/by-\/N\ matrix\ of\ the\ linear\ system.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00858}00858\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Alternatively,\ \`{}\`{}A\`{}\`{}\ can\ be\ a\ linear\ operator\ which\ can}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00859}00859\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ produce\ \`{}\`{}Ax\`{}\`{}\ and\ \`{}\`{}A\string^T\ x\`{}\`{}\ using,\ e.g.,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00860}00860\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}scipy.sparse.linalg.LinearOperator\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00861}00861\ \textcolor{stringliteral}{\ \ \ \ b\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00862}00862\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ hand\ side\ of\ the\ linear\ system.\ Has\ shape\ (N,)\ or\ (N,1).}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00863}00863\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00864}00864\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Starting\ guess\ for\ the\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00865}00865\ \textcolor{stringliteral}{\ \ \ \ atol,\ rtol\ :\ float,\ optional}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00866}00866\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Parameters\ for\ the\ convergence\ test.\ For\ convergence,}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00867}00867\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}norm(b\ -\/\ A\ @\ x)\ <=\ max(rtol*norm(b),\ atol)\`{}\`{}\ should\ be\ satisfied.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00868}00868\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ default\ is\ \`{}\`{}atol=0.\`{}\`{}\ and\ \`{}\`{}rtol=1e-\/5\`{}\`{}.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00869}00869\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00870}00870\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Maximum\ number\ of\ iterations.\ \ Iteration\ will\ stop\ after\ maxiter}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00871}00871\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ steps\ even\ if\ the\ specified\ tolerance\ has\ not\ been\ achieved.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00872}00872\ \textcolor{stringliteral}{\ \ \ \ M1\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00873}00873\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Left\ preconditioner\ for\ A.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00874}00874\ \textcolor{stringliteral}{\ \ \ \ M2\ :\ \{sparse\ array,\ ndarray,\ LinearOperator\}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00875}00875\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Right\ preconditioner\ for\ A.\ Used\ together\ with\ the\ left}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00876}00876\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ preconditioner\ M1.\ \ The\ matrix\ M1@A@M2\ should\ have\ better}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00877}00877\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ conditioned\ than\ A\ alone.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00878}00878\ \textcolor{stringliteral}{\ \ \ \ callback\ :\ function}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00879}00879\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ User-\/supplied\ function\ to\ call\ after\ each\ iteration.\ \ It\ is\ called}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00880}00880\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ as\ callback(xk),\ where\ xk\ is\ the\ current\ solution\ vector.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00881}00881\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00882}00882\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00883}00883\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00884}00884\ \textcolor{stringliteral}{\ \ \ \ x\ :\ ndarray}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00885}00885\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ converged\ solution.}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00886}00886\ \textcolor{stringliteral}{\ \ \ \ info\ :\ integer}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00887}00887\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Provides\ convergence\ information:}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00888}00888\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 0\ \ :\ successful\ exit}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00889}00889\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >0\ :\ convergence\ to\ tolerance\ not\ achieved,\ number\ of\ iterations}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00890}00890\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ <0\ :\ parameter\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00891}00891\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00892}00892\ \textcolor{stringliteral}{\ \ \ \ See\ Also}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00893}00893\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00894}00894\ \textcolor{stringliteral}{\ \ \ \ LinearOperator}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00895}00895\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00896}00896\ \textcolor{stringliteral}{\ \ \ \ Examples}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00897}00897\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00898}00898\ \textcolor{stringliteral}{\ \ \ \ >>>\ import\ numpy\ as\ np}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00899}00899\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse\ import\ csc\_array}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00900}00900\ \textcolor{stringliteral}{\ \ \ \ >>>\ from\ scipy.sparse.linalg\ import\ qmr}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00901}00901\ \textcolor{stringliteral}{\ \ \ \ >>>\ A\ =\ csc\_array([[3.,\ 2.,\ 0.],\ [1.,\ -\/1.,\ 0.],\ [0.,\ 5.,\ 1.]])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00902}00902\ \textcolor{stringliteral}{\ \ \ \ >>>\ b\ =\ np.array([2.,\ 4.,\ -\/1.])}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00903}00903\ \textcolor{stringliteral}{\ \ \ \ >>>\ x,\ exitCode\ =\ qmr(A,\ b,\ atol=1e-\/5)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00904}00904\ \textcolor{stringliteral}{\ \ \ \ >>>\ print(exitCode)\ \ \ \ \ \ \ \ \ \ \ \ \#\ 0\ indicates\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00905}00905\ \textcolor{stringliteral}{\ \ \ \ 0}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00906}00906\ \textcolor{stringliteral}{\ \ \ \ >>>\ np.allclose(A.dot(x),\ b)}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00907}00907\ \textcolor{stringliteral}{\ \ \ \ True}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00908}00908\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00909}00909\ \ \ \ \ A\_\ =\ A}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00910}00910\ \ \ \ \ A,\ M,\ x,\ b\ =\ make\_system(A,\ \textcolor{keywordtype}{None},\ x0,\ b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00911}00911\ \ \ \ \ bnrm2\ =\ np.linalg.norm(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00912}00912\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00913}00913\ \ \ \ \ atol,\ \_\ =\ \_get\_atol\_rtol(\textcolor{stringliteral}{'qmr'},\ bnrm2,\ atol,\ rtol)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00914}00914\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00915}00915\ \ \ \ \ \textcolor{keywordflow}{if}\ bnrm2\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00916}00916\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00917}00917\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00918}00918\ \ \ \ \ \textcolor{keywordflow}{if}\ M1\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ M2\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(A\_,\ \textcolor{stringliteral}{'psolve'}):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00920}00920\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }left\_psolve(b):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ A\_.psolve(b,\ \textcolor{stringliteral}{'left'})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00922}00922\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }right\_psolve(b):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ A\_.psolve(b,\ \textcolor{stringliteral}{'right'})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00925}00925\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }left\_rpsolve(b):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00927}00927\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ A\_.rpsolve(b,\ \textcolor{stringliteral}{'left'})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00928}00928\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00929}00929\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }right\_rpsolve(b):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00930}00930\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ A\_.rpsolve(b,\ \textcolor{stringliteral}{'right'})}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00931}00931\ \ \ \ \ \ \ \ \ \ \ \ \ M1\ =\ LinearOperator(A.shape,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ matvec=left\_psolve,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rmatvec=left\_rpsolve)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ M2\ =\ LinearOperator(A.shape,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ matvec=right\_psolve,}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rmatvec=right\_rpsolve)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00937}00937\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }id(b):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ b}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ \ \ \ \ M1\ =\ LinearOperator(A.shape,\ matvec=id,\ rmatvec=id)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ M2\ =\ LinearOperator(A.shape,\ matvec=id,\ rmatvec=id)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00942}00942\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00943}00943\ \ \ \ \ n\ =\ len(b)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00944}00944\ \ \ \ \ \textcolor{keywordflow}{if}\ maxiter\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00945}00945\ \ \ \ \ \ \ \ \ maxiter\ =\ n*10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00946}00946\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00947}00947\ \ \ \ \ dotprod\ =\ np.vdot\ \textcolor{keywordflow}{if}\ np.iscomplexobj(x)\ \textcolor{keywordflow}{else}\ np.dot}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00948}00948\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00949}00949\ \ \ \ \ rhotol\ =\ np.finfo(x.dtype.char).eps}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00950}00950\ \ \ \ \ betatol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00951}00951\ \ \ \ \ gammatol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00952}00952\ \ \ \ \ deltatol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00953}00953\ \ \ \ \ epsilontol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00954}00954\ \ \ \ \ xitol\ =\ rhotol}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00955}00955\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00956}00956\ \ \ \ \ r\ =\ b\ -\/\ A.matvec(x)\ \textcolor{keywordflow}{if}\ x.any()\ \textcolor{keywordflow}{else}\ b.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00957}00957\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00958}00958\ \ \ \ \ vtilde\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00959}00959\ \ \ \ \ y\ =\ M1.matvec(vtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00960}00960\ \ \ \ \ rho\ =\ np.linalg.norm(y)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00961}00961\ \ \ \ \ wtilde\ =\ r.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00962}00962\ \ \ \ \ z\ =\ M2.rmatvec(wtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00963}00963\ \ \ \ \ xi\ =\ np.linalg.norm(z)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00964}00964\ \ \ \ \ gamma,\ eta,\ theta\ =\ 1,\ -\/1,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00965}00965\ \ \ \ \ v\ =\ np.empty\_like(vtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00966}00966\ \ \ \ \ w\ =\ np.empty\_like(wtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00967}00967\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00968}00968\ \ \ \ \ \textcolor{comment}{\#\ Dummy\ values\ to\ initialize\ vars,\ silence\ linter\ warnings}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00969}00969\ \ \ \ \ epsilon,\ q,\ d,\ p,\ s\ =\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00970}00970\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00971}00971\ \ \ \ \ \textcolor{keywordflow}{for}\ iteration\ \textcolor{keywordflow}{in}\ range(maxiter):}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00972}00972\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.linalg.norm(r)\ <\ atol:\ \ \textcolor{comment}{\#\ Are\ we\ done?}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00973}00973\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ 0}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00974}00974\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(rho)\ <\ rhotol:\ \ \textcolor{comment}{\#\ rho\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00975}00975\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/10}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00976}00976\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(xi)\ <\ xitol:\ \ \textcolor{comment}{\#\ xi\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00977}00977\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/15}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00978}00978\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00979}00979\ \ \ \ \ \ \ \ \ v[:]\ =\ vtilde[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00980}00980\ \ \ \ \ \ \ \ \ v\ *=\ (1\ /\ rho)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00981}00981\ \ \ \ \ \ \ \ \ y\ *=\ (1\ /\ rho)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00982}00982\ \ \ \ \ \ \ \ \ w[:]\ =\ wtilde[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00983}00983\ \ \ \ \ \ \ \ \ w\ *=\ (1\ /\ xi)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00984}00984\ \ \ \ \ \ \ \ \ z\ *=\ (1\ /\ xi)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00985}00985\ \ \ \ \ \ \ \ \ delta\ =\ dotprod(z,\ y)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00986}00986\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00987}00987\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(delta)\ <\ deltatol:\ \ \textcolor{comment}{\#\ delta\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00988}00988\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/13}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00989}00989\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00990}00990\ \ \ \ \ \ \ \ \ ytilde\ =\ M2.matvec(y)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00991}00991\ \ \ \ \ \ \ \ \ ztilde\ =\ M1.rmatvec(z)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00992}00992\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00993}00993\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00994}00994\ \ \ \ \ \ \ \ \ \ \ \ \ ytilde\ -\/=\ (xi\ *\ delta\ /\ epsilon)\ *\ p}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00995}00995\ \ \ \ \ \ \ \ \ \ \ \ \ p[:]\ =\ ytilde[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00996}00996\ \ \ \ \ \ \ \ \ \ \ \ \ ztilde\ -\/=\ (rho\ *\ (delta\ /\ epsilon).conj())\ *\ q}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00997}00997\ \ \ \ \ \ \ \ \ \ \ \ \ q[:]\ =\ ztilde[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00998}00998\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ First\ spin}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l00999}00999\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ ytilde.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01000}01000\ \ \ \ \ \ \ \ \ \ \ \ \ q\ =\ ztilde.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01001}01001\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01002}01002\ \ \ \ \ \ \ \ \ ptilde\ =\ A.matvec(p)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01003}01003\ \ \ \ \ \ \ \ \ epsilon\ =\ dotprod(q,\ ptilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01004}01004\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(epsilon)\ <\ epsilontol:\ \ \textcolor{comment}{\#\ epsilon\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01005}01005\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/14}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01006}01006\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01007}01007\ \ \ \ \ \ \ \ \ beta\ =\ epsilon\ /\ delta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01008}01008\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(beta)\ <\ betatol:\ \ \textcolor{comment}{\#\ beta\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01009}01009\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/11}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01010}01010\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01011}01011\ \ \ \ \ \ \ \ \ vtilde[:]\ =\ ptilde[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01012}01012\ \ \ \ \ \ \ \ \ vtilde\ -\/=\ beta*v}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01013}01013\ \ \ \ \ \ \ \ \ y\ =\ M1.matvec(vtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01014}01014\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01015}01015\ \ \ \ \ \ \ \ \ rho\_prev\ =\ rho}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01016}01016\ \ \ \ \ \ \ \ \ rho\ =\ np.linalg.norm(y)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01017}01017\ \ \ \ \ \ \ \ \ wtilde[:]\ =\ w[:]}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01018}01018\ \ \ \ \ \ \ \ \ wtilde\ *=\ -\/\ beta.conj()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01019}01019\ \ \ \ \ \ \ \ \ wtilde\ +=\ A.rmatvec(q)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01020}01020\ \ \ \ \ \ \ \ \ z\ =\ M2.rmatvec(wtilde)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01021}01021\ \ \ \ \ \ \ \ \ xi\ =\ np.linalg.norm(z)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01022}01022\ \ \ \ \ \ \ \ \ gamma\_prev\ =\ gamma}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01023}01023\ \ \ \ \ \ \ \ \ theta\_prev\ =\ theta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01024}01024\ \ \ \ \ \ \ \ \ theta\ =\ rho\ /\ (gamma\_prev\ *\ np.abs(beta))}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01025}01025\ \ \ \ \ \ \ \ \ gamma\ =\ 1\ /\ np.sqrt(1\ +\ theta**2)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01026}01026\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01027}01027\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ np.abs(gamma)\ <\ gammatol:\ \ \textcolor{comment}{\#\ gamma\ breakdown}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01028}01028\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ -\/12}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01029}01029\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01030}01030\ \ \ \ \ \ \ \ \ eta\ *=\ -\/(rho\_prev\ /\ beta)\ *\ (gamma\ /\ gamma\_prev)**2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01031}01031\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01032}01032\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ iteration\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01033}01033\ \ \ \ \ \ \ \ \ \ \ \ \ d\ *=\ (theta\_prev\ *\ gamma)\ **\ 2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01034}01034\ \ \ \ \ \ \ \ \ \ \ \ \ d\ +=\ eta*p}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01035}01035\ \ \ \ \ \ \ \ \ \ \ \ \ s\ *=\ (theta\_prev\ *\ gamma)\ **\ 2}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01036}01036\ \ \ \ \ \ \ \ \ \ \ \ \ s\ +=\ eta*ptilde}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01037}01037\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01038}01038\ \ \ \ \ \ \ \ \ \ \ \ \ d\ =\ p.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01039}01039\ \ \ \ \ \ \ \ \ \ \ \ \ d\ *=\ eta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01040}01040\ \ \ \ \ \ \ \ \ \ \ \ \ s\ =\ ptilde.copy()}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01041}01041\ \ \ \ \ \ \ \ \ \ \ \ \ s\ *=\ eta}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01042}01042\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01043}01043\ \ \ \ \ \ \ \ \ x\ +=\ d}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01044}01044\ \ \ \ \ \ \ \ \ r\ -\/=\ s}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01045}01045\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01046}01046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ callback:}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01047}01047\ \ \ \ \ \ \ \ \ \ \ \ \ callback(x)}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01048}01048\ }
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01049}01049\ \ \ \ \ \textcolor{keywordflow}{else}:\ \ \textcolor{comment}{\#\ for\ loop\ exhausted}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01050}01050\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Return\ incomplete\ progress}}
+\DoxyCodeLine{\Hypertarget{iterative_8py_source_l01051}01051\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ x,\ maxiter}
+
+\end{DoxyCode}

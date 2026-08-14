@@ -1,0 +1,1405 @@
+\doxysection{connection.\+py}
+\hypertarget{redis_2asyncio_2connection_8py_source}{}\label{redis_2asyncio_2connection_8py_source}\index{venv/lib/python3.13/site-\/packages/redis/asyncio/connection.py@{venv/lib/python3.13/site-\/packages/redis/asyncio/connection.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00001}00001\ \textcolor{keyword}{import}\ asyncio}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00002}00002\ \textcolor{keyword}{import}\ copy}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00003}00003\ \textcolor{keyword}{import}\ enum}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00004}00004\ \textcolor{keyword}{import}\ inspect}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00005}00005\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00006}00006\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00007}00007\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00008}00008\ \textcolor{keyword}{import}\ weakref}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00009}00009\ \textcolor{keyword}{from}\ abc\ \textcolor{keyword}{import}\ abstractmethod}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00010}00010\ \textcolor{keyword}{from}\ itertools\ \textcolor{keyword}{import}\ chain}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00011}00011\ \textcolor{keyword}{from}\ types\ \textcolor{keyword}{import}\ MappingProxyType}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00012}00012\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00013}00013\ \ \ \ \ Any,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00014}00014\ \ \ \ \ Callable,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00015}00015\ \ \ \ \ Iterable,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00016}00016\ \ \ \ \ List,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00017}00017\ \ \ \ \ Mapping,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00018}00018\ \ \ \ \ Optional,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00019}00019\ \ \ \ \ Protocol,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00020}00020\ \ \ \ \ Set,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00021}00021\ \ \ \ \ Tuple,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00022}00022\ \ \ \ \ Type,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00023}00023\ \ \ \ \ TypedDict,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00024}00024\ \ \ \ \ TypeVar,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00025}00025\ \ \ \ \ Union,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00026}00026\ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00027}00027\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ ParseResult,\ parse\_qs,\ unquote,\ urlparse}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00029}00029\ \textcolor{keyword}{from}\ ..utils\ \textcolor{keyword}{import}\ SSL\_AVAILABLE}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00031}00031\ \textcolor{keywordflow}{if}\ SSL\_AVAILABLE:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{import}\ ssl}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00033}00033\ \ \ \ \ \textcolor{keyword}{from}\ ssl\ \textcolor{keyword}{import}\ SSLContext,\ TLSVersion,\ VerifyFlags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00034}00034\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00035}00035\ \ \ \ \ ssl\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00036}00036\ \ \ \ \ TLSVersion\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00037}00037\ \ \ \ \ SSLContext\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00038}00038\ \ \ \ \ VerifyFlags\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00040}00040\ \textcolor{keyword}{from}\ ..auth.token\ \textcolor{keyword}{import}\ TokenInterface}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00041}00041\ \textcolor{keyword}{from}\ ..event\ \textcolor{keyword}{import}\ AsyncAfterConnectionReleasedEvent,\ EventDispatcher}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00042}00042\ \textcolor{keyword}{from}\ ..utils\ \textcolor{keyword}{import}\ deprecated\_args,\ format\_error\_message}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00044}00044\ \textcolor{comment}{\#\ the\ functionality\ is\ available\ in\ 3.11.x\ but\ has\ a\ major\ issue\ before}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00045}00045\ \textcolor{comment}{\#\ 3.11.3.\ See\ https://github.com/redis/redis-\/py/issues/2633}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00046}00046\ \textcolor{keywordflow}{if}\ sys.version\_info\ >=\ (3,\ 11,\ 3):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00047}00047\ \ \ \ \ \textcolor{keyword}{from}\ asyncio\ \textcolor{keyword}{import}\ timeout\ \textcolor{keyword}{as}\ async\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00048}00048\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00049}00049\ \ \ \ \ \textcolor{keyword}{from}\ async\_timeout\ \textcolor{keyword}{import}\ timeout\ \textcolor{keyword}{as}\ async\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00051}00051\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1asyncio_1_1retry}{redis.asyncio.retry}}\ \textcolor{keyword}{import}\ Retry}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00052}00052\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1backoff}{redis.backoff}}\ \textcolor{keyword}{import}\ NoBackoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00053}00053\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1connection}{redis.connection}}\ \textcolor{keyword}{import}\ DEFAULT\_RESP\_VERSION}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00054}00054\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1credentials}{redis.credentials}}\ \textcolor{keyword}{import}\ CredentialProvider,\ UsernamePasswordCredentialProvider}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00055}00055\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1exceptions}{redis.exceptions}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00056}00056\ \ \ \ \ AuthenticationError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00057}00057\ \ \ \ \ AuthenticationWrongNumberOfArgsError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00058}00058\ \ \ \ \ ConnectionError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00059}00059\ \ \ \ \ DataError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00060}00060\ \ \ \ \ RedisError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00061}00061\ \ \ \ \ ResponseError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00062}00062\ \ \ \ \ TimeoutError,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00063}00063\ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00064}00064\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1typing}{redis.typing}}\ \textcolor{keyword}{import}\ EncodableT}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00065}00065\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceredis_1_1utils}{redis.utils}}\ \textcolor{keyword}{import}\ HIREDIS\_AVAILABLE,\ get\_lib\_version,\ str\_if\_bytes}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00066}00066\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00067}00067\ \textcolor{keyword}{from}\ ..\_parsers\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00068}00068\ \ \ \ \ BaseParser,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00069}00069\ \ \ \ \ Encoder,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00070}00070\ \ \ \ \ \_AsyncHiredisParser,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00071}00071\ \ \ \ \ \_AsyncRESP2Parser,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00072}00072\ \ \ \ \ \_AsyncRESP3Parser,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00073}00073\ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00075}00075\ SYM\_STAR\ =\ b\textcolor{stringliteral}{"{}*"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00076}00076\ SYM\_DOLLAR\ =\ b\textcolor{stringliteral}{"{}\$"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00077}00077\ SYM\_CRLF\ =\ b\textcolor{stringliteral}{"{}\(\backslash\)r\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00078}00078\ SYM\_LF\ =\ b\textcolor{stringliteral}{"{}\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00079}00079\ SYM\_EMPTY\ =\ b\textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00082}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1___sentinel}{00082}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1___sentinel}{\_Sentinel}}(enum.Enum):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00083}00083\ \ \ \ \ sentinel\ =\ object()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00084}00084\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00086}00086\ SENTINEL\ =\ \_Sentinel.sentinel}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00089}00089\ DefaultParser:\ Type[Union[\_AsyncRESP2Parser,\ \_AsyncRESP3Parser,\ \_AsyncHiredisParser]]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00090}00090\ \textcolor{keywordflow}{if}\ HIREDIS\_AVAILABLE:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00091}00091\ \ \ \ \ DefaultParser\ =\ \_AsyncHiredisParser}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00092}00092\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00093}00093\ \ \ \ \ DefaultParser\ =\ \_AsyncRESP2Parser}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00096}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connect_callback_protocol}{00096}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connect_callback_protocol}{ConnectCallbackProtocol}}(Protocol):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00097}00097\ \ \ \ \ \textcolor{keyword}{def\ }\_\_call\_\_(self,\ connection:\ \textcolor{stringliteral}{"{}AbstractConnection"{}}):\ ...}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00099}00099\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00100}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_async_connect_callback_protocol}{00100}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_async_connect_callback_protocol}{AsyncConnectCallbackProtocol}}(Protocol):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00101}00101\ \ \ \ \ \textcolor{keyword}{async\ def\ }\_\_call\_\_(self,\ connection:\ \textcolor{stringliteral}{"{}AbstractConnection"{}}):\ ...}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00104}00104\ ConnectCallbackT\ =\ Union[ConnectCallbackProtocol,\ AsyncConnectCallbackProtocol]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00105}00105\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00106}00106\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00107}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection}{00107}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection}{AbstractConnection}}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00108}00108\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Manages\ communication\ to\ and\ from\ a\ Redis\ server"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00109}00109\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00110}00110\ \textcolor{stringliteral}{\ \ \ \ \_\_slots\_\_\ =\ (}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}db"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}username"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}client\_name"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00114}00114\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}lib\_name"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}lib\_version"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}credential\_provider"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00117}00117\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}password"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00118}00118\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}socket\_timeout"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00119}00119\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}socket\_connect\_timeout"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}redis\_connect\_func"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}retry\_on\_timeout"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}retry\_on\_error"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}health\_check\_interval"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}next\_health\_check"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}last\_active\_at"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00126}00126\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}encoder"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00127}00127\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}ssl\_context"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00128}00128\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}protocol"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00129}00129\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_reader"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00130}00130\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_writer"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_parser"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_connect\_callbacks"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00133}00133\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_buffer\_cutoff"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00134}00134\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_lock"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00135}00135\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_socket\_read\_size"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00136}00136\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}\_\_dict\_\_"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00137}00137\ \textcolor{stringliteral}{\ \ \ \ )}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00138}00138\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00139}00139\ \textcolor{stringliteral}{\ \ \ \ def\ \_\_init\_\_(}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00141}00141\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ *,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ db:\ Union[str,\ int]\ =\ 0,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ password:\ Optional[str]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ socket\_timeout:\ Optional[float]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00145}00145\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ socket\_connect\_timeout:\ Optional[float]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ retry\_on\_timeout:\ bool\ =\ False,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ retry\_on\_error:\ Union[list,\ \_Sentinel]\ =\ SENTINEL,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ encoding:\ str\ =\ "{}utf-\/8"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00149}00149\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ encoding\_errors:\ str\ =\ "{}strict"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ decode\_responses:\ bool\ =\ False,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00151}00151\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ parser\_class:\ Type[BaseParser]\ =\ DefaultParser,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ socket\_read\_size:\ int\ =\ 65536,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ health\_check\_interval:\ float\ =\ 0,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ client\_name:\ Optional[str]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ lib\_name:\ Optional[str]\ =\ "{}redis-\/py"{},}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00156}00156\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ lib\_version:\ Optional[str]\ =\ get\_lib\_version(),}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00157}00157\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ username:\ Optional[str]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00158}00158\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ retry:\ Optional[Retry]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ redis\_connect\_func:\ Optional[ConnectCallbackT]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ encoder\_class:\ Type[Encoder]\ =\ Encoder,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00161}00161\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ credential\_provider:\ Optional[CredentialProvider]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ protocol:\ Optional[int]\ =\ 2,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ event\_dispatcher:\ Optional[EventDispatcher]\ =\ None,}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ ):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ (username\ or\ password)\ and\ credential\_provider\ is\ not\ None:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ raise\ DataError(}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00167}00167\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}'username'\ and\ 'password'\ cannot\ be\ passed\ along\ with\ 'credential\_"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00168}00168\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}provider'.\ Please\ provide\ only\ one\ of\ the\ following\ arguments:\ \(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00169}00169\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}1.\ 'password'\ and\ (optional)\ 'username'\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}2.\ 'credential\_provider'"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ )}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ event\_dispatcher\ is\ None:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.\_event\_dispatcher\ =\ EventDispatcher()}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00174}00174\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ else:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.\_event\_dispatcher\ =\ event\_dispatcher}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.db\ =\ db}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.client\_name\ =\ client\_name}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.lib\_name\ =\ lib\_name}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.lib\_version\ =\ lib\_version}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.credential\_provider\ =\ credential\_provider}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.password\ =\ password}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.username\ =\ username}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00183}00183\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.socket\_timeout\ =\ socket\_timeout}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ socket\_connect\_timeout\ is\ None:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ socket\_connect\_timeout\ =\ socket\_timeout}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00186}00186\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.socket\_connect\_timeout\ =\ socket\_connect\_timeout}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.retry\_on\_timeout\ =\ retry\_on\_timeout}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ retry\_on\_error\ is\ SENTINEL:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00189}00189\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ retry\_on\_error\ =\ []}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ retry\_on\_timeout:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ retry\_on\_error.append(TimeoutError)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ retry\_on\_error.append(socket.timeout)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ retry\_on\_error.append(asyncio.TimeoutError)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.retry\_on\_error\ =\ retry\_on\_error}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ retry\ or\ retry\_on\_error:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ if\ not\ retry:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.retry\ =\ Retry(NoBackoff(),\ 1)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ else:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ deep-\/copy\ the\ Retry\ object\ as\ it\ is\ mutable}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00200}00200\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.retry\ =\ copy.deepcopy(retry)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00201}00201\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \#\ Update\ the\ retry's\ supported\ errors\ with\ the\ specified\ errors}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00202}00202\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.retry.update\_supported\_errors(retry\_on\_error)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00203}00203\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ else:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00204}00204\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.retry\ =\ Retry(NoBackoff(),\ 0)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00205}00205\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.health\_check\_interval\ =\ health\_check\_interval}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00206}00206\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.next\_health\_check:\ float\ =\ -\/1}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00207}00207\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.encoder\ =\ encoder\_class(encoding,\ encoding\_errors,\ decode\_responses)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00208}00208\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.redis\_connect\_func\ =\ redis\_connect\_func}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00209}00209\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_reader:\ Optional[asyncio.StreamReader]\ =\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00210}00210\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_writer:\ Optional[asyncio.StreamWriter]\ =\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00211}00211\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_socket\_read\_size\ =\ socket\_read\_size}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.set\_parser(parser\_class)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00213}00213\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_connect\_callbacks:\ List[weakref.WeakMethod[ConnectCallbackT]]\ =\ []}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_buffer\_cutoff\ =\ 6000}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_re\_auth\_token:\ Optional[TokenInterface]\ =\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00216}00216\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ self.\_should\_reconnect\ =\ False}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00217}00217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ try:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ p\ =\ int(protocol)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ except\ TypeError:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ p\ =\ DEFAULT\_RESP\_VERSION}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ except\ ValueError:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}protocol\ must\ be\ an\ integer"{})}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ finally:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ if\ p\ <\ 2\ or\ p\ >\ 3:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}protocol\ must\ be\ either\ 2\ or\ 3"{})}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00227}00227\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.protocol\ =\ protocol}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00228}00228\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00229}00229\ \textcolor{stringliteral}{\ \ \ \ def\ \_\_del\_\_(self,\ \_warnings:\ Any\ =\ warnings):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00230}00230\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \#\ For\ some\ reason,\ the\ individual\ streams\ don't\ get\ properly\ garbage}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \#\ collected\ and\ therefore\ produce\ no\ resource\ warnings.\ \ We\ add\ one}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \#\ here,\ in\ the\ same\ style\ as\ those\ from\ the\ stdlib.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ if\ getattr(self,\ "{}\_writer"{},\ None):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \_warnings.warn(}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f"{}unclosed\ Connection\ \{self!r\}"{},\ ResourceWarning,\ source=self}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ )}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00237}00237\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00238}00238\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ try:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ asyncio.get\_running\_loop()}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_close()}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00241}00241\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ except\ RuntimeError:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ No\ actions\ been\ taken\ if\ pool\ already\ closed.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pass}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00244}00244\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00245}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a127002a39e56b9772856d9672fc70921}{00245}}\ \textcolor{stringliteral}{\ \ \ \ def\ \_close(self):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ Internal\ method\ to\ silently\ close\ the\ connection\ without\ waiting}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ if\ self.\_writer:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_writer.close()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_writer\ =\ self.\_reader\ =\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00253}00253\ \ \ \ \ def\ \_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ repr\_args\ =\ "{},"{}.join((f"{}\{k\}=\{v\}"{}\ for\ k,\ v\ in\ self.repr\_pieces()))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ return\ f"{}<\{self.\_\_class\_\_.\_\_module\_\_\}.\{self.\_\_class\_\_.\_\_name\_\_\}(\{repr\_args\})>"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00256}00256\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00257}00257\ \ \ \ \ @abstractmethod}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00258}00258\ \ \ \ \ def\ repr\_pieces(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00260}00260\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00261}00261\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00262}00262\ \ \ \ \ def\ is\_connected(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ return\ self.\_reader\ is\ not\ None\ and\ self.\_writer\ is\ not\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00264}00264\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00265}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a4a0817d27b519a8fadff774b41102e74}{00265}}\ \ \ \ \ def\ register\_connect\_callback(self,\ callback):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ Register\ a\ callback\ to\ be\ called\ when\ the\ connection\ is\ established\ either}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ initially\ or\ reconnected.\ \ This\ allows\ listeners\ to\ issue\ commands\ that}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ are\ ephemeral\ to\ the\ connection,\ for\ example\ pub/sub\ subscription\ or}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ key\ tracking.\ \ The\ callback\ must\ be\ a\ \_method\_\ and\ will\ be\ kept\ as}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ a\ weak\ reference.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ wm\ =\ weakref.WeakMethod(callback)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ if\ wm\ not\ in\ self.\_connect\_callbacks:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_connect\_callbacks.append(wm)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00277}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a5ebb65ad5167e90ad52bd2c5b1109931}{00277}}\ \ \ \ \ def\ deregister\_connect\_callback(self,\ callback):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ De-\/register\ a\ previously\ registered\ callback.\ \ It\ will\ no-\/longer\ receive}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ notifications\ on\ connection\ events.\ \ Calling\ this\ is\ not\ required\ when\ the}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ listener\ goes\ away,\ since\ the\ callbacks\ are\ kept\ as\ weak\ methods.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_connect\_callbacks.remove(weakref.WeakMethod(callback))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ except\ ValueError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00287}00287\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00288}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_af36280bef95ea065c8e6b42c4a143c51}{00288}}\ \ \ \ \ def\ set\_parser(self,\ parser\_class:\ Type[BaseParser])\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ Creates\ a\ new\ instance\ of\ parser\_class\ with\ socket\ size:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \_socket\_read\_size\ and\ assigns\ it\ to\ the\ parser\ for\ the\ connection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ :param\ parser\_class:\ The\ required\ parser\ class}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ self.\_parser\ =\ parser\_class(socket\_read\_size=self.\_socket\_read\_size)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00295}00295\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00296}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a925e51a201df28247767810077928994}{00296}}\ \ \ \ \ async\ def\ connect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ "{}"{}"{}Connects\ to\ the\ Redis\ server\ if\ not\ already\ connected"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ await\ self.connect\_check\_health(check\_health=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00300}00300\ \ \ \ \ async\ def\ connect\_check\_health(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ self,\ check\_health:\ bool\ =\ True,\ retry\_socket\_connect:\ bool\ =\ True}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00302}00302\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ if\ self.is\_connected:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ return}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ if\ retry\_socket\_connect:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.retry.call\_with\_retry(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lambda:\ self.\_connect(),\ lambda\ error:\ self.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\_connect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ except\ asyncio.CancelledError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ \ \#\ in\ 3.7\ and\ earlier,\ this\ is\ an\ Exception,\ not\ BaseException}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ except\ (socket.timeout,\ asyncio.TimeoutError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ TimeoutError("{}Timeout\ connecting\ to\ server"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ except\ OSError\ as\ e:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError(self.\_error\_message(e))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ except\ Exception\ as\ exc:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError(exc)\ from\ exc}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00320}00320\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ if\ not\ self.redis\_connect\_func:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ Use\ the\ default\ on\_connect\ function}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.on\_connect\_check\_health(check\_health=check\_health)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ Use\ the\ passed\ function\ redis\_connect\_func}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.redis\_connect\_func(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ asyncio.iscoroutinefunction(self.redis\_connect\_func)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ else\ self.redis\_connect\_func(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ except\ RedisError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ clean\ up\ after\ any\ error\ in\ on\_connect}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00336}00336\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \#\ run\ any\ user\ callbacks.\ right\ now\ the\ only\ internal\ callback}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \#\ is\ for\ pubsub\ channel/pattern\ resubscription}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \#\ first,\ remove\ any\ dead\ weakrefs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ self.\_connect\_callbacks\ =\ [ref\ for\ ref\ in\ self.\_connect\_callbacks\ if\ ref()]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ for\ ref\ in\ self.\_connect\_callbacks:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ callback\ =\ ref()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ task\ =\ callback(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ if\ task\ and\ inspect.isawaitable(task):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ task}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00346}00346\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00347}00347\ \ \ \ \ def\ mark\_for\_reconnect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ self.\_should\_reconnect\ =\ True}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00349}00349\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00350}00350\ \ \ \ \ def\ should\_reconnect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ return\ self.\_should\_reconnect}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00353}00353\ \ \ \ \ @abstractmethod}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00354}00354\ \ \ \ \ async\ def\ \_connect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00356}00356\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00357}00357\ \ \ \ \ @abstractmethod}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00358}00358\ \ \ \ \ def\ \_host\_error(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00360}00360\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00361}00361\ \ \ \ \ def\ \_error\_message(self,\ exception:\ BaseException)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ return\ format\_error\_message(self.\_host\_error(),\ exception)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00364}00364\ \ \ \ \ def\ get\_protocol(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ return\ self.protocol}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00367}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_ac6332dd0d0a4e818ea73dea25deca2cb}{00367}}\ \ \ \ \ async\ def\ on\_connect(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ "{}"{}"{}Initialize\ the\ connection,\ authenticate\ and\ select\ a\ database"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ await\ self.on\_connect\_check\_health(check\_health=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00370}00370\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00371}00371\ \ \ \ \ async\ def\ on\_connect\_check\_health(self,\ check\_health:\ bool\ =\ True)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ self.\_parser.on\_connect(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ parser\ =\ self.\_parser}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00374}00374\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ auth\_args\ =\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \#\ if\ credential\ provider\ or\ username\ and/or\ password\ are\ set,\ authenticate}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ if\ self.credential\_provider\ or\ (self.username\ or\ self.password):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ cred\_provider\ =\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.credential\_provider}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ or\ UsernamePasswordCredentialProvider(self.username,\ self.password)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ auth\_args\ =\ await\ cred\_provider.get\_credentials\_async()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00383}00383\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ if\ resp\ version\ is\ specified\ and\ we\ have\ auth\ args,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ we\ need\ to\ send\ them\ via\ HELLO}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ if\ auth\_args\ and\ self.protocol\ not\ in\ [2,\ "{}2"{}]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ if\ isinstance(self.\_parser,\ \_AsyncRESP2Parser):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.set\_parser(\_AsyncRESP3Parser)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ update\ cluster\ exception\ classes}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_parser.EXCEPTION\_CLASSES\ =\ parser.EXCEPTION\_CLASSES}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_parser.on\_connect(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ if\ len(auth\_args)\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ auth\_args\ =\ ["{}default"{},\ auth\_args[0]]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ avoid\ checking\ health\ here\ -\/-\/\ PING\ will\ fail\ if\ we\ try}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ to\ check\ the\ health\ prior\ to\ the\ AUTH}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}HELLO"{},\ self.protocol,\ "{}AUTH"{},\ *auth\_args,\ check\_health=False}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ if\ response.get(b"{}proto"{})\ !=\ int(self.protocol)\ and\ response.get(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}proto"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ )\ !=\ int(self.protocol):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Invalid\ RESP\ version"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \#\ avoid\ checking\ health\ here\ -\/-\/\ PING\ will\ fail\ if\ we\ try}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \#\ to\ check\ the\ health\ prior\ to\ the\ AUTH}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ elif\ auth\_args:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command("{}AUTH"{},\ *auth\_args,\ check\_health=False)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00408}00408\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ auth\_response\ =\ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ except\ AuthenticationWrongNumberOfArgsError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ a\ username\ and\ password\ were\ specified\ but\ the\ Redis}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ server\ seems\ to\ be\ <\ 6.0.0\ which\ expects\ a\ single\ password}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ arg.\ retry\ auth\ with\ just\ the\ password.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ https://github.com/andymccurdy/redis-\/py/issues/1274}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command("{}AUTH"{},\ auth\_args[-\/1],\ check\_health=False)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ auth\_response\ =\ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00418}00418\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ if\ str\_if\_bytes(auth\_response)\ !=\ "{}OK"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ AuthenticationError("{}Invalid\ Username\ or\ Password"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00421}00421\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \#\ if\ resp\ version\ is\ specified,\ switch\ to\ it}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ elif\ self.protocol\ not\ in\ [2,\ "{}2"{}]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ if\ isinstance(self.\_parser,\ \_AsyncRESP2Parser):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.set\_parser(\_AsyncRESP3Parser)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ update\ cluster\ exception\ classes}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_parser.EXCEPTION\_CLASSES\ =\ parser.EXCEPTION\_CLASSES}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_parser.on\_connect(self)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command("{}HELLO"{},\ self.protocol,\ check\_health=check\_health)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ if\ response.get(b"{}proto"{})\ !=\ self.protocol\ and\ response.get(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ \ \ \ \ "{}proto"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ )\ !=\ self.protocol:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ \ \ \ \ raise\ ConnectionError("{}Invalid\ RESP\ version"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00435}00435\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \#\ if\ a\ client\_name\ is\ given,\ set\ it}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ if\ self.client\_name:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}CLIENT"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}SETNAME"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.client\_name,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ check\_health=check\_health,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ if\ str\_if\_bytes(await\ self.read\_response())\ !=\ "{}OK"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Error\ setting\ client\ name"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \#\ set\ the\ library\ name\ and\ version,\ pipeline\ for\ lower\ startup\ latency}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ if\ self.lib\_name:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}CLIENT"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}SETINFO"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}LIB-\/NAME"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.lib\_name,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ check\_health=check\_health,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ if\ self.lib\_version:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}CLIENT"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}SETINFO"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}LIB-\/VER"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.lib\_version,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ check\_health=check\_health,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \#\ if\ a\ database\ is\ specified,\ switch\ to\ it.\ Also\ pipeline\ this}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ if\ self.db:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command("{}SELECT"{},\ self.db,\ check\_health=check\_health)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00467}00467\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \#\ read\ responses\ from\ pipeline}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ for\ \_\ in\ (sent\ for\ sent\ in\ (self.lib\_name,\ self.lib\_version)\ if\ sent):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ except\ ResponseError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00474}00474\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ if\ self.db:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \ \ \ \ if\ str\_if\_bytes(await\ self.read\_response())\ !=\ "{}OK"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Invalid\ Database"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00478}00478\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00479}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a7399722236f0ad21367f2265ad769475}{00479}}\ \ \ \ \ async\ def\ disconnect(self,\ nowait:\ bool\ =\ False)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ "{}"{}"{}Disconnects\ from\ the\ Redis\ serve\textcolor{stringliteral}{r"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00481}00481\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ try:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00482}00482\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(self.socket\_connect\_timeout):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00483}00483\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_parser.on\_disconnect()}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00484}00484\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ not\ self.is\_connected:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00485}00485\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ return}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00486}00486\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ try:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00487}00487\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_writer.close()\ \ \#\ type:\ ignore[union-\/attr]}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00488}00488\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ wait\ for\ close\ to\ finish,\ except\ when\ handling\ errors\ and}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00489}00489\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ forcefully\ disconnecting.}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00490}00490\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ not\ nowait:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\_writer.wait\_closed()\ \ \#\ type:\ ignore[union-\/attr]}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00492}00492\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ except\ OSError:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pass}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00494}00494\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ finally:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00495}00495\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_reader\ =\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00496}00496\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_writer\ =\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00497}00497\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ except\ asyncio.TimeoutError:}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00498}00498\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ raise\ TimeoutError(}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00499}00499\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f"{}Timed\ out\ closing\ connection\ after\ \{self.socket\_connect\_timeout\}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00500}00500\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ )\ from\ None}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00501}00501\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00502}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a18bb4938b18ef1b640d8aae60dcfab2c}{00502}}\ \textcolor{stringliteral}{\ \ \ \ async\ def\ \_send\_ping(self):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00503}00503\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}Send\ PING,\ expect\ PONG\ in\ return"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ await\ self.send\_command("{}PING"{},\ check\_health=False)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ if\ str\_if\_bytes(await\ self.read\_response())\ !=\ "{}PONG"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Bad\ response\ from\ PING\ health\ check"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00508}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a8d3051816ce9dfb83531aada059d5220}{00508}}\ \ \ \ \ async\ def\ \_ping\_failed(self,\ error):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ "{}"{}"{}Function\ to\ call\ when\ PING\ fails"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ await\ self.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00512}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_ac417f7994ecc0290f977787badd30c48}{00512}}\ \ \ \ \ async\ def\ check\_health(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ "{}"{}"{}Check\ the\ health\ of\ the\ connection\ with\ a\ PING/PONG"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ if\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ self.health\_check\_interval}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ and\ asyncio.get\_running\_loop().time()\ >\ self.next\_health\_check}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.retry.call\_with\_retry(self.\_send\_ping,\ self.\_ping\_failed)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00520}00520\ \ \ \ \ async\ def\ \_send\_packed\_command(self,\ command:\ Iterable[bytes])\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ self.\_writer.writelines(command)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ await\ self.\_writer.drain()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00524}00524\ \ \ \ \ async\ def\ send\_packed\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ self,\ command:\ Union[bytes,\ str,\ Iterable[bytes]],\ check\_health:\ bool\ =\ True}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00526}00526\ \ \ \ \ )\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ if\ not\ self.is\_connected:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.connect\_check\_health(check\_health=False)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ if\ check\_health:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.check\_health()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ if\ isinstance(command,\ str):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ command\ =\ command.encode()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ if\ isinstance(command,\ bytes):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ command\ =\ [command]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.socket\_timeout:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ asyncio.wait\_for(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_send\_packed\_command(command),\ self.socket\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_writer.writelines(command)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\_writer.drain()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ except\ asyncio.TimeoutError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ TimeoutError("{}Timeout\ writing\ to\ socket"{})\ from\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ except\ OSError\ as\ e:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ if\ len(e.args)\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ err\_no,\ errmsg\ =\ "{}UNKNOWN"{},\ e.args[0]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ err\_no\ =\ e.args[0]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ errmsg\ =\ e.args[1]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f"{}Error\ \{err\_no\}\ while\ writing\ to\ socket.\ \{errmsg\}."{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ )\ from\ e}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ except\ BaseException:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ BaseExceptions\ can\ be\ raised\ when\ a\ socket\ send\ operation\ is\ not}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ finished,\ e.g.\ due\ to\ a\ timeout.\ \ Ideally,\ a\ caller\ could\ then\ re-\/try}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ to\ send\ un-\/sent\ data.\ However,\ the\ send\_packed\_command()\ API}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ does\ not\ support\ it\ so\ there\ is\ no\ point\ in\ keeping\ the\ connection\ open.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00564}00564\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00565}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a91089dcd175782849e8b9c3f8a52ffed}{00565}}\ \ \ \ \ async\ def\ send\_command(self,\ *args:\ Any,\ **kwargs:\ Any)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ "{}"{}"{}Pack\ and\ send\ a\ command\ to\ the\ Redis\ serve\textcolor{stringliteral}{r"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ await\ self.send\_packed\_command(}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00568}00568\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ self.pack\_command(*args),\ check\_health=kwargs.get("{}check\_health"{},\ True)}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00569}00569\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ )}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00570}00570\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00571}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a349b991228b6d0faf01c3984488b8c13}{00571}}\ \textcolor{stringliteral}{\ \ \ \ async\ def\ can\_read\_destructive(self):}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}Poll\ the\ socket\ to\ see\ if\ there's\ data\ that\ can\ be\ read."{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ return\ await\ self.\_parser.can\_read\_destructive()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ except\ OSError\ as\ e:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ host\_error\ =\ self.\_host\_error()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError(f"{}Error\ while\ reading\ from\ \{host\_error\}:\ \{e.args\}"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00579}00579\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00580}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a77d1659eb0c2d28b54217c489811cf7e}{00580}}\ \ \ \ \ async\ def\ read\_response(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ disable\_decoding:\ bool\ =\ False,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ disconnect\_on\_error:\ bool\ =\ True,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ push\_request:\ Optional[bool]\ =\ False,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00587}00587\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ "{}"{}"{}Read\ the\ response\ from\ a\ previously\ sent\ command"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ read\_timeout\ =\ timeout\ if\ timeout\ is\ not\ None\ else\ self.socket\_timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ host\_error\ =\ self.\_host\_error()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ if\ read\_timeout\ is\ not\ None\ and\ self.protocol\ in\ ["{}3"{},\ 3]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(read\_timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.\_parser.read\_response(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ disable\_decoding=disable\_decoding,\ push\_request=push\_request}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ elif\ read\_timeout\ is\ not\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(read\_timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.\_parser.read\_response(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ disable\_decoding=disable\_decoding}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ elif\ self.protocol\ in\ ["{}3"{},\ 3]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.\_parser.read\_response(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ disable\_decoding=disable\_decoding,\ push\_request=push\_request}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ self.\_parser.read\_response(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ disable\_decoding=disable\_decoding}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ except\ asyncio.TimeoutError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ if\ timeout\ is\ not\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ user\ requested\ timeout,\ return\ None.\ Operation\ can\ be\ retried}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ return\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ it\ was\ a\ self.socket\_timeout\ error.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ if\ disconnect\_on\_error:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ TimeoutError(f"{}Timeout\ reading\ from\ \{host\_error\}"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ except\ OSError\ as\ e:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ if\ disconnect\_on\_error:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError(f"{}Error\ while\ reading\ from\ \{host\_error\}\ :\ \{e.args\}"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ except\ BaseException:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ Also\ by\ default\ close\ in\ case\ of\ BaseException.\ \ A\ lot\ of\ code}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ relies\ on\ this\ behaviour\ when\ doing\ Command/Response\ pairs.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ See\ \#1128.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ if\ disconnect\_on\_error:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.disconnect(nowait=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00629}00629\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ if\ self.health\_check\_interval:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ next\_time\ =\ asyncio.get\_running\_loop().time()\ +\ self.health\_check\_interval}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ self.next\_health\_check\ =\ next\_time}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00633}00633\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ if\ isinstance(response,\ ResponseError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ response\ from\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ return\ response}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00638}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_af697ba7debcef846ff9a34ca4d397555}{00638}}\ \ \ \ \ def\ pack\_command(self,\ *args:\ EncodableT)\ -\/>\ List[bytes]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ "{}"{}"{}Pack\ a\ series\ of\ arguments\ into\ the\ Redis\ protocol"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ output\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \#\ the\ client\ might\ have\ included\ 1\ or\ more\ literal\ arguments\ in}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \#\ the\ command\ name,\ e.g.,\ 'CONFIG\ GET'.\ The\ Redis\ server\ expects\ these}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \#\ arguments\ to\ be\ sent\ separately,\ so\ split\ the\ first\ argument}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \#\ manually.\ These\ arguments\ should\ be\ bytestrings\ so\ that\ they\ are}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \#\ not\ encoded.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ assert\ not\ isinstance(args[0],\ float)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ if\ isinstance(args[0],\ str):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ tuple(args[0].encode().split())\ +\ args[1:]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ elif\ b"{}\ "{}\ in\ args[0]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ tuple(args[0].split())\ +\ args[1:]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ buff\ =\ SYM\_EMPTY.join((SYM\_STAR,\ str(len(args)).encode(),\ SYM\_CRLF))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00653}00653\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ buffer\_cutoff\ =\ self.\_buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ for\ arg\ in\ map(self.encoder.encode,\ args):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ to\ avoid\ large\ string\ mallocs,\ chunk\ the\ command\ into\ the}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \#\ output\ list\ if\ we're\ sending\ large\ values\ or\ memoryviews}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ arg\_length\ =\ len(arg)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ if\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ len(buff)\ >\ buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ or\ arg\_length\ >\ buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ or\ isinstance(arg,\ memoryview)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buff\ =\ SYM\_EMPTY.join(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (buff,\ SYM\_DOLLAR,\ str(arg\_length).encode(),\ SYM\_CRLF)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ output.append(buff)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ output.append(arg)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buff\ =\ SYM\_CRLF}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buff\ =\ SYM\_EMPTY.join(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buff,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SYM\_DOLLAR,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ str(arg\_length).encode(),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SYM\_CRLF,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ arg,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ SYM\_CRLF,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ output.append(buff)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ return\ output}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00683}00683\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00684}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_aec733cbf9b040ef396938f46992966b6}{00684}}\ \ \ \ \ def\ pack\_commands(self,\ commands:\ Iterable[Iterable[EncodableT]])\ -\/>\ List[bytes]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ "{}"{}"{}Pack\ multiple\ commands\ into\ the\ Redis\ protocol"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ output:\ List[bytes]\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ pieces:\ List[bytes]\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ buffer\_length\ =\ 0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ buffer\_cutoff\ =\ self.\_buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00690}00690\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ for\ cmd\ in\ commands:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ for\ chunk\ in\ self.pack\_command(*cmd):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ chunklen\ =\ len(chunk)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_length\ >\ buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ or\ chunklen\ >\ buffer\_cutoff}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ or\ isinstance(chunk,\ memoryview)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00698}00698\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ pieces:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ output.append(SYM\_EMPTY.join(pieces))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00701}00701\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_length\ =\ 0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00702}00702\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pieces\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00703}00703\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00704}00704\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ chunklen\ >\ buffer\_cutoff\ or\ isinstance(chunk,\ memoryview):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00705}00705\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ output.append(chunk)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pieces.append(chunk)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ buffer\_length\ +=\ chunklen}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00709}00709\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ if\ pieces:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ output.append(SYM\_EMPTY.join(pieces))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00712}00712\ \ \ \ \ \ \ \ \ return\ output}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00713}00713\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00714}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_abstract_connection_a53eefae5d0c7622574744d80245cc031}{00714}}\ \ \ \ \ def\ \_socket\_is\_empty(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ "{}"{}"{}Check\ if\ the\ socket\ is\ empty"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ return\ len(self.\_reader.\_buffer)\ ==\ 0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00717}00717\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00718}00718\ \ \ \ \ async\ def\ process\_invalidation\_messages(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ while\ not\ self.\_socket\_is\_empty():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.read\_response(push\_request=True)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00721}00721\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00722}00722\ \ \ \ \ def\ set\_re\_auth\_token(self,\ token:\ TokenInterface):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ self.\_re\_auth\_token\ =\ token}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00724}00724\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00725}00725\ \ \ \ \ async\ def\ re\_auth(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00726}00726\ \ \ \ \ \ \ \ \ if\ self.\_re\_auth\_token\ is\ not\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}AUTH"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_re\_auth\_token.try\_get("{}oid"{}),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_re\_auth\_token.get\_value(),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.read\_response()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_re\_auth\_token\ =\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00734}00734\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00735}00735\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00736}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection}{00736}}\ class\ Connection(AbstractConnection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00737}00737\ \ \ \ \ "{}Manages\ TCP\ communication\ to\ and\ from\ a\ Redis\ server"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00738}00738\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00739}00739\ \ \ \ \ def\ \_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ host:\ str\ =\ "{}localhost"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ port:\ Union[str,\ int]\ =\ 6379,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ socket\_keepalive:\ bool\ =\ False,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ socket\_keepalive\_options:\ Optional[Mapping[int,\ Union[int,\ bytes]]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ socket\_type:\ int\ =\ 0,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00748}00748\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00749}00749\ \ \ \ \ \ \ \ \ self.host\ =\ host}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ self.port\ =\ int(port)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ self.socket\_keepalive\ =\ socket\_keepalive}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ self.socket\_keepalive\_options\ =\ socket\_keepalive\_options\ or\ \{\}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ self.socket\_type\ =\ socket\_type}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(**kwargs)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00755}00755\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00756}00756\ \ \ \ \ def\ repr\_pieces(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ pieces\ =\ [("{}host"{},\ self.host),\ ("{}port"{},\ self.port),\ ("{}db"{},\ self.db)]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ if\ self.client\_name:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ pieces.append(("{}client\_name"{},\ self.client\_name))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ return\ pieces}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00761}00761\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00762}00762\ \ \ \ \ def\ \_connection\_arguments(self)\ -\/>\ Mapping:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ return\ \{"{}host"{}:\ self.host,\ "{}port"{}:\ self.port\}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00764}00764\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00765}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_a4b7829c5071cdd62a9cf1a69bf0d5c06}{00765}}\ \ \ \ \ async\ def\ \_connect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ "{}"{}"{}Create\ a\ TCP\ socket\ connection"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(self.socket\_connect\_timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ reader,\ writer\ =\ await\ asyncio.open\_connection(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **self.\_connection\_arguments()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ self.\_reader\ =\ reader}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ self.\_writer\ =\ writer}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ sock\ =\ writer.transport.get\_extra\_info("{}socket"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ if\ sock:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ sock.setsockopt(socket.IPPROTO\_TCP,\ socket.TCP\_NODELAY,\ 1)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ TCP\_KEEPALIVE}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.socket\_keepalive:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00779}00779\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sock.setsockopt(socket.SOL\_SOCKET,\ socket.SO\_KEEPALIVE,\ 1)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00780}00780\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ for\ k,\ v\ in\ self.socket\_keepalive\_options.items():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sock.setsockopt(socket.SOL\_TCP,\ k,\ v)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00782}00782\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ \ \ \ \ except\ (OSError,\ TypeError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ \`{}socket\_keepalive\_options\`{}\ might\ contain\ invalid\ options}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \#\ causing\ an\ error.\ Do\ not\ leave\ the\ connection\ open.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00786}00786\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ writer.close()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00788}00788\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00789}00789\ \ \ \ \ def\ \_host\_error(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ return\ f"{}\{self.host\}:\{self.port\}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00791}00791\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00792}00792\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00793}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_s_s_l_connection}{00793}}\ class\ SSLConnection(Connection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00794}00794\ \ \ \ \ "{}"{}"{}Manages\ SSL\ connections\ to\ and\ from\ the\ Redis\ server(s).}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00795}00795\ \ \ \ \ This\ class\ extends\ the\ Connection\ class,\ adding\ SSL\ functionality,\ and\ making}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00796}00796\ \ \ \ \ use\ of\ ssl.SSLContext\ (https://docs.python.org/3/library/ssl.html\#ssl.SSLContext)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00797}00797\ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00798}00798\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00799}00799\ \ \ \ \ def\ \_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ ssl\_keyfile:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ ssl\_certfile:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ ssl\_cert\_reqs:\ Union[str,\ ssl.VerifyMode]\ =\ "{}required"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ ssl\_include\_verify\_flags:\ Optional[List["{}ssl.VerifyFlags"{}]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00805}00805\ \ \ \ \ \ \ \ \ ssl\_exclude\_verify\_flags:\ Optional[List["{}ssl.VerifyFlags"{}]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00806}00806\ \ \ \ \ \ \ \ \ ssl\_ca\_certs:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ ssl\_ca\_data:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ ssl\_check\_hostname:\ bool\ =\ True,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00809}00809\ \ \ \ \ \ \ \ \ ssl\_min\_version:\ Optional[TLSVersion]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00810}00810\ \ \ \ \ \ \ \ \ ssl\_ciphers:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00811}00811\ \ \ \ \ \ \ \ \ **kwargs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00812}00812\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00813}00813\ \ \ \ \ \ \ \ \ if\ not\ SSL\_AVAILABLE:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00814}00814\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ RedisError("{}Python\ wasn't\ built\ with\ SSL\ support"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00815}00815\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00816}00816\ \ \ \ \ \ \ \ \ self.ssl\_context:\ RedisSSLContext\ =\ RedisSSLContext(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00817}00817\ \ \ \ \ \ \ \ \ \ \ \ \ keyfile=ssl\_keyfile,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00818}00818\ \ \ \ \ \ \ \ \ \ \ \ \ certfile=ssl\_certfile,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \ \ \ \ cert\_reqs=ssl\_cert\_reqs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00820}00820\ \ \ \ \ \ \ \ \ \ \ \ \ include\_verify\_flags=ssl\_include\_verify\_flags,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \ \ \ \ exclude\_verify\_flags=ssl\_exclude\_verify\_flags,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00822}00822\ \ \ \ \ \ \ \ \ \ \ \ \ ca\_certs=ssl\_ca\_certs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \ \ \ \ ca\_data=ssl\_ca\_data,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00824}00824\ \ \ \ \ \ \ \ \ \ \ \ \ check\_hostname=ssl\_check\_hostname,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \ \ \ \ min\_version=ssl\_min\_version,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00826}00826\ \ \ \ \ \ \ \ \ \ \ \ \ ciphers=ssl\_ciphers,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00828}00828\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(**kwargs)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00829}00829\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00830}00830\ \ \ \ \ def\ \_connection\_arguments(self)\ -\/>\ Mapping:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00831}00831\ \ \ \ \ \ \ \ \ kwargs\ =\ super().\_connection\_arguments()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ kwargs["{}ssl"{}]\ =\ self.ssl\_context.get()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ return\ kwargs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00834}00834\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00835}00835\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00836}00836\ \ \ \ \ def\ keyfile(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00837}00837\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.keyfile}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00838}00838\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00839}00839\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00840}00840\ \ \ \ \ def\ certfile(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.certfile}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00842}00842\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00843}00843\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00844}00844\ \ \ \ \ def\ cert\_reqs(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00845}00845\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.cert\_reqs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00846}00846\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00847}00847\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00848}00848\ \ \ \ \ def\ include\_verify\_flags(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00849}00849\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.include\_verify\_flags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00850}00850\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00851}00851\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00852}00852\ \ \ \ \ def\ exclude\_verify\_flags(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.exclude\_verify\_flags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00854}00854\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00855}00855\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00856}00856\ \ \ \ \ def\ ca\_certs(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.ca\_certs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00858}00858\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00859}00859\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00860}00860\ \ \ \ \ def\ ca\_data(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00861}00861\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.ca\_data}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00862}00862\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00863}00863\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00864}00864\ \ \ \ \ def\ check\_hostname(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.check\_hostname}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00866}00866\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00867}00867\ \ \ \ \ @property}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00868}00868\ \ \ \ \ def\ min\_version(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00869}00869\ \ \ \ \ \ \ \ \ return\ self.ssl\_context.min\_version}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00870}00870\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00871}00871\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00872}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_redis_s_s_l_context}{00872}}\ class\ RedisSSLContext:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00873}00873\ \ \ \ \ \_\_slots\_\_\ =\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ "{}keyfile"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ "{}certfile"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ "{}cert\_reqs"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ "{}include\_verify\_flags"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ "{}exclude\_verify\_flags"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ "{}ca\_certs"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ "{}ca\_data"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00881}00881\ \ \ \ \ \ \ \ \ "{}context"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ "{}check\_hostname"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00883}00883\ \ \ \ \ \ \ \ \ "{}min\_version"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00884}00884\ \ \ \ \ \ \ \ \ "{}ciphers"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00885}00885\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00886}00886\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00887}00887\ \ \ \ \ def\ \_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00888}00888\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00889}00889\ \ \ \ \ \ \ \ \ keyfile:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00890}00890\ \ \ \ \ \ \ \ \ certfile:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00891}00891\ \ \ \ \ \ \ \ \ cert\_reqs:\ Optional[Union[str,\ ssl.VerifyMode]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00892}00892\ \ \ \ \ \ \ \ \ include\_verify\_flags:\ Optional[List["{}ssl.VerifyFlags"{}]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00893}00893\ \ \ \ \ \ \ \ \ exclude\_verify\_flags:\ Optional[List["{}ssl.VerifyFlags"{}]]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00894}00894\ \ \ \ \ \ \ \ \ ca\_certs:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00895}00895\ \ \ \ \ \ \ \ \ ca\_data:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ check\_hostname:\ bool\ =\ False,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ min\_version:\ Optional[TLSVersion]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ ciphers:\ Optional[str]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00899}00899\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ if\ not\ SSL\_AVAILABLE:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00901}00901\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ RedisError("{}Python\ wasn't\ built\ with\ SSL\ support"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00902}00902\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00903}00903\ \ \ \ \ \ \ \ \ self.keyfile\ =\ keyfile}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ self.certfile\ =\ certfile}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00905}00905\ \ \ \ \ \ \ \ \ if\ cert\_reqs\ is\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00906}00906\ \ \ \ \ \ \ \ \ \ \ \ \ cert\_reqs\ =\ ssl.CERT\_NONE}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ elif\ isinstance(cert\_reqs,\ str):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00908}00908\ \ \ \ \ \ \ \ \ \ \ \ \ CERT\_REQS\ =\ \{\ \ \#\ noqa:\ N806}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00909}00909\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}none"{}:\ ssl.CERT\_NONE,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00910}00910\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}optional"{}:\ ssl.CERT\_OPTIONAL,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00911}00911\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}required"{}:\ ssl.CERT\_REQUIRED,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00912}00912\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00913}00913\ \ \ \ \ \ \ \ \ \ \ \ \ if\ cert\_reqs\ not\ in\ CERT\_REQS:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00914}00914\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ RedisError(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00915}00915\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f"{}Invalid\ SSL\ Certificate\ Requirements\ Flag:\ \{cert\_reqs\}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00916}00916\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00917}00917\ \ \ \ \ \ \ \ \ \ \ \ \ cert\_reqs\ =\ CERT\_REQS[cert\_reqs]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00918}00918\ \ \ \ \ \ \ \ \ self.cert\_reqs\ =\ cert\_reqs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00919}00919\ \ \ \ \ \ \ \ \ self.include\_verify\_flags\ =\ include\_verify\_flags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00920}00920\ \ \ \ \ \ \ \ \ self.exclude\_verify\_flags\ =\ exclude\_verify\_flags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00921}00921\ \ \ \ \ \ \ \ \ self.ca\_certs\ =\ ca\_certs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00922}00922\ \ \ \ \ \ \ \ \ self.ca\_data\ =\ ca\_data}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00923}00923\ \ \ \ \ \ \ \ \ self.check\_hostname\ =\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00924}00924\ \ \ \ \ \ \ \ \ \ \ \ \ check\_hostname\ if\ self.cert\_reqs\ !=\ ssl.CERT\_NONE\ else\ False}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00925}00925\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00926}00926\ \ \ \ \ \ \ \ \ self.min\_version\ =\ min\_version}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00927}00927\ \ \ \ \ \ \ \ \ self.ciphers\ =\ ciphers}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00928}00928\ \ \ \ \ \ \ \ \ self.context:\ Optional[SSLContext]\ =\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00929}00929\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00930}00930\ \ \ \ \ def\ get(self)\ -\/>\ SSLContext:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00931}00931\ \ \ \ \ \ \ \ \ if\ not\ self.context:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00932}00932\ \ \ \ \ \ \ \ \ \ \ \ \ context\ =\ ssl.create\_default\_context()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00933}00933\ \ \ \ \ \ \ \ \ \ \ \ \ context.check\_hostname\ =\ self.check\_hostname}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00934}00934\ \ \ \ \ \ \ \ \ \ \ \ \ context.verify\_mode\ =\ self.cert\_reqs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00935}00935\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.include\_verify\_flags:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00936}00936\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ for\ flag\ in\ self.include\_verify\_flags:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00937}00937\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.verify\_flags\ |=\ flag}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00938}00938\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.exclude\_verify\_flags:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00939}00939\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ for\ flag\ in\ self.exclude\_verify\_flags:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00940}00940\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.verify\_flags\ \&=\ \string~flag}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00941}00941\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.certfile\ and\ self.keyfile:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00942}00942\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_cert\_chain(certfile=self.certfile,\ keyfile=self.keyfile)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00943}00943\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.ca\_certs\ or\ self.ca\_data:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00944}00944\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.load\_verify\_locations(cafile=self.ca\_certs,\ cadata=self.ca\_data)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00945}00945\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.min\_version\ is\ not\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00946}00946\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.minimum\_version\ =\ self.min\_version}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00947}00947\ \ \ \ \ \ \ \ \ \ \ \ \ if\ self.ciphers\ is\ not\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00948}00948\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ context.set\_ciphers(self.ciphers)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00949}00949\ \ \ \ \ \ \ \ \ \ \ \ \ self.context\ =\ context}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00950}00950\ \ \ \ \ \ \ \ \ return\ self.context}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00951}00951\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00952}00952\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00953}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_unix_domain_socket_connection}{00953}}\ class\ UnixDomainSocketConnection(AbstractConnection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00954}00954\ \ \ \ \ "{}Manages\ UDS\ communication\ to\ and\ from\ a\ Redis\ server"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00955}00955\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00956}00956\ \ \ \ \ def\ \_\_init\_\_(self,\ *,\ path:\ str\ =\ "{}"{},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00957}00957\ \ \ \ \ \ \ \ \ self.path\ =\ path}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00958}00958\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(**kwargs)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00959}00959\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00960}00960\ \ \ \ \ def\ repr\_pieces(self)\ -\/>\ Iterable[Tuple[str,\ Union[str,\ int]]]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00961}00961\ \ \ \ \ \ \ \ \ pieces\ =\ [("{}path"{},\ self.path),\ ("{}db"{},\ self.db)]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00962}00962\ \ \ \ \ \ \ \ \ if\ self.client\_name:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00963}00963\ \ \ \ \ \ \ \ \ \ \ \ \ pieces.append(("{}client\_name"{},\ self.client\_name))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00964}00964\ \ \ \ \ \ \ \ \ return\ pieces}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00965}00965\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00966}00966\ \ \ \ \ async\ def\ \_connect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00967}00967\ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(self.socket\_connect\_timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00968}00968\ \ \ \ \ \ \ \ \ \ \ \ \ reader,\ writer\ =\ await\ asyncio.open\_unix\_connection(path=self.path)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00969}00969\ \ \ \ \ \ \ \ \ self.\_reader\ =\ reader}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00970}00970\ \ \ \ \ \ \ \ \ self.\_writer\ =\ writer}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00971}00971\ \ \ \ \ \ \ \ \ await\ self.on\_connect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00972}00972\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00973}00973\ \ \ \ \ def\ \_host\_error(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00974}00974\ \ \ \ \ \ \ \ \ return\ self.path}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00975}00975\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00976}00976\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00977}00977\ FALSE\_STRINGS\ =\ ("{}0"{},\ "{}F"{},\ "{}FALSE"{},\ "{}N"{},\ "{}NO"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00978}00978\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00979}00979\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00980}00980\ def\ to\_bool(value)\ -\/>\ Optional[bool]:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00981}00981\ \ \ \ \ if\ value\ is\ None\ or\ value\ ==\ "{}"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00982}00982\ \ \ \ \ \ \ \ \ return\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00983}00983\ \ \ \ \ if\ isinstance(value,\ str)\ and\ value.upper()\ in\ FALSE\_STRINGS:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00984}00984\ \ \ \ \ \ \ \ \ return\ False}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00985}00985\ \ \ \ \ return\ bool(value)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00986}00986\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00987}00987\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00988}00988\ def\ parse\_ssl\_verify\_flags(value):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00989}00989\ \ \ \ \ \#\ flags\ are\ passed\ in\ as\ a\ string\ representation\ of\ a\ list,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00990}00990\ \ \ \ \ \#\ e.g.\ VERIFY\_X509\_STRICT,\ VERIFY\_X509\_PARTIAL\_CHAIN}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00991}00991\ \ \ \ \ verify\_flags\_str\ =\ value.replace("{}["{},\ "{}"{}).replace("{}]"{},\ "{}"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00992}00992\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00993}00993\ \ \ \ \ verify\_flags\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00994}00994\ \ \ \ \ for\ flag\ in\ verify\_flags\_str.split("{},"{}):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00995}00995\ \ \ \ \ \ \ \ \ flag\ =\ flag.strip()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00996}00996\ \ \ \ \ \ \ \ \ if\ not\ hasattr(VerifyFlags,\ flag):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00997}00997\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ValueError(f"{}Invalid\ ssl\ verify\ flag:\ \{flag\}"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00998}00998\ \ \ \ \ \ \ \ \ verify\_flags.append(getattr(VerifyFlags,\ flag))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l00999}00999\ \ \ \ \ return\ verify\_flags}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01000}01000\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01001}01001\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01002}01002\ URL\_QUERY\_ARGUMENT\_PARSERS:\ Mapping[str,\ Callable[...,\ object]]\ =\ MappingProxyType(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01003}01003\ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01004}01004\ \ \ \ \ \ \ \ \ "{}db"{}:\ int,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01005}01005\ \ \ \ \ \ \ \ \ "{}socket\_timeout"{}:\ float,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01006}01006\ \ \ \ \ \ \ \ \ "{}socket\_connect\_timeout"{}:\ float,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01007}01007\ \ \ \ \ \ \ \ \ "{}socket\_keepalive"{}:\ to\_bool,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01008}01008\ \ \ \ \ \ \ \ \ "{}retry\_on\_timeout"{}:\ to\_bool,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01009}01009\ \ \ \ \ \ \ \ \ "{}max\_connections"{}:\ int,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01010}01010\ \ \ \ \ \ \ \ \ "{}health\_check\_interval"{}:\ int,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01011}01011\ \ \ \ \ \ \ \ \ "{}ssl\_check\_hostname"{}:\ to\_bool,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01012}01012\ \ \ \ \ \ \ \ \ "{}ssl\_include\_verify\_flags"{}:\ parse\_ssl\_verify\_flags,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01013}01013\ \ \ \ \ \ \ \ \ "{}ssl\_exclude\_verify\_flags"{}:\ parse\_ssl\_verify\_flags,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01014}01014\ \ \ \ \ \ \ \ \ "{}timeout"{}:\ float,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01015}01015\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01016}01016\ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01017}01017\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01018}01018\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01019}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connect_kwargs}{01019}}\ class\ ConnectKwargs(TypedDict,\ total=False):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01020}01020\ \ \ \ \ username:\ str}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01021}01021\ \ \ \ \ password:\ str}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01022}01022\ \ \ \ \ connection\_class:\ Type[AbstractConnection]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01023}01023\ \ \ \ \ host:\ str}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01024}01024\ \ \ \ \ port:\ int}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01025}01025\ \ \ \ \ db:\ int}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01026}01026\ \ \ \ \ path:\ str}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01027}01027\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01028}01028\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01029}01029\ def\ parse\_url(url:\ str)\ -\/>\ ConnectKwargs:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01030}01030\ \ \ \ \ parsed:\ ParseResult\ =\ urlparse(url)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01031}01031\ \ \ \ \ kwargs:\ ConnectKwargs\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01032}01032\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01033}01033\ \ \ \ \ for\ name,\ value\_list\ in\ parse\_qs(parsed.query).items():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01034}01034\ \ \ \ \ \ \ \ \ if\ value\_list\ and\ len(value\_list)\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01035}01035\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ unquote(value\_list[0])}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01036}01036\ \ \ \ \ \ \ \ \ \ \ \ \ parser\ =\ URL\_QUERY\_ARGUMENT\_PARSERS.get(name)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01037}01037\ \ \ \ \ \ \ \ \ \ \ \ \ if\ parser:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01038}01038\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01039}01039\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[name]\ =\ parser(value)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01040}01040\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ except\ (TypeError,\ ValueError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01041}01041\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ValueError(f"{}Invalid\ value\ for\ '\{name\}'\ in\ connection\ URL."{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01042}01042\ \ \ \ \ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01043}01043\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs[name]\ =\ value}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01044}01044\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01045}01045\ \ \ \ \ if\ parsed.username:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01046}01046\ \ \ \ \ \ \ \ \ kwargs["{}username"{}]\ =\ unquote(parsed.username)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01047}01047\ \ \ \ \ if\ parsed.password:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01048}01048\ \ \ \ \ \ \ \ \ kwargs["{}password"{}]\ =\ unquote(parsed.password)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01049}01049\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01050}01050\ \ \ \ \ \#\ We\ only\ support\ redis://,\ rediss://\ and\ unix://\ schemes.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01051}01051\ \ \ \ \ if\ parsed.scheme\ ==\ "{}unix"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01052}01052\ \ \ \ \ \ \ \ \ if\ parsed.path:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01053}01053\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs["{}path"{}]\ =\ unquote(parsed.path)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01054}01054\ \ \ \ \ \ \ \ \ kwargs["{}connection\_class"{}]\ =\ UnixDomainSocketConnection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01055}01055\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01056}01056\ \ \ \ \ elif\ parsed.scheme\ in\ ("{}redis"{},\ "{}rediss"{}):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01057}01057\ \ \ \ \ \ \ \ \ if\ parsed.hostname:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01058}01058\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs["{}host"{}]\ =\ unquote(parsed.hostname)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01059}01059\ \ \ \ \ \ \ \ \ if\ parsed.port:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01060}01060\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs["{}port"{}]\ =\ int(parsed.port)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01061}01061\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01062}01062\ \ \ \ \ \ \ \ \ \#\ If\ there's\ a\ path\ argument,\ use\ it\ as\ the\ db\ argument\ if\ a}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01063}01063\ \ \ \ \ \ \ \ \ \#\ querystring\ value\ wasn't\ specified}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01064}01064\ \ \ \ \ \ \ \ \ if\ parsed.path\ and\ "{}db"{}\ not\ in\ kwargs:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01065}01065\ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01066}01066\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs["{}db"{}]\ =\ int(unquote(parsed.path).replace("{}/"{},\ "{}"{}))}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01067}01067\ \ \ \ \ \ \ \ \ \ \ \ \ except\ (AttributeError,\ ValueError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01068}01068\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01069}01069\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01070}01070\ \ \ \ \ \ \ \ \ if\ parsed.scheme\ ==\ "{}rediss"{}:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01071}01071\ \ \ \ \ \ \ \ \ \ \ \ \ kwargs["{}connection\_class"{}]\ =\ SSLConnection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01072}01072\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01073}01073\ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01074}01074\ \ \ \ \ \ \ \ \ valid\_schemes\ =\ "{}redis://,\ rediss://,\ unix://"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01075}01075\ \ \ \ \ \ \ \ \ raise\ ValueError(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01076}01076\ \ \ \ \ \ \ \ \ \ \ \ \ f"{}Redis\ URL\ must\ specify\ one\ of\ the\ following\ schemes\ (\{valid\_schemes\})"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01077}01077\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01078}01078\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01079}01079\ \ \ \ \ return\ kwargs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01080}01080\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01081}01081\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01082}01082\ \_CP\ =\ TypeVar("{}\_CP"{},\ bound="{}ConnectionPool"{})}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01083}01083\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01084}01084\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01085}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool}{01085}}\ class\ ConnectionPool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01086}01086\ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01087}01087\ \ \ \ \ Create\ a\ connection\ pool.\ \`{}\`{}If\ max\_connections\`{}\`{}\ is\ set,\ then\ this}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01088}01088\ \ \ \ \ object\ raises\ :py:class:\`{}\string~redis.ConnectionError\`{}\ when\ the\ pool's}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01089}01089\ \ \ \ \ limit\ is\ reached.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01090}01090\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01091}01091\ \ \ \ \ By\ default,\ TCP\ connections\ are\ created\ unless\ \`{}\`{}connection\_class\`{}\`{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01092}01092\ \ \ \ \ is\ specified.\ Use\ :py:class:\`{}\string~redis.UnixDomainSocketConnection\`{}\ for}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01093}01093\ \ \ \ \ unix\ sockets.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01094}01094\ \ \ \ \ :py:class:\`{}\string~redis.SSLConnection\`{}\ can\ be\ used\ for\ SSL\ enabled\ connections.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01095}01095\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01096}01096\ \ \ \ \ Any\ additional\ keyword\ arguments\ are\ passed\ to\ the\ constructor\ of}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01097}01097\ \ \ \ \ \`{}\`{}connection\_class\`{}\`{}.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01098}01098\ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01099}01099\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01100}01100\ \ \ \ \ @classmethod}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01101}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_abe70777f9e8d5064b1b54d8e3eb1c078}{01101}}\ \ \ \ \ def\ from\_url(cls:\ Type[\_CP],\ url:\ str,\ **kwargs)\ -\/>\ \_CP:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01102}01102\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01103}01103\ \ \ \ \ \ \ \ \ Return\ a\ connection\ pool\ configured\ from\ the\ given\ URL.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01104}01104\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01105}01105\ \ \ \ \ \ \ \ \ For\ example::}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01106}01106\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01107}01107\ \ \ \ \ \ \ \ \ \ \ \ \ redis://[[username]:[password]]@localhost:6379/0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01108}01108\ \ \ \ \ \ \ \ \ \ \ \ \ rediss://[[username]:[password]]@localhost:6379/0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01109}01109\ \ \ \ \ \ \ \ \ \ \ \ \ unix://[username@]/path/to/socket.sock?db=0[\&password=password]}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01110}01110\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01111}01111\ \ \ \ \ \ \ \ \ Three\ URL\ schemes\ are\ supported:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01112}01112\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01113}01113\ \ \ \ \ \ \ \ \ -\/\ \`{}redis://\`{}\ creates\ a\ TCP\ socket\ connection.\ See\ more\ at:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01114}01114\ \ \ \ \ \ \ \ \ \ \ <https://www.iana.org/assignments/uri-\/schemes/prov/redis>}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01115}01115\ \ \ \ \ \ \ \ \ -\/\ \`{}rediss://\`{}\ creates\ a\ SSL\ wrapped\ TCP\ socket\ connection.\ See\ more\ at:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01116}01116\ \ \ \ \ \ \ \ \ \ \ <https://www.iana.org/assignments/uri-\/schemes/prov/rediss>}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01117}01117\ \ \ \ \ \ \ \ \ -\/\ \`{}\`{}unix://\`{}\`{}:\ creates\ a\ Unix\ Domain\ Socket\ connection.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01118}01118\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01119}01119\ \ \ \ \ \ \ \ \ The\ username,\ password,\ hostname,\ path\ and\ all\ querystring\ values}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01120}01120\ \ \ \ \ \ \ \ \ are\ passed\ through\ urllib.parse.unquote\ in\ order\ to\ replace\ any}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01121}01121\ \ \ \ \ \ \ \ \ percent-\/encoded\ values\ with\ their\ corresponding\ characters.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01122}01122\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01123}01123\ \ \ \ \ \ \ \ \ There\ are\ several\ ways\ to\ specify\ a\ database\ number.\ The\ first\ value}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01124}01124\ \ \ \ \ \ \ \ \ found\ will\ be\ used:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01125}01125\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01126}01126\ \ \ \ \ \ \ \ \ 1.\ A\ \`{}\`{}db\`{}\`{}\ querystring\ option,\ e.g.\ redis://localhost?db=0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01127}01127\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01128}01128\ \ \ \ \ \ \ \ \ 2.\ If\ using\ the\ redis://\ or\ rediss://\ schemes,\ the\ path\ argument}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01129}01129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ of\ the\ url,\ e.g.\ redis://localhost/0}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01130}01130\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01131}01131\ \ \ \ \ \ \ \ \ 3.\ A\ \`{}\`{}db\`{}\`{}\ keyword\ argument\ to\ this\ function.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01132}01132\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01133}01133\ \ \ \ \ \ \ \ \ If\ none\ of\ these\ options\ are\ specified,\ the\ default\ db=0\ is\ used.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01134}01134\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01135}01135\ \ \ \ \ \ \ \ \ All\ querystring\ options\ are\ cast\ to\ their\ appropriate\ Python\ types.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01136}01136\ \ \ \ \ \ \ \ \ Boolean\ arguments\ can\ be\ specified\ with\ string\ values\ "{}True"{}/"{}False"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01137}01137\ \ \ \ \ \ \ \ \ or\ "{}Yes"{}/"{}No"{}.\ Values\ that\ cannot\ be\ properly\ cast\ cause\ a}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01138}01138\ \ \ \ \ \ \ \ \ \`{}\`{}ValueError\`{}\`{}\ to\ be\ raised.\ Once\ parsed,\ the\ querystring\ arguments}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01139}01139\ \ \ \ \ \ \ \ \ and\ keyword\ arguments\ are\ passed\ to\ the\ \`{}\`{}ConnectionPool\`{}\`{}'s}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01140}01140\ \ \ \ \ \ \ \ \ class\ initializer.\ In\ the\ case\ of\ conflicting\ arguments,\ querystring}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01141}01141\ \ \ \ \ \ \ \ \ arguments\ always\ win.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01142}01142\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01143}01143\ \ \ \ \ \ \ \ \ url\_options\ =\ parse\_url(url)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01144}01144\ \ \ \ \ \ \ \ \ kwargs.update(url\_options)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01145}01145\ \ \ \ \ \ \ \ \ return\ cls(**kwargs)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01146}01146\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01147}01147\ \ \ \ \ def\ \_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01148}01148\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01149}01149\ \ \ \ \ \ \ \ \ connection\_class:\ Type[AbstractConnection]\ =\ Connection,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01150}01150\ \ \ \ \ \ \ \ \ max\_connections:\ Optional[int]\ =\ None,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01151}01151\ \ \ \ \ \ \ \ \ **connection\_kwargs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01152}01152\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01153}01153\ \ \ \ \ \ \ \ \ max\_connections\ =\ max\_connections\ or\ 2**31}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01154}01154\ \ \ \ \ \ \ \ \ if\ not\ isinstance(max\_connections,\ int)\ or\ max\_connections\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01155}01155\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ValueError('"{}max\_connections"{}\ must\ be\ a\ positive\ integer')}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01156}01156\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01157}01157\ \ \ \ \ \ \ \ \ self.connection\_class\ =\ connection\_class}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01158}01158\ \ \ \ \ \ \ \ \ self.connection\_kwargs\ =\ connection\_kwargs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01159}01159\ \ \ \ \ \ \ \ \ self.max\_connections\ =\ max\_connections}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01160}01160\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01161}01161\ \ \ \ \ \ \ \ \ self.\_available\_connections:\ List[AbstractConnection]\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01162}01162\ \ \ \ \ \ \ \ \ self.\_in\_use\_connections:\ Set[AbstractConnection]\ =\ set()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01163}01163\ \ \ \ \ \ \ \ \ self.encoder\_class\ =\ self.connection\_kwargs.get("{}encoder\_class"{},\ Encoder)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01164}01164\ \ \ \ \ \ \ \ \ self.\_lock\ =\ asyncio.Lock()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01165}01165\ \ \ \ \ \ \ \ \ self.\_event\_dispatcher\ =\ self.connection\_kwargs.get("{}event\_dispatcher"{},\ None)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01166}01166\ \ \ \ \ \ \ \ \ if\ self.\_event\_dispatcher\ is\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01167}01167\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_event\_dispatcher\ =\ EventDispatcher()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01168}01168\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01169}01169\ \ \ \ \ def\ \_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01170}01170\ \ \ \ \ \ \ \ \ conn\_kwargs\ =\ "{},"{}.join([f"{}\{k\}=\{v\}"{}\ for\ k,\ v\ in\ self.connection\_kwargs.items()])}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01171}01171\ \ \ \ \ \ \ \ \ return\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01172}01172\ \ \ \ \ \ \ \ \ \ \ \ \ f"{}<\{self.\_\_class\_\_.\_\_module\_\_\}.\{self.\_\_class\_\_.\_\_name\_\_\}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01173}01173\ \ \ \ \ \ \ \ \ \ \ \ \ f"{}(<\{self.connection\_class.\_\_module\_\_\}.\{self.connection\_class.\_\_name\_\_\}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01174}01174\ \ \ \ \ \ \ \ \ \ \ \ \ f"{}(\{conn\_kwargs\})>)>"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01175}01175\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01176}01176\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01177}01177\ \ \ \ \ def\ reset(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01178}01178\ \ \ \ \ \ \ \ \ self.\_available\_connections\ =\ []}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01179}01179\ \ \ \ \ \ \ \ \ self.\_in\_use\_connections\ =\ weakref.WeakSet()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01180}01180\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01181}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a816736751d531028b5368cf710e2a53d}{01181}}\ \ \ \ \ def\ can\_get\_connection(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01182}01182\ \ \ \ \ \ \ \ \ "{}"{}"{}Return\ True\ if\ a\ connection\ can\ be\ retrieved\ from\ the\ pool."{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01183}01183\ \ \ \ \ \ \ \ \ return\ (}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01184}01184\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_available\_connections}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01185}01185\ \ \ \ \ \ \ \ \ \ \ \ \ or\ len(self.\_in\_use\_connections)\ <\ self.max\_connections}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01186}01186\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01187}01187\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01188}01188\ \ \ \ \ @deprecated\_args(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01189}01189\ \ \ \ \ \ \ \ \ args\_to\_warn=["{}*"{}],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01190}01190\ \ \ \ \ \ \ \ \ reason="{}Use\ get\_connection()\ without\ args\ instead"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01191}01191\ \ \ \ \ \ \ \ \ version="{}5.3.0"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01192}01192\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01193}01193\ \ \ \ \ async\ def\ get\_connection(self,\ command\_name=None,\ *keys,\ **options):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01194}01194\ \ \ \ \ \ \ \ \ async\ with\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01195}01195\ \ \ \ \ \ \ \ \ \ \ \ \ "{}"{}"{}Get\ a\ connected\ connection\ from\ the\ pool"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01196}01196\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ self.get\_available\_connection()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01197}01197\ \ \ \ \ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01198}01198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.ensure\_connection(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01199}01199\ \ \ \ \ \ \ \ \ \ \ \ \ except\ BaseException:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01200}01200\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.release(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01201}01201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01202}01202\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01203}01203\ \ \ \ \ \ \ \ \ return\ connection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01204}01204\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01205}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a6900856a0f7c9f8241f78ea342c6395b}{01205}}\ \ \ \ \ def\ get\_available\_connection(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01206}01206\ \ \ \ \ \ \ \ \ "{}"{}"{}Get\ a\ connection\ from\ the\ pool,\ without\ making\ sure\ it\ is\ connected"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01207}01207\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01208}01208\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ self.\_available\_connections.pop()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01209}01209\ \ \ \ \ \ \ \ \ except\ IndexError:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01210}01210\ \ \ \ \ \ \ \ \ \ \ \ \ if\ len(self.\_in\_use\_connections)\ >=\ self.max\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01211}01211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Too\ many\ connections"{})\ from\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01212}01212\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ self.make\_connection()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01213}01213\ \ \ \ \ \ \ \ \ self.\_in\_use\_connections.add(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01214}01214\ \ \ \ \ \ \ \ \ return\ connection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01215}01215\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01216}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_aeae197993455022f896ff4885a7fd869}{01216}}\ \ \ \ \ def\ get\_encoder(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01217}01217\ \ \ \ \ \ \ \ \ "{}"{}"{}Return\ an\ encoder\ based\ on\ encoding\ settings"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01218}01218\ \ \ \ \ \ \ \ \ kwargs\ =\ self.connection\_kwargs}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01219}01219\ \ \ \ \ \ \ \ \ return\ self.encoder\_class(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01220}01220\ \ \ \ \ \ \ \ \ \ \ \ \ encoding=kwargs.get("{}encoding"{},\ "{}utf-\/8"{}),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01221}01221\ \ \ \ \ \ \ \ \ \ \ \ \ encoding\_errors=kwargs.get("{}encoding\_errors"{},\ "{}strict"{}),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01222}01222\ \ \ \ \ \ \ \ \ \ \ \ \ decode\_responses=kwargs.get("{}decode\_responses"{},\ False),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01223}01223\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01224}01224\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01225}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a5c75fae46d2670f67d0e7fa98ab81b99}{01225}}\ \ \ \ \ def\ make\_connection(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01226}01226\ \ \ \ \ \ \ \ \ "{}"{}"{}Create\ a\ new\ connection.\ \ Can\ be\ overridden\ by\ child\ classes."{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01227}01227\ \ \ \ \ \ \ \ \ return\ self.connection\_class(**self.connection\_kwargs)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01228}01228\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01229}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a513accf5591a4271abeaa99f9697d366}{01229}}\ \ \ \ \ async\ def\ ensure\_connection(self,\ connection:\ AbstractConnection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01230}01230\ \ \ \ \ \ \ \ \ "{}"{}"{}Ensure\ that\ the\ connection\ object\ is\ connected\ and\ valid"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01231}01231\ \ \ \ \ \ \ \ \ await\ connection.connect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01232}01232\ \ \ \ \ \ \ \ \ \#\ connections\ that\ the\ pool\ provides\ should\ be\ ready\ to\ send}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01233}01233\ \ \ \ \ \ \ \ \ \#\ a\ command.\ if\ not,\ the\ connection\ was\ either\ returned\ to\ the}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01234}01234\ \ \ \ \ \ \ \ \ \#\ pool\ before\ all\ data\ has\ been\ read\ or\ the\ socket\ has\ been}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01235}01235\ \ \ \ \ \ \ \ \ \#\ closed.\ either\ way,\ reconnect\ and\ verify\ everything\ is\ good.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01236}01236\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01237}01237\ \ \ \ \ \ \ \ \ \ \ \ \ if\ await\ connection.can\_read\_destructive():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01238}01238\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Connection\ has\ data"{})\ from\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01239}01239\ \ \ \ \ \ \ \ \ except\ (ConnectionError,\ TimeoutError,\ OSError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01240}01240\ \ \ \ \ \ \ \ \ \ \ \ \ await\ connection.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01241}01241\ \ \ \ \ \ \ \ \ \ \ \ \ await\ connection.connect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01242}01242\ \ \ \ \ \ \ \ \ \ \ \ \ if\ await\ connection.can\_read\_destructive():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01243}01243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}Connection\ not\ ready"{})\ from\ None}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01244}01244\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01245}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_aaad654586cc9afa11d445415a0d70b39}{01245}}\ \ \ \ \ async\ def\ release(self,\ connection:\ AbstractConnection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01246}01246\ \ \ \ \ \ \ \ \ "{}"{}"{}Releases\ the\ connection\ back\ to\ the\ pool"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01247}01247\ \ \ \ \ \ \ \ \ \#\ Connections\ should\ always\ be\ returned\ to\ the\ correct\ pool,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01248}01248\ \ \ \ \ \ \ \ \ \#\ not\ doing\ so\ is\ an\ error\ that\ will\ cause\ an\ exception\ here.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01249}01249\ \ \ \ \ \ \ \ \ self.\_in\_use\_connections.remove(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01250}01250\ \ \ \ \ \ \ \ \ if\ connection.should\_reconnect():}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01251}01251\ \ \ \ \ \ \ \ \ \ \ \ \ await\ connection.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01252}01252\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01253}01253\ \ \ \ \ \ \ \ \ self.\_available\_connections.append(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01254}01254\ \ \ \ \ \ \ \ \ await\ self.\_event\_dispatcher.dispatch\_async(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01255}01255\ \ \ \ \ \ \ \ \ \ \ \ \ AsyncAfterConnectionReleasedEvent(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01256}01256\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01257}01257\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01258}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a8bed2b67bf3d2a8fa1ac84ee5746d8cb}{01258}}\ \ \ \ \ async\ def\ disconnect(self,\ inuse\_connections:\ bool\ =\ True):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01259}01259\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01260}01260\ \ \ \ \ \ \ \ \ Disconnects\ connections\ in\ the\ pool}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01261}01261\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01262}01262\ \ \ \ \ \ \ \ \ If\ \`{}\`{}inuse\_connections\`{}\`{}\ is\ True,\ disconnect\ connections\ that\ are}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01263}01263\ \ \ \ \ \ \ \ \ current\ in\ use,\ potentially\ by\ other\ tasks.\ Otherwise\ only\ disconnect}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01264}01264\ \ \ \ \ \ \ \ \ connections\ that\ are\ idle\ in\ the\ pool.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01265}01265\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01266}01266\ \ \ \ \ \ \ \ \ if\ inuse\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01267}01267\ \ \ \ \ \ \ \ \ \ \ \ \ connections:\ Iterable[AbstractConnection]\ =\ chain(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01268}01268\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\_available\_connections,\ self.\_in\_use\_connections}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01269}01269\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01270}01270\ \ \ \ \ \ \ \ \ else:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01271}01271\ \ \ \ \ \ \ \ \ \ \ \ \ connections\ =\ self.\_available\_connections}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01272}01272\ \ \ \ \ \ \ \ \ resp\ =\ await\ asyncio.gather(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01273}01273\ \ \ \ \ \ \ \ \ \ \ \ \ *(connection.disconnect()\ for\ connection\ in\ connections),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01274}01274\ \ \ \ \ \ \ \ \ \ \ \ \ return\_exceptions=True,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01275}01275\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01276}01276\ \ \ \ \ \ \ \ \ exc\ =\ next((r\ for\ r\ in\ resp\ if\ isinstance(r,\ BaseException)),\ None)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01277}01277\ \ \ \ \ \ \ \ \ if\ exc:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01278}01278\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ exc}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01279}01279\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01280}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a77f028606937002d2accd1a36bb52f8e}{01280}}\ \ \ \ \ async\ def\ update\_active\_connections\_for\_reconnect(self):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01281}01281\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01282}01282\ \ \ \ \ \ \ \ \ Mark\ all\ active\ connections\ for\ reconnect.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01283}01283\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01284}01284\ \ \ \ \ \ \ \ \ async\ with\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01285}01285\ \ \ \ \ \ \ \ \ \ \ \ \ for\ conn\ in\ self.\_in\_use\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01286}01286\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.mark\_for\_reconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01287}01287\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01288}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a4d67e9a04b92c0b13f1c56db9e0fc246}{01288}}\ \ \ \ \ async\ def\ aclose(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01289}01289\ \ \ \ \ \ \ \ \ "{}"{}"{}Close\ the\ pool,\ disconnecting\ all\ connections"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01290}01290\ \ \ \ \ \ \ \ \ await\ self.disconnect()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01291}01291\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01292}01292\ \ \ \ \ def\ set\_retry(self,\ retry:\ "{}Retry"{})\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01293}01293\ \ \ \ \ \ \ \ \ for\ conn\ in\ self.\_available\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01294}01294\ \ \ \ \ \ \ \ \ \ \ \ \ conn.retry\ =\ retry}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01295}01295\ \ \ \ \ \ \ \ \ for\ conn\ in\ self.\_in\_use\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01296}01296\ \ \ \ \ \ \ \ \ \ \ \ \ conn.retry\ =\ retry}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01297}01297\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01298}01298\ \ \ \ \ async\ def\ re\_auth\_callback(self,\ token:\ TokenInterface):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01299}01299\ \ \ \ \ \ \ \ \ async\ with\ self.\_lock:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01300}01300\ \ \ \ \ \ \ \ \ \ \ \ \ for\ conn\ in\ self.\_available\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01301}01301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ conn.retry.call\_with\_retry(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01302}01302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lambda:\ conn.send\_command(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01303}01303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ "{}AUTH"{},\ token.try\_get("{}oid"{}),\ token.get\_value()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01304}01304\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01305}01305\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lambda\ error:\ self.\_mock(error),}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01306}01306\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01307}01307\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ conn.retry.call\_with\_retry(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01308}01308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lambda:\ conn.read\_response(),\ lambda\ error:\ self.\_mock(error)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01309}01309\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01310}01310\ \ \ \ \ \ \ \ \ \ \ \ \ for\ conn\ in\ self.\_in\_use\_connections:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01311}01311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.set\_re\_auth\_token(token)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01312}01312\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01313}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_connection_pool_a782842d77aa4e7ba1c6be5ea89e6d7a6}{01313}}\ \ \ \ \ async\ def\ \_mock(self,\ error:\ RedisError):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01314}01314\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01315}01315\ \ \ \ \ \ \ \ \ Dummy\ functions,\ needs\ to\ be\ passed\ as\ error\ callback\ to\ retry\ object.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01316}01316\ \ \ \ \ \ \ \ \ :param\ error:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01317}01317\ \ \ \ \ \ \ \ \ :return:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01318}01318\ \ \ \ \ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01319}01319\ \ \ \ \ \ \ \ \ pass}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01320}01320\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01321}01321\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01322}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_blocking_connection_pool}{01322}}\ class\ BlockingConnectionPool(ConnectionPool):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01323}01323\ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01324}01324\ \ \ \ \ A\ blocking\ connection\ pool::}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01325}01325\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01326}01326\ \ \ \ \ \ \ \ \ >>>\ from\ redis.asyncio\ import\ Redis,\ BlockingConnectionPool}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01327}01327\ \ \ \ \ \ \ \ \ >>>\ client\ =\ Redis.from\_pool(BlockingConnectionPool())}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01328}01328\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01329}01329\ \ \ \ \ It\ performs\ the\ same\ function\ as\ the\ default}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01330}01330\ \ \ \ \ :py:class:\`{}\string~redis.asyncio.ConnectionPool\`{}\ implementation,\ in\ that,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01331}01331\ \ \ \ \ it\ maintains\ a\ pool\ of\ reusable\ connections\ that\ can\ be\ shared\ by}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01332}01332\ \ \ \ \ multiple\ async\ redis\ clients.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01333}01333\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01334}01334\ \ \ \ \ The\ difference\ is\ that,\ in\ the\ event\ that\ a\ client\ tries\ to\ get\ a}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01335}01335\ \ \ \ \ connection\ from\ the\ pool\ when\ all\ of\ connections\ are\ in\ use,\ rather\ than}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01336}01336\ \ \ \ \ raising\ a\ :py:class:\`{}\string~redis.ConnectionError\`{}\ (as\ the\ default}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01337}01337\ \ \ \ \ :py:class:\`{}\string~redis.asyncio.ConnectionPool\`{}\ implementation\ does),\ it}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01338}01338\ \ \ \ \ blocks\ the\ current\ \`{}Task\`{}\ for\ a\ specified\ number\ of\ seconds\ until}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01339}01339\ \ \ \ \ a\ connection\ becomes\ available.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01340}01340\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01341}01341\ \ \ \ \ Use\ \`{}\`{}max\_connections\`{}\`{}\ to\ increase\ /\ decrease\ the\ pool\ size::}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01342}01342\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01343}01343\ \ \ \ \ \ \ \ \ >>>\ pool\ =\ BlockingConnectionPool(max\_connections=10)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01344}01344\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01345}01345\ \ \ \ \ Use\ \`{}\`{}timeout\`{}\`{}\ to\ tell\ it\ either\ how\ many\ seconds\ to\ wait\ for\ a\ connection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01346}01346\ \ \ \ \ to\ become\ available,\ or\ to\ block\ forever:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01347}01347\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01348}01348\ \ \ \ \ \ \ \ \ >>>\ \#\ Block\ forever.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01349}01349\ \ \ \ \ \ \ \ \ >>>\ pool\ =\ BlockingConnectionPool(timeout=None)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01350}01350\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01351}01351\ \ \ \ \ \ \ \ \ >>>\ \#\ Raise\ a\ \`{}\`{}ConnectionError\`{}\`{}\ after\ five\ seconds\ if\ a\ connection\ is}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01352}01352\ \ \ \ \ \ \ \ \ >>>\ \#\ not\ available.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01353}01353\ \ \ \ \ \ \ \ \ >>>\ pool\ =\ BlockingConnectionPool(timeout=5)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01354}01354\ \ \ \ \ "{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01355}01355\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01356}01356\ \ \ \ \ def\ \_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01357}01357\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01358}01358\ \ \ \ \ \ \ \ \ max\_connections:\ int\ =\ 50,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01359}01359\ \ \ \ \ \ \ \ \ timeout:\ Optional[float]\ =\ 20,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01360}01360\ \ \ \ \ \ \ \ \ connection\_class:\ Type[AbstractConnection]\ =\ Connection,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01361}01361\ \ \ \ \ \ \ \ \ queue\_class:\ Type[asyncio.Queue]\ =\ asyncio.LifoQueue,\ \ \#\ deprecated}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01362}01362\ \ \ \ \ \ \ \ \ **connection\_kwargs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01363}01363\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01364}01364\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01365}01365\ \ \ \ \ \ \ \ \ \ \ \ \ connection\_class=connection\_class,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01366}01366\ \ \ \ \ \ \ \ \ \ \ \ \ max\_connections=max\_connections,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01367}01367\ \ \ \ \ \ \ \ \ \ \ \ \ **connection\_kwargs,}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01368}01368\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01369}01369\ \ \ \ \ \ \ \ \ self.\_condition\ =\ asyncio.Condition()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01370}01370\ \ \ \ \ \ \ \ \ self.timeout\ =\ timeout}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01371}01371\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01372}01372\ \ \ \ \ @deprecated\_args(}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01373}01373\ \ \ \ \ \ \ \ \ args\_to\_warn=["{}*"{}],}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01374}01374\ \ \ \ \ \ \ \ \ reason="{}Use\ get\_connection()\ without\ args\ instead"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01375}01375\ \ \ \ \ \ \ \ \ version="{}5.3.0"{},}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01376}01376\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01377}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_blocking_connection_pool_a229c1b93e653eb9b30c06ad243200b15}{01377}}\ \ \ \ \ async\ def\ get\_connection(self,\ command\_name=None,\ *keys,\ **options):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01378}01378\ \ \ \ \ \ \ \ \ "{}"{}"{}Gets\ a\ connection\ from\ the\ pool,\ blocking\ until\ one\ is\ available"{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01379}01379\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01380}01380\ \ \ \ \ \ \ \ \ \ \ \ \ async\ with\ self.\_condition:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01381}01381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ async\ with\ async\_timeout(self.timeout):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01382}01382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.\_condition.wait\_for(self.can\_get\_connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01383}01383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ super().get\_available\_connection()}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01384}01384\ \ \ \ \ \ \ \ \ except\ asyncio.TimeoutError\ as\ err:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01385}01385\ \ \ \ \ \ \ \ \ \ \ \ \ raise\ ConnectionError("{}No\ connection\ available."{})\ from\ err}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01386}01386\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01387}01387\ \ \ \ \ \ \ \ \ \#\ We\ now\ perform\ the\ connection\ check\ outside\ of\ the\ lock.}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01388}01388\ \ \ \ \ \ \ \ \ try:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01389}01389\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.ensure\_connection(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01390}01390\ \ \ \ \ \ \ \ \ \ \ \ \ return\ connection}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01391}01391\ \ \ \ \ \ \ \ \ except\ BaseException:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01392}01392\ \ \ \ \ \ \ \ \ \ \ \ \ await\ self.release(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01393}01393\ \ \ \ \ \ \ \ \ \ \ \ \ raise}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01394}01394\ }
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01395}\doxymbox{\hyperlink{classredis_1_1asyncio_1_1connection_1_1_blocking_connection_pool_a48bc0808560783c3e8465e984c6a2ff7}{01395}}\ \ \ \ \ async\ def\ release(self,\ connection:\ AbstractConnection):}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01396}01396\ \ \ \ \ \ \ \ \ "{}"{}"{}Releases\ the\ connection\ back\ to\ the\ pool."{}"{}"{}}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01397}01397\ \ \ \ \ \ \ \ \ async\ with\ self.\_condition:}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01398}01398\ \ \ \ \ \ \ \ \ \ \ \ \ await\ super().release(connection)}
+\DoxyCodeLine{\Hypertarget{redis_2asyncio_2connection_8py_source_l01399}01399\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_condition.notify()}
+
+\end{DoxyCode}

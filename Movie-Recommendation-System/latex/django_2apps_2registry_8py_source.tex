@@ -1,0 +1,444 @@
+\doxysection{registry.\+py}
+\hypertarget{django_2apps_2registry_8py_source}{}\label{django_2apps_2registry_8py_source}\index{venv/lib/python3.13/site-\/packages/django/apps/registry.py@{venv/lib/python3.13/site-\/packages/django/apps/registry.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00001}00001\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00002}00002\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00003}00003\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00004}00004\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00005}00005\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ Counter,\ defaultdict}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00006}00006\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ partial}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ AppRegistryNotReady,\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00010}00010\ \textcolor{keyword}{from}\ .config\ \textcolor{keyword}{import}\ AppConfig}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00013}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps}{00013}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps}{Apps}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00014}00014\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00015}00015\ \textcolor{stringliteral}{\ \ \ \ A\ registry\ that\ stores\ the\ configuration\ of\ installed\ applications.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00016}00016\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00017}00017\ \textcolor{stringliteral}{\ \ \ \ It\ also\ keeps\ track\ of\ models,\ e.g.\ to\ provide\ reverse\ relations.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00018}00018\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00020}00020\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ installed\_apps=()):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00021}00021\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ installed\_apps\ is\ set\ to\ None\ when\ creating\ the\ main\ registry}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00022}00022\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ because\ it\ cannot\ be\ populated\ at\ that\ point.\ Other\ registries\ must}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00023}00023\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ provide\ a\ list\ of\ installed\ apps\ and\ are\ populated\ immediately.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00024}00024\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ installed\_apps\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ hasattr(sys.modules[\_\_name\_\_],\ \textcolor{stringliteral}{"{}apps"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}You\ must\ supply\ an\ installed\_apps\ argument."{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00026}00026\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Mapping\ of\ app\ labels\ =>\ model\ names\ =>\ model\ classes.\ Every\ time\ a}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00028}00028\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ model\ is\ imported,\ ModelBase.\_\_new\_\_\ calls\ apps.register\_model\ which}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00029}00029\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ creates\ an\ entry\ in\ all\_models.\ All\ imported\ models\ are\ registered,}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00030}00030\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ regardless\ of\ whether\ they're\ defined\ in\ an\ installed\ application}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00031}00031\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ whether\ the\ registry\ has\ been\ populated.\ Since\ it\ isn't\ possible}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ reimport\ a\ module\ safely\ (it\ could\ reexecute\ initialization\ code)}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ all\_models\ is\ never\ overridden\ or\ reset.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00034}00034\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a10087b0b4a316aa83de3f97bf955ef31}{all\_models}}\ =\ defaultdict(dict)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Mapping\ of\ labels\ to\ AppConfig\ instances\ for\ installed\ apps.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Stack\ of\ app\_configs.\ Used\ to\ store\ the\ current\ state\ in}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ set\_available\_apps\ and\ set\_installed\_apps.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3185ead503344c6f637d9e83ed6d6a39}{stored\_app\_configs}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Whether\ the\ registry\ is\ populated.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a907383394da1d8385be80b21aaa52a4e}{apps\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a6be78fda74557250945be7c17ce9b3c1}{models\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ the\ autoreloader.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a75b59efef1cf81bb9ef77d0fabc1c87e}{ready\_event}}\ =\ threading.Event()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Lock\ for\ thread-\/safe\ population.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a06ef38e86a01fb36daac7bf1debb184c}{\_lock}}\ =\ threading.RLock()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5cbabb2773d4fafaae85a02b248379ab}{loading}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Maps\ ("{}app\_label"{},\ "{}modelname"{})\ tuples\ to\ lists\ of\ functions\ to\ be}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ called\ when\ the\ corresponding\ model\ is\ ready.\ Used\ by\ this\ class's}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}lazy\_model\_operation()`\ and\ \`{}do\_pending\_operations()`\ methods.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a396ed4247df6b24d31a6b43d8c2b9af9}{\_pending\_operations}}\ =\ defaultdict(list)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Populate\ apps\ and\ models,\ unless\ it's\ the\ main\ registry.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ installed\_apps\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a87cbd6ddb4d17ec51859b35111b61712}{populate}}(installed\_apps)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00061}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a87cbd6ddb4d17ec51859b35111b61712}{00061}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a87cbd6ddb4d17ec51859b35111b61712}{populate}}(self,\ installed\_apps=None):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00063}00063\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Load\ application\ configurations\ and\ models.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00064}00064\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00065}00065\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Import\ each\ application\ module\ and\ then\ each\ model\ module.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00066}00066\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00067}00067\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ It\ is\ thread-\/safe\ and\ idempotent,\ but\ not\ reentrant.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00068}00068\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ populate()\ might\ be\ called\ by\ two\ threads\ in\ parallel\ on\ servers}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ create\ threads\ before\ initializing\ the\ WSGI\ callable.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a06ef38e86a01fb36daac7bf1debb184c}{\_lock}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ An\ RLock\ prevents\ other\ threads\ from\ entering\ this\ section.\ The}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ compare\ and\ set\ operation\ below\ is\ atomic.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5cbabb2773d4fafaae85a02b248379ab}{loading}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Prevent\ reentrant\ calls\ to\ avoid\ running\ AppConfig.ready()}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ methods\ twice.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}populate()\ isn't\ reentrant"{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5cbabb2773d4fafaae85a02b248379ab}{loading}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00085}00085\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Phase\ 1:\ initialize\ app\ configs\ and\ import\ app\ modules.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ entry\ \textcolor{keywordflow}{in}\ installed\_apps:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(entry,\ AppConfig):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config\ =\ entry}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config\ =\ AppConfig.create(entry)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_config.label\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Application\ labels\ aren't\ unique,\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}duplicates:\ \%s"{}}\ \%\ app\_config.label}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00097}00097\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}[app\_config.label]\ =\ app\_config}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.apps\ =\ self}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00100}00100\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ for\ duplicate\ app\ names.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ counts\ =\ Counter(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.name\ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ duplicates\ =\ [name\ \textcolor{keywordflow}{for}\ name,\ count\ \textcolor{keywordflow}{in}\ counts.most\_common()\ \textcolor{keywordflow}{if}\ count\ >\ 1]}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ duplicates:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Application\ names\ aren't\ unique,\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}duplicates:\ \%s"{}}\ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(duplicates)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a907383394da1d8385be80b21aaa52a4e}{apps\_ready}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Phase\ 2:\ import\ models\ modules.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.import\_models()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a6be78fda74557250945be7c17ce9b3c1}{models\_ready}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Phase\ 3:\ run\ ready()\ methods\ of\ app\ configs.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a447acad52289e6d2a276ac82d6ba5bfa}{get\_app\_configs}}():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.ready()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a75b59efef1cf81bb9ef77d0fabc1c87e}{ready\_event}}.set()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00129}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{00129}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Raise\ an\ exception\ if\ all\ apps\ haven't\ been\ imported\ yet."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a907383394da1d8385be80b21aaa52a4e}{apps\_ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ "{}not\ ready"{}\ is\ due\ to\ unconfigured\ settings,\ accessing}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ INSTALLED\_APPS\ raises\ a\ more\ helpful\ ImproperlyConfigured}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exception.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ settings.INSTALLED\_APPS}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_app_registry_not_ready}{AppRegistryNotReady}}(\textcolor{stringliteral}{"{}Apps\ aren't\ loaded\ yet."{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00140}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a9f2d404bc65718338f4d9403c5320bee}{00140}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a9f2d404bc65718338f4d9403c5320bee}{check\_models\_ready}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Raise\ an\ exception\ if\ all\ models\ haven't\ been\ imported\ yet."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a6be78fda74557250945be7c17ce9b3c1}{models\_ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_app_registry_not_ready}{AppRegistryNotReady}}(\textcolor{stringliteral}{"{}Models\ aren't\ loaded\ yet."{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00145}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a447acad52289e6d2a276ac82d6ba5bfa}{00145}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a447acad52289e6d2a276ac82d6ba5bfa}{get\_app\_configs}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Import\ applications\ and\ return\ an\ iterable\ of\ app\ configs."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00150}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ab2ef3cc87459462002d7a70369e94a44}{00150}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ab2ef3cc87459462002d7a70369e94a44}{get\_app\_config}}(self,\ app\_label):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Import\ applications\ and\ returns\ an\ app\ config\ for\ the\ given\ label.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00153}00153\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Raise\ LookupError\ if\ no\ application\ exists\ with\ this\ label.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00155}00155\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}[app\_label]}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ message\ =\ \textcolor{stringliteral}{"{}No\ installed\ app\ with\ label\ '\%s'."{}}\ \%\ app\_label}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a447acad52289e6d2a276ac82d6ba5bfa}{get\_app\_configs}}():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_config.name\ ==\ app\_label:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ message\ +=\ \textcolor{stringliteral}{"{}\ Did\ you\ mean\ '\%s'?"{}}\ \%\ app\_config.label}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ LookupError(message)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00167}00167\ \ \ \ \ \textcolor{comment}{\#\ This\ method\ is\ performance-\/critical\ at\ least\ for\ Django's\ test\ suite.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00168}00168\ \ \ \ \ \textcolor{preprocessor}{@functools.cache}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00169}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acb337cd0ebaa2969113f6b1d8eea2c2e}{00169}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acb337cd0ebaa2969113f6b1d8eea2c2e}{get\_models}}(self,\ include\_auto\_created=False,\ include\_swapped=False):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ all\ installed\ models.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00172}00172\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00173}00173\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ By\ default,\ the\ following\ models\ aren't\ included:}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00174}00174\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ auto-\/created\ models\ for\ many-\/to-\/many\ relations\ without}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ an\ explicit\ intermediate\ table,}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ -\/\ models\ that\ have\ been\ swapped\ out.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00178}00178\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Set\ the\ corresponding\ keyword\ argument\ to\ True\ to\ include\ such\ models.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a9f2d404bc65718338f4d9403c5320bee}{check\_models\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ result\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ result.extend(app\_config.get\_models(include\_auto\_created,\ include\_swapped))}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00188}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_af52b511c0a27be600cfcc9bf8719d57d}{00188}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_af52b511c0a27be600cfcc9bf8719d57d}{get\_model}}(self,\ app\_label,\ model\_name=None,\ require\_ready=True):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ model\ matching\ the\ given\ app\_label\ and\ model\_name.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00191}00191\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00192}00192\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ As\ a\ shortcut,\ app\_label\ may\ be\ in\ the\ form\ <app\_label>.<model\_name>.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00193}00193\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model\_name\ is\ case-\/insensitive.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00195}00195\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Raise\ LookupError\ if\ no\ application\ exists\ with\ this\ label,\ or\ no}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ model\ exists\ with\ this\ name\ in\ the\ application.\ Raise\ ValueError\ if}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ called\ with\ a\ single\ argument\ that\ doesn't\ contain\ exactly\ one\ dot.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ require\_ready:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a9f2d404bc65718338f4d9403c5320bee}{check\_models\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00204}00204\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\_name\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ app\_label,\ model\_name\ =\ app\_label.split(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ app\_config\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ab2ef3cc87459462002d7a70369e94a44}{get\_app\_config}}(app\_label)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ require\_ready\ \textcolor{keywordflow}{and}\ app\_config.models\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ app\_config.import\_models()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00212}00212\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ app\_config.get\_model(model\_name,\ require\_ready=require\_ready)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00215}00215\ \ \ \ \ \textcolor{keyword}{def\ }register\_model(self,\ app\_label,\ model):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Since\ this\ method\ is\ called\ when\ models\ are\ imported,\ it\ cannot}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ perform\ imports\ because\ of\ the\ risk\ of\ import\ loops.\ It\ mustn't}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ call\ get\_app\_config().}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ model\_name\ =\ model.\_meta.model\_name}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ app\_models\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a10087b0b4a316aa83de3f97bf955ef31}{all\_models}}[app\_label]}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\_name\ \textcolor{keywordflow}{in}\ app\_models:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.\_\_name\_\_\ ==\ app\_models[model\_name].\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ model.\_\_module\_\_\ ==\ app\_models[model\_name].\_\_module\_\_}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Model\ '\%s.\%s'\ was\ already\ registered.\ Reloading\ models\ is\ not\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}advised\ as\ it\ can\ lead\ to\ inconsistencies,\ most\ notably\ with\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}related\ models."{}}\ \%\ (app\_label,\ model\_name),}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RuntimeWarning,}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stacklevel=2,}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Conflicting\ '\%s'\ models\ in\ application\ '\%s':\ \%s\ and\ \%s."{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (model\_name,\ app\_label,\ app\_models[model\_name],\ model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ app\_models[model\_name]\ =\ model}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a11fb36f397c93a063bdd6114eb85c190}{do\_pending\_operations}}(model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00241}00241\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00242}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a0ba5e50ba571ce63d019dcc39fa77ca0}{00242}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a0ba5e50ba571ce63d019dcc39fa77ca0}{is\_installed}}(self,\ app\_name):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ whether\ an\ application\ with\ this\ name\ exists\ in\ the\ registry.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00245}00245\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ app\_name\ is\ the\ full\ name\ of\ the\ app\ e.g.\ 'django.contrib.admin'.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ any(ac.name\ ==\ app\_name\ \textcolor{keywordflow}{for}\ ac\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values())}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00250}00250\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00251}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acf21557a1ab941d926d26f8f76ac1bb6}{00251}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acf21557a1ab941d926d26f8f76ac1bb6}{get\_containing\_app\_config}}(self,\ object\_name):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00253}00253\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Look\ for\ an\ app\ config\ containing\ a\ given\ object.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00254}00254\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00255}00255\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ object\_name\ is\ the\ dotted\ Python\ path\ to\ the\ object.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00256}00256\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00257}00257\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ app\ config\ for\ the\ inner\ application\ in\ case\ of\ nesting.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00258}00258\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ None\ if\ the\ object\ isn't\ in\ any\ registered\ app\ config.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00259}00259\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa13a71350fa81ed8c66120a9fb3123cc}{check\_apps\_ready}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ candidates\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ object\_name.startswith(app\_config.name):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ subpath\ =\ object\_name.removeprefix(app\_config.name)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ subpath\ ==\ \textcolor{stringliteral}{"{}"{}}\ \textcolor{keywordflow}{or}\ subpath[0]\ ==\ \textcolor{stringliteral}{"{}."{}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ candidates.append(app\_config)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ candidates:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(candidates,\ key=\textcolor{keyword}{lambda}\ ac:\ -\/len(ac.name))[0]}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00269}00269\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00270}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a188fae792f5d400780a0350b2e41933a}{00270}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a188fae792f5d400780a0350b2e41933a}{get\_registered\_model}}(self,\ app\_label,\ model\_name):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00272}00272\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Similar\ to\ get\_model(),\ but\ doesn't\ require\ that\ an\ app\ exists\ with}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00273}00273\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ given\ app\_label.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00274}00274\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00275}00275\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ It's\ safe\ to\ call\ this\ method\ at\ import\ time,\ even\ while\ the\ registry}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00276}00276\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ being\ populated.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00277}00277\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ model\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a10087b0b4a316aa83de3f97bf955ef31}{all\_models}}[app\_label].get(model\_name.lower())}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ LookupError(\textcolor{stringliteral}{"{}Model\ '\%s.\%s'\ not\ registered."{}}\ \%\ (app\_label,\ model\_name))}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ model}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00282}00282\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00283}00283\ \ \ \ \ \textcolor{preprocessor}{@functools.cache}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00284}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5ba856dd6eb78e9b95b8e05fc9249237}{00284}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5ba856dd6eb78e9b95b8e05fc9249237}{get\_swappable\_settings\_name}}(self,\ to\_string):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ a\ given\ model\ string\ (e.g.\ "{}auth.User"{}),\ return\ the\ name\ of\ the}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00287}00287\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ corresponding\ settings\ name\ if\ it\ refers\ to\ a\ swappable\ model.\ If\ the}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ referred\ model\ is\ not\ swappable,\ return\ None.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00289}00289\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ method\ is\ decorated\ with\ @functools.cache\ because\ it's\ performance}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ critical\ when\ it\ comes\ to\ migrations.\ Since\ the\ swappable\ settings}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ don't\ change\ after\ Django\ has\ loaded\ the\ settings,\ there\ is\ no\ reason}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ get\ the\ respective\ settings\ attribute\ over\ and\ over\ again.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00294}00294\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ to\_string\ =\ to\_string.lower()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acb337cd0ebaa2969113f6b1d8eea2c2e}{get\_models}}(include\_swapped=\textcolor{keyword}{True}):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ swapped\ =\ model.\_meta.swapped}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Is\ this\ model\ swapped\ out\ for\ the\ model\ given\ by\ to\_string?}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ swapped\ \textcolor{keywordflow}{and}\ swapped.lower()\ ==\ to\_string:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ model.\_meta.swappable}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Is\ this\ model\ swappable\ and\ the\ one\ given\ by\ to\_string?}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ model.\_meta.swappable\ \textcolor{keywordflow}{and}\ model.\_meta.label\_lower\ ==\ to\_string:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ model.\_meta.swappable}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00305}00305\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00306}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a0e2d46b5285bb10c1a39099f78b055a2}{00306}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a0e2d46b5285bb10c1a39099f78b055a2}{set\_available\_apps}}(self,\ available):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Restrict\ the\ set\ of\ installed\ apps\ used\ by\ get\_app\_config[s].}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00309}00309\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ available\ must\ be\ an\ iterable\ of\ application\ names.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00311}00311\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ set\_available\_apps()\ must\ be\ balanced\ with\ unset\_available\_apps().}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00313}00313\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00314}00314\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Primarily\ used\ for\ performance\ optimization\ in\ TransactionTestCase.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00315}00315\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ method\ is\ safe\ in\ the\ sense\ that\ it\ doesn't\ trigger\ any\ imports.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ available\ =\ set(available)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ installed\ =\ \{app\_config.name\ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a447acad52289e6d2a276ac82d6ba5bfa}{get\_app\_configs}}()\}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ available.issubset(installed):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Available\ apps\ isn't\ a\ subset\ of\ installed\ apps,\ extra\ apps:\ \%s"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ \textcolor{stringliteral}{"{},\ "{}}.join(available\ -\/\ installed)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3185ead503344c6f637d9e83ed6d6a39}{stored\_app\_configs}}.append(self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ label:\ app\_config}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ label,\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.items()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ app\_config.name\ \textcolor{keywordflow}{in}\ available}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00334}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3e239fd544eb54432bbd94fceaa35686}{00334}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3e239fd544eb54432bbd94fceaa35686}{unset\_available\_apps}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cancel\ a\ previous\ call\ to\ set\_available\_apps()."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3185ead503344c6f637d9e83ed6d6a39}{stored\_app\_configs}}.pop()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00339}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ad0d9075ffe2253f2b0a3d13e95473c56}{00339}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ad0d9075ffe2253f2b0a3d13e95473c56}{set\_installed\_apps}}(self,\ installed):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Enable\ a\ different\ set\ of\ installed\ apps\ for\ get\_app\_config[s].}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00342}00342\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ installed\ must\ be\ an\ iterable\ in\ the\ same\ format\ as\ INSTALLED\_APPS.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00344}00344\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00345}00345\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ set\_installed\_apps()\ must\ be\ balanced\ with\ unset\_installed\_apps(),}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ even\ if\ it\ exits\ with\ an\ exception.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00347}00347\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Primarily\ used\ as\ a\ receiver\ of\ the\ setting\_changed\ signal\ in\ tests.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00349}00349\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ method\ may\ trigger\ new\ imports,\ which\ may\ add\ new\ models\ to\ the}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ registry\ of\ all\ imported\ models.\ They\ will\ stay\ in\ the\ registry\ even}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ after\ unset\_installed\_apps().\ Since\ it\ isn't\ possible\ to\ replay}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00353}00353\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ imports\ safely\ (e.g.\ that\ could\ lead\ to\ registering\ listeners\ twice),}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00354}00354\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ models\ are\ registered\ when\ they're\ imported\ and\ never\ removed.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00355}00355\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_app_registry_not_ready}{AppRegistryNotReady}}(\textcolor{stringliteral}{"{}App\ registry\ isn't\ ready\ yet."{}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3185ead503344c6f637d9e83ed6d6a39}{stored\_app\_configs}}.append(self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}})}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a907383394da1d8385be80b21aaa52a4e}{apps\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a6be78fda74557250945be7c17ce9b3c1}{models\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5cbabb2773d4fafaae85a02b248379ab}{loading}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a87cbd6ddb4d17ec51859b35111b61712}{populate}}(installed)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00364}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acbb42413101cac80456d6f078561631c}{00364}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acbb42413101cac80456d6f078561631c}{unset\_installed\_apps}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Cancel\ a\ previous\ call\ to\ set\_installed\_apps()."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a3185ead503344c6f637d9e83ed6d6a39}{stored\_app\_configs}}.pop()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a907383394da1d8385be80b21aaa52a4e}{apps\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a6be78fda74557250945be7c17ce9b3c1}{models\_ready}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00369}00369\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00370}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{00370}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_ae0ec3a2f0a5af7cbfbc23e509031539a}{clear\_cache}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Clear\ all\ internal\ caches,\ for\ methods\ that\ alter\ the\ app\ registry.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00373}00373\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00374}00374\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ is\ mostly\ used\ in\ tests.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00375}00375\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a5ba856dd6eb78e9b95b8e05fc9249237}{get\_swappable\_settings\_name}}.cache\_clear()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Call\ expire\ cache\ on\ each\ model.\ This\ will\ purge}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ relation\ tree\ and\ the\ fields\ cache.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_acb337cd0ebaa2969113f6b1d8eea2c2e}{get\_models}}.cache\_clear()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a64a47e37855fbb7c36aa22c0f70c1b4d}{ready}}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Circumvent\ self.get\_models()\ to\ prevent\ that\ the\ cache\ is}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ refilled.\ This\ particularly\ prevents\ that\ an\ empty\ value\ is}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ cached\ while\ cloning.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ app\_config\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a4c80626b629b05cfdd44a843290d7c2b}{app\_configs}}.values():}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ model\ \textcolor{keywordflow}{in}\ app\_config.get\_models(include\_auto\_created=\textcolor{keyword}{True}):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model.\_meta.\_expire\_cache()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00388}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa0ab6be0b7121c2b54fda14223e0a69c}{00388}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa0ab6be0b7121c2b54fda14223e0a69c}{lazy\_model\_operation}}(self,\ function,\ *model\_keys):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00390}00390\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Take\ a\ function\ and\ a\ number\ of\ ("{}app\_label"{},\ "{}modelname"{})\ tuples,\ and}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ when\ all\ the\ corresponding\ models\ have\ been\ imported\ and\ registered,}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ call\ the\ function\ with\ the\ model\ classes\ as\ its\ arguments.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00393}00393\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ function\ passed\ to\ this\ method\ must\ accept\ exactly\ n\ models\ as}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00395}00395\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ arguments,\ where\ n=len(model\_keys).}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00396}00396\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Base\ case:\ no\ arguments,\ just\ execute\ the\ function.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ model\_keys:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classfunction}{function}}()}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Recursive\ case:\ take\ the\ head\ of\ model\_keys,\ wait\ for\ the}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ corresponding\ model\ class\ to\ be\ imported\ and\ registered,\ then\ apply}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ that\ argument\ to\ the\ supplied\ function.\ Pass\ the\ resulting\ partial}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ lazy\_model\_operation()\ along\ with\ the\ remaining\ model\ args\ and}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ repeat\ until\ all\ models\ are\ loaded\ and\ all\ arguments\ are\ applied.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ next\_model,\ *more\_models\ =\ model\_keys}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00407}00407\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ will\ be\ executed\ after\ the\ class\ corresponding\ to\ next\_model}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ has\ been\ imported\ and\ registered.\ The\ \`{}func`\ attribute\ provides}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ duck-\/type\ compatibility\ with\ partials.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }apply\_next\_model(model):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ next\_function\ =\ partial(apply\_next\_model.func,\ model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_aa0ab6be0b7121c2b54fda14223e0a69c}{lazy\_model\_operation}}(next\_function,\ *more\_models)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00414}00414\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ apply\_next\_model.func\ =\ function}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ the\ model\ has\ already\ been\ imported\ and\ registered,\ partially}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ apply\ it\ to\ the\ function\ now.\ If\ not,\ add\ it\ to\ the\ list\ of}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ pending\ operations\ for\ the\ model,\ where\ it\ will\ be\ executed\ with}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ model\ class\ as\ its\ sole\ argument\ once\ the\ model\ is\ ready.}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ model\_class\ =\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a188fae792f5d400780a0350b2e41933a}{get\_registered\_model}}(*next\_model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a396ed4247df6b24d31a6b43d8c2b9af9}{\_pending\_operations}}[next\_model].append(apply\_next\_model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ apply\_next\_model(model\_class)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00427}00427\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00428}\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a11fb36f397c93a063bdd6114eb85c190}{00428}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a11fb36f397c93a063bdd6114eb85c190}{do\_pending\_operations}}(self,\ model):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00430}00430\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Take\ a\ newly-\/prepared\ model\ and\ pass\ it\ to\ each\ function\ waiting\ for}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00431}00431\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ it.\ This\ is\ called\ at\ the\ very\ end\ of\ Apps.register\_model().}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00432}00432\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ key\ =\ model.\_meta.app\_label,\ model.\_meta.model\_name}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ function\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps_a396ed4247df6b24d31a6b43d8c2b9af9}{\_pending\_operations}}.pop(key,\ []):}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classfunction}{function}}(model)}
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00437}00437\ }
+\DoxyCodeLine{\Hypertarget{django_2apps_2registry_8py_source_l00438}00438\ apps\ =\ \doxymbox{\hyperlink{classdjango_1_1apps_1_1registry_1_1_apps}{Apps}}(installed\_apps=\textcolor{keywordtype}{None})}
+
+\end{DoxyCode}

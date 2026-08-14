@@ -1,0 +1,192 @@
+\doxysection{exception.\+py}
+\hypertarget{django_2core_2handlers_2exception_8py_source}{}\label{django_2core_2handlers_2exception_8py_source}\index{venv/lib/python3.13/site-\/packages/django/core/handlers/exception.py@{venv/lib/python3.13/site-\/packages/django/core/handlers/exception.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00001}00001\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00002}00002\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00003}00003\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ wraps}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00004}00004\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceasgiref_1_1sync}{asgiref.sync}}\ \textcolor{keyword}{import}\ iscoroutinefunction,\ sync\_to\_async}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00007}00007\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core}{django.core}}\ \textcolor{keyword}{import}\ signals}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00010}00010\ \ \ \ \ BadRequest,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00011}00011\ \ \ \ \ PermissionDenied,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00012}00012\ \ \ \ \ RequestDataTooBig,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00013}00013\ \ \ \ \ SuspiciousOperation,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00014}00014\ \ \ \ \ TooManyFieldsSent,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00015}00015\ \ \ \ \ TooManyFilesSent,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00016}00016\ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http}{django.http}}\ \textcolor{keyword}{import}\ Http404}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http_1_1multipartparser}{django.http.multipartparser}}\ \textcolor{keyword}{import}\ MultiPartParserError}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1urls}{django.urls}}\ \textcolor{keyword}{import}\ get\_resolver,\ get\_urlconf}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1log}{django.utils.log}}\ \textcolor{keyword}{import}\ log\_response}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1views}{django.views}}\ \textcolor{keyword}{import}\ debug}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00023}00023\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00024}00024\ \textcolor{keyword}{def\ }convert\_exception\_to\_response(get\_response):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00025}00025\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ Wrap\ the\ given\ get\_response\ callable\ in\ exception-\/to-\/response\ conversion.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00027}00027\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ All\ exceptions\ will\ be\ converted.\ All\ known\ 4xx\ exceptions\ (Http404,}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00029}00029\ \textcolor{stringliteral}{\ \ \ \ PermissionDenied,\ MultiPartParserError,\ SuspiciousOperation)\ will\ be}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00030}00030\ \textcolor{stringliteral}{\ \ \ \ converted\ to\ the\ appropriate\ response,\ and\ all\ other\ exceptions\ will\ be}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00031}00031\ \textcolor{stringliteral}{\ \ \ \ converted\ to\ 500\ responses.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00032}00032\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ This\ decorator\ is\ automatically\ applied\ to\ all\ middleware\ to\ ensure\ that}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ no\ middleware\ leaks\ an\ exception\ and\ that\ the\ next\ middleware\ in\ the\ stack}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ can\ rely\ on\ getting\ a\ response\ instead\ of\ an\ exception.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00037}00037\ \ \ \ \ \textcolor{keywordflow}{if}\ iscoroutinefunction(get\_response):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \textcolor{preprocessor}{@wraps(get\_response)}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{keyword}{async\ def\ }inner(request):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00042}00042\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ get\_response(request)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ await\ sync\_to\_async(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\_for\_exception,\ thread\_sensitive=\textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )(request,\ exc)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ inner}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00050}00050\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00051}00051\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{preprocessor}{@wraps(get\_response)}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }inner(request):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ get\_response(request)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception\ \textcolor{keyword}{as}\ exc:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ response\_for\_exception(request,\ exc)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ inner}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00062}00062\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00063}00063\ \textcolor{keyword}{def\ }response\_for\_exception(request,\ exc):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00064}00064\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(exc,\ Http404):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ debug.technical\_404\_response(request,\ exc)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ get\_exception\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ 404,\ exc}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(exc,\ PermissionDenied):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ response\ =\ get\_exception\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ 403,\ exc}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Forbidden\ (Permission\ denied):\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ exception=exc,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00084}00084\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(exc,\ MultiPartParserError):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ response\ =\ get\_exception\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ 400,\ exc}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Bad\ request\ (Unable\ to\ parse\ request\ body):\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ exception=exc,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00096}00096\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(exc,\ BadRequest):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ debug.technical\_500\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ *sys.exc\_info(),\ status\_code=400}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ get\_exception\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ 400,\ exc}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s:\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ str(exc),}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ exception=exc,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00113}00113\ \ \ \ \ \textcolor{keywordflow}{elif}\ isinstance(exc,\ SuspiciousOperation):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(exc,\ (RequestDataTooBig,\ TooManyFieldsSent,\ TooManyFilesSent)):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ POST\ data\ can't\ be\ accessed\ again,\ otherwise\ the\ original}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exception\ would\ be\ raised.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ request.\_mark\_post\_parse\_error()}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ debug.technical\_500\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ *sys.exc\_info(),\ status\_code=400}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ response\ =\ get\_exception\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ 400,\ exc}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ logger\ is\ set\ to\ django.security,\ which\ specifically\ captures}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ SuspiciousOperation\ events,\ unlike\ the\ default\ django.request\ logger.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ security\_logger\ =\ logging.getLogger(f\textcolor{stringliteral}{"{}django.security.\{exc.\_\_class\_\_.\_\_name\_\_\}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ str(exc),}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ exception=exc,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ level=\textcolor{stringliteral}{"{}error"{}},}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ logger=security\_logger,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00139}00139\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ signals.got\_request\_exception.send(sender=\textcolor{keywordtype}{None},\ request=request)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ response\ =\ handle\_uncaught\_exception(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ request,\ get\_resolver(get\_urlconf()),\ sys.exc\_info()}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\%s:\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ response.reason\_phrase,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ exception=exc,}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00153}00153\ \ \ \ \ \textcolor{comment}{\#\ Force\ a\ TemplateResponse\ to\ be\ rendered.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00154}00154\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ getattr(response,\ \textcolor{stringliteral}{"{}is\_rendered"{}},\ \textcolor{keyword}{True})\ \textcolor{keywordflow}{and}\ callable(}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ getattr(response,\ \textcolor{stringliteral}{"{}render"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00156}00156\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ response\ =\ response.render()}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00159}00159\ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00162}00162\ \textcolor{keyword}{def\ }get\_exception\_response(request,\ resolver,\ status\_code,\ exception):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00163}00163\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ callback\ =\ resolver.resolve\_error\_handler(status\_code)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ response\ =\ callback(request,\ exception=exception)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00166}00166\ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ signals.got\_request\_exception.send(sender=\textcolor{keywordtype}{None},\ request=request)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ response\ =\ handle\_uncaught\_exception(request,\ resolver,\ sys.exc\_info())}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00169}00169\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00170}00170\ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00173}00173\ \textcolor{keyword}{def\ }handle\_uncaught\_exception(request,\ resolver,\ exc\_info):}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00174}00174\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ Processing\ for\ any\ otherwise\ uncaught\ exceptions\ (those\ that\ will}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ generate\ HTTP\ 500\ responses).}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00178}00178\ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG\_PROPAGATE\_EXCEPTIONS:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00180}00180\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00181}00181\ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG:}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ debug.technical\_500\_response(request,\ *exc\_info)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00183}00183\ }
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00184}00184\ \ \ \ \ \textcolor{comment}{\#\ Return\ an\ HttpResponse\ that\ displays\ a\ friendly\ error\ message.}}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00185}00185\ \ \ \ \ callback\ =\ resolver.resolve\_error\_handler(500)}
+\DoxyCodeLine{\Hypertarget{django_2core_2handlers_2exception_8py_source_l00186}00186\ \ \ \ \ \textcolor{keywordflow}{return}\ callback(request)}
+
+\end{DoxyCode}

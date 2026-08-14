@@ -1,0 +1,861 @@
+\doxysection{request.\+py}
+\hypertarget{django_2http_2request_8py_source}{}\label{django_2http_2request_8py_source}\index{venv/lib/python3.13/site-\/packages/django/http/request.py@{venv/lib/python3.13/site-\/packages/django/http/request.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00001}00001\ \textcolor{keyword}{import}\ codecs}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00002}00002\ \textcolor{keyword}{import}\ copy}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00003}00003\ \textcolor{keyword}{import}\ operator}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00004}00004\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00005}00005\ \textcolor{keyword}{from}\ io\ \textcolor{keyword}{import}\ BytesIO}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00006}00006\ \textcolor{keyword}{from}\ itertools\ \textcolor{keyword}{import}\ chain}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00007}00007\ \textcolor{keyword}{from}\ urllib.parse\ \textcolor{keyword}{import}\ parse\_qsl,\ quote,\ urlencode,\ urljoin,\ urlsplit}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core}{django.core}}\ \textcolor{keyword}{import}\ signing}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00012}00012\ \ \ \ \ BadRequest,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00013}00013\ \ \ \ \ DisallowedHost,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00014}00014\ \ \ \ \ ImproperlyConfigured,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00015}00015\ \ \ \ \ RequestDataTooBig,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00016}00016\ \ \ \ \ TooManyFieldsSent,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00017}00017\ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1files}{django.core.files}}\ \textcolor{keyword}{import}\ uploadhandler}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http_1_1multipartparser}{django.http.multipartparser}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00020}00020\ \ \ \ \ MultiPartParser,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00021}00021\ \ \ \ \ MultiPartParserError,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00022}00022\ \ \ \ \ TooManyFilesSent,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00023}00023\ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1datastructures}{django.utils.datastructures}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00025}00025\ \ \ \ \ CaseInsensitiveMapping,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00026}00026\ \ \ \ \ ImmutableList,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00027}00027\ \ \ \ \ MultiValueDict,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00028}00028\ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ escape\_uri\_path,\ iri\_to\_uri}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00030}00030\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00031}00031\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1http}{django.utils.http}}\ \textcolor{keyword}{import}\ is\_same\_domain,\ parse\_header\_parameters}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00032}00032\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00034}00034\ RAISE\_ERROR\ =\ object()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00035}00035\ host\_validation\_re\ =\ \_lazy\_re\_compile(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00036}00036\ \ \ \ \ \textcolor{stringliteral}{r"{}\string^([a-\/z0-\/9.-\/]+|\(\backslash\)[[a-\/f0-\/9]*:[a-\/f0-\/9.:]+\(\backslash\)])(?::([0-\/9]+))?\$"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00037}00037\ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00040}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_unreadable_post_error}{00040}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_unreadable_post_error}{UnreadablePostError}}(OSError):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00041}00041\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00043}00043\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00044}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_raw_post_data_exception}{00044}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_raw_post_data_exception}{RawPostDataException}}(Exception):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00045}00045\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00046}00046\ \textcolor{stringliteral}{\ \ \ \ You\ cannot\ access\ raw\_post\_data\ from\ a\ request\ that\ has}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00047}00047\ \textcolor{stringliteral}{\ \ \ \ multipart/*\ POST\ data\ if\ it\ has\ been\ accessed\ via\ POST,}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00048}00048\ \textcolor{stringliteral}{\ \ \ \ FILES,\ etc..}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00049}00049\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00051}00051\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00054}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request}{00054}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request}{HttpRequest}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00055}00055\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ basic\ HTTP\ request."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00057}00057\ \ \ \ \ \textcolor{comment}{\#\ The\ encoding\ used\ in\ GET/POST\ dicts.\ None\ means\ use\ default\ setting.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00058}00058\ \ \ \ \ \_encoding\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00059}00059\ \ \ \ \ \_upload\_handlers\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00061}00061\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ WARNING:\ The\ \`{}WSGIRequest`\ subclass\ doesn't\ call\ \`{}super`.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Any\ variable\ assignment\ made\ here\ should\ also\ happen\ in}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}WSGIRequest.\_\_init\_\_()`.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ self.GET\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(mutable=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ self.POST\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(mutable=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ self.COOKIES\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ self.META\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ self.FILES\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ self.path\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ self.path\_info\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ self.method\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ self.resolver\_match\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ self.content\_type\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ self.content\_params\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00078}00078\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00079}00079\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.method\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ self.get\_full\_path():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s>"{}}\ \%\ self.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s:\ \%s\ \%r>"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_\_class\_\_.\_\_name\_\_,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ self.method,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ self.get\_full\_path(),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00088}00088\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00089}00089\ \ \ \ \ \textcolor{keyword}{def\ }headers(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers}{HttpHeaders}}(self.META)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00092}00092\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00093}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0df3d3c567c70e211f5ba630693a05b2}{00093}}\ \ \ \ \ \textcolor{keyword}{def\ }accepted\_types(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ MediaType\ instances,\ in\ order\ of\ preference\ (quality).}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ header\_value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a757d86c06e163aa94180817723ce1b9c}{headers}}.get(\textcolor{stringliteral}{"{}Accept"{}},\ \textcolor{stringliteral}{"{}*/*"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ media\_type}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ token\ \textcolor{keywordflow}{in}\ header\_value.split(\textcolor{stringliteral}{"{},"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ token.strip()\ \textcolor{keywordflow}{and}\ (media\_type\ :=\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type}{MediaType}}(token)).quality\ !=\ 0}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ key=operator.attrgetter(\textcolor{stringliteral}{"{}quality"{}},\ \textcolor{stringliteral}{"{}specificity"{}}),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ reverse=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00108}00108\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00109}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af0bf6bf122402d6b4f4bbca85da0e971}{00109}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af0bf6bf122402d6b4f4bbca85da0e971}{accepted\_types\_by\_precedence}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00111}00111\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ list\ of\ MediaType\ instances,\ in\ order\ of\ precedence}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00112}00112\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ (specificity).}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00113}00113\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aedd5b53c5dc75c781e8ee3831d9911d9}{accepted\_types}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \ \ \ \ key=operator.attrgetter(\textcolor{stringliteral}{"{}specificity"{}},\ \textcolor{stringliteral}{"{}quality"{}}),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ reverse=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00120}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa493f2207dd828ddefb6bbac7b0660d5}{00120}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa493f2207dd828ddefb6bbac7b0660d5}{accepted\_type}}(self,\ media\_type):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ MediaType\ instance\ which\ best\ matches\ the\ given\ media\ type.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ media\_type\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type}{MediaType}}(media\_type)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ next(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ accepted\_type}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ accepted\_type\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af0bf6bf122402d6b4f4bbca85da0e971}{accepted\_types\_by\_precedence}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ media\_type.match(accepted\_type)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00134}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a37fb13297c73ea40cf61a533ebc4fef6}{00134}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a37fb13297c73ea40cf61a533ebc4fef6}{get\_preferred\_type}}(self,\ media\_types):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Select\ the\ preferred\ media\ type\ from\ the\ provided\ options."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ media\_types\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aedd5b53c5dc75c781e8ee3831d9911d9}{accepted\_types}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00138}00138\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ desired\_types\ =\ [}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ (accepted\_type,\ media\_type)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ media\_type\ \textcolor{keywordflow}{in}\ media\_types}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (accepted\_type\ :=\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa493f2207dd828ddefb6bbac7b0660d5}{accepted\_type}}(media\_type))\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ desired\_types:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Of\ the\ desired\ media\ types,\ select\ the\ one\ which\ is\ preferred.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ min(desired\_types,\ key=\textcolor{keyword}{lambda}\ t:\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aedd5b53c5dc75c781e8ee3831d9911d9}{accepted\_types}}.index(t[0]))[1]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00150}00150\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00151}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_abdf0235d56745f4653b68f72d1d23278}{00151}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_abdf0235d56745f4653b68f72d1d23278}{accepts}}(self,\ media\_type):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Does\ the\ client\ accept\ a\ response\ in\ the\ given\ media\ type?"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa493f2207dd828ddefb6bbac7b0660d5}{accepted\_type}}(media\_type)\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00155}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0900589b1188413f340433b37a648b8f}{00155}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0900589b1188413f340433b37a648b8f}{\_set\_content\_type\_params}}(self,\ meta):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Set\ content\_type,\ content\_params,\ and\ encoding."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a310669cf455333418225b54eb7ae5a8a}{content\_type}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af766fc3ef8e8928c0e06602ff8ab14c2}{content\_params}}\ =\ parse\_header\_parameters(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ meta.get(\textcolor{stringliteral}{"{}CONTENT\_TYPE"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}charset"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af766fc3ef8e8928c0e06602ff8ab14c2}{content\_params}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ codecs.lookup(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af766fc3ef8e8928c0e06602ff8ab14c2}{content\_params}}[\textcolor{stringliteral}{"{}charset"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ LookupError:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aef55127a87c3ed9ec3cdc27cea582dc6}{encoding}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af766fc3ef8e8928c0e06602ff8ab14c2}{content\_params}}[\textcolor{stringliteral}{"{}charset"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00167}00167\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00168}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a4af1d0475edb9ed265670ae53f202d4d}{00168}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a4af1d0475edb9ed265670ae53f202d4d}{\_get\_raw\_host}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00170}00170\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ HTTP\ host\ using\ the\ environment\ or\ request\ headers.\ Skip}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00171}00171\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ allowed\ hosts\ protection,\ so\ may\ return\ an\ insecure\ host.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00172}00172\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ try\ three\ options,\ in\ order\ of\ decreasing\ preference.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.USE\_X\_FORWARDED\_HOST\ \textcolor{keywordflow}{and}\ (\textcolor{stringliteral}{"{}HTTP\_X\_FORWARDED\_HOST"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00175}00175\ \ \ \ \ \ \ \ \ \ \ \ \ host\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}[\textcolor{stringliteral}{"{}HTTP\_X\_FORWARDED\_HOST"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{stringliteral}{"{}HTTP\_HOST"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \ \ \ \ host\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}[\textcolor{stringliteral}{"{}HTTP\_HOST"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Reconstruct\ the\ host\ using\ the\ algorithm\ from\ PEP\ 333.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ host\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}[\textcolor{stringliteral}{"{}SERVER\_NAME"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \ \ \ \ server\_port\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aea068e7cc0f8344548c4faf9904994bb}{get\_port}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ server\_port\ !=\ (\textcolor{stringliteral}{"{}443"{}}\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a36a10a06496598c40f0f3c40e2d248bd}{is\_secure}}()\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}80"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ host\ =\ \textcolor{stringliteral}{"{}\%s:\%s"{}}\ \%\ (host,\ server\_port)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ host}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00185}00185\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00186}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a24ec01aa893820b82d0387c09832d97e}{00186}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a24ec01aa893820b82d0387c09832d97e}{get\_host}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ HTTP\ host\ using\ the\ environment\ or\ request\ headers."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ host\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a4af1d0475edb9ed265670ae53f202d4d}{\_get\_raw\_host}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00189}00189\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Allow\ variants\ of\ localhost\ if\ ALLOWED\_HOSTS\ is\ empty\ and\ DEBUG=True.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ allowed\_hosts\ =\ settings.ALLOWED\_HOSTS}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.DEBUG\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ allowed\_hosts:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ allowed\_hosts\ =\ [\textcolor{stringliteral}{"{}.localhost"{}},\ \textcolor{stringliteral}{"{}127.0.0.1"{}},\ \textcolor{stringliteral}{"{}[::1]"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ domain,\ port\ =\ split\_domain\_port(host)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ domain\ \textcolor{keywordflow}{and}\ validate\_host(domain,\ allowed\_hosts):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ host}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Invalid\ HTTP\_HOST\ header:\ \%r."{}}\ \%\ host}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ domain:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ +=\ \textcolor{stringliteral}{"{}\ You\ may\ need\ to\ add\ \%r\ to\ ALLOWED\_HOSTS."{}}\ \%\ domain}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msg\ +=\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ The\ domain\ name\ provided\ is\ not\ valid\ according\ to\ RFC\ 1034/1035."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00206}00206\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_disallowed_host}{DisallowedHost}}(msg)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00208}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aea068e7cc0f8344548c4faf9904994bb}{00208}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aea068e7cc0f8344548c4faf9904994bb}{get\_port}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ port\ number\ for\ the\ request\ as\ a\ string."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.USE\_X\_FORWARDED\_PORT\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}HTTP\_X\_FORWARDED\_PORT"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ port\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}[\textcolor{stringliteral}{"{}HTTP\_X\_FORWARDED\_PORT"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ port\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}[\textcolor{stringliteral}{"{}SERVER\_PORT"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(port)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00215}00215\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00216}00216\ \ \ \ \ \textcolor{keyword}{def\ }get\_full\_path(self,\ force\_append\_slash=False):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac071cab888c74855b89f479962eed0de}{\_get\_full\_path}}(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5cc77eb278effbf5ce9452e5764079a1}{path}},\ force\_append\_slash)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00218}00218\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00219}00219\ \ \ \ \ \textcolor{keyword}{def\ }get\_full\_path\_info(self,\ force\_append\_slash=False):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac071cab888c74855b89f479962eed0de}{\_get\_full\_path}}(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a453ada9c4f4c57b25432754032c6720a}{path\_info}},\ force\_append\_slash)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00221}00221\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00222}00222\ \ \ \ \ \textcolor{keyword}{def\ }\_get\_full\_path(self,\ path,\ force\_append\_slash):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ RFC\ 3986\ requires\ query\ string\ arguments\ to\ be\ in\ the\ ASCII\ range.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Rather\ than\ crash\ if\ this\ doesn't\ happen,\ we\ encode\ defensively.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\%s\%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ escape\_uri\_path(path),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}/"{}}\ \textcolor{keywordflow}{if}\ force\_append\_slash\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ path.endswith(\textcolor{stringliteral}{"{}/"{}})\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{"{}?"{}}\ +\ iri\_to\_uri(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}.get(\textcolor{stringliteral}{"{}QUERY\_STRING"{}},\ \textcolor{stringliteral}{"{}"{}})))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}.get(\textcolor{stringliteral}{"{}QUERY\_STRING"{}},\ \textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00235}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0d8935c3f62e91008b59694e5883e0cc}{00235}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0d8935c3f62e91008b59694e5883e0cc}{get\_signed\_cookie}}(self,\ key,\ default=RAISE\_ERROR,\ salt="{}"{},\ max\_age=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Attempt\ to\ return\ a\ signed\ cookie.\ If\ the\ signature\ fails\ or\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00238}00238\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ cookie\ has\ expired,\ raise\ an\ exception,\ unless\ the\ \`{}default\`{}\ argument}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ provided,\ in\ which\ case\ return\ that\ value.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ cookie\_value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ae291d873b385d11310a7cbb32fda03da}{COOKIES}}[key]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ default\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ RAISE\_ERROR:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ default}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ value\ =\ signing.get\_cookie\_signer(salt=key\ +\ salt).unsign(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cookie\_value,\ max\_age=max\_age}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1signing_1_1_bad_signature}{signing.BadSignature}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ default\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ RAISE\_ERROR:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ default}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00259}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a779e4388b7528ae2f94ae9da4f796d4c}{00259}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a779e4388b7528ae2f94ae9da4f796d4c}{build\_absolute\_uri}}(self,\ location=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00261}00261\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Build\ an\ absolute\ URI\ from\ the\ location\ and\ the\ variables\ available\ in}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00262}00262\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ this\ request.\ If\ no\ \`{}\`{}location\`{}\`{}\ is\ specified,\ build\ the\ absolute\ URI}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00263}00263\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ using\ request.get\_full\_path().\ If\ the\ location\ is\ absolute,\ convert\ it}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00264}00264\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\ an\ RFC\ 3987\ compliant\ URI\ and\ return\ it.\ If\ location\ is\ relative\ or}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\ scheme-\/relative\ (i.e.,\ \`{}\`{}//example.com/\`{}\`{}),\ urljoin()\ it\ to\ a\ base}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ URL\ constructed\ from\ the\ request\ variables.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ location\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ it\ an\ absolute\ url\ (but\ schemeless\ and\ domainless)\ for\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ edge\ case\ that\ the\ path\ starts\ with\ '//'.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ \textcolor{stringliteral}{"{}//\%s"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a9310d293f0bcd017585fe6f1bde2bb7a}{get\_full\_path}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Coerce\ lazy\ locations.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ str(location)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ bits\ =\ urlsplit(location)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ (bits.scheme\ \textcolor{keywordflow}{and}\ bits.netloc):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Handle\ the\ simple,\ most\ common\ case.\ If\ the\ location\ is\ absolute}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ a\ scheme\ or\ host\ (netloc)\ isn't\ provided,\ skip\ an\ expensive}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ urljoin()\ as\ long\ as\ no\ path\ segments\ are\ '.'\ or\ '..'.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ bits.path.startswith(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ bits.scheme}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ bits.netloc}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}/./"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ bits.path}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}/../"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ bits.path}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ location\ starts\ with\ '//'\ but\ has\ no\ netloc,\ reuse\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ schema\ and\ netloc\ from\ the\ current\ request.\ Strip\ the\ double}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ slashes\ and\ continue\ as\ if\ it\ wasn't\ specified.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af67e2ea4f57a4a2ae4d14431ea1e9f0c}{\_current\_scheme\_host}}\ +\ location.removeprefix(\textcolor{stringliteral}{"{}//"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Join\ the\ constructed\ URL\ with\ the\ provided\ location,\ which}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ allows\ the\ provided\ location\ to\ apply\ query\ strings\ to\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ base\ path.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ location\ =\ urljoin(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_af67e2ea4f57a4a2ae4d14431ea1e9f0c}{\_current\_scheme\_host}}\ +\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5cc77eb278effbf5ce9452e5764079a1}{path}},\ location)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iri\_to\_uri(location)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00298}00298\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00299}00299\ \ \ \ \ \textcolor{keyword}{def\ }\_current\_scheme\_host(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\{\}://\{\}"{}}.format(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0598e57f479cd28766eb3ee08aab0d8d}{scheme}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a24ec01aa893820b82d0387c09832d97e}{get\_host}}())}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00302}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5d4a545f4035f64b59bdde25b491ef3c}{00302}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5d4a545f4035f64b59bdde25b491ef3c}{\_get\_scheme}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Hook\ for\ subclasses\ like\ WSGIRequest\ to\ implement.\ Return\ 'http'\ by}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00305}00305\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ default.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}http"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00308}00308\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00309}00309\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00310}00310\ \ \ \ \ \textcolor{keyword}{def\ }scheme(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings.SECURE\_PROXY\_SSL\_HEADER:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ header,\ secure\_value\ =\ settings.SECURE\_PROXY\_SSL\_HEADER}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ SECURE\_PROXY\_SSL\_HEADER\ setting\ must\ be\ a\ tuple\ containing\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}two\ values."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ header\_value\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}.get(header)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ header\_value\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ header\_value,\ *\_\ =\ header\_value.split(\textcolor{stringliteral}{"{},"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}https"{}}\ \textcolor{keywordflow}{if}\ header\_value.strip()\ ==\ secure\_value\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}http"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5d4a545f4035f64b59bdde25b491ef3c}{\_get\_scheme}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00324}00324\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00325}00325\ \ \ \ \ \textcolor{keyword}{def\ }is\_secure(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0598e57f479cd28766eb3ee08aab0d8d}{scheme}}\ ==\ \textcolor{stringliteral}{"{}https"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00328}00328\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00329}00329\ \ \ \ \ \textcolor{keyword}{def\ }encoding(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00331}00331\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00332}00332\ \ \ \ \ \textcolor{preprocessor}{@encoding.setter}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00333}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a09c32945992a963608d955c2618ead79}{00333}}\ \ \ \ \ \textcolor{keyword}{def\ }encoding(self,\ val):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00335}00335\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Set\ the\ encoding\ used\ for\ GET/POST\ accesses.\ If\ the\ GET\ or\ POST}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00336}00336\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ dictionary\ has\ already\ been\ created,\ remove\ and\ recreate\ it\ on\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00337}00337\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ next\ access\ (so\ that\ it\ is\ decoded\ correctly).}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00338}00338\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}\ =\ val}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}GET"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a8cfa0f66d25b4601c33746874eeaa319}{GET}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_post"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00344}00344\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00345}00345\ \ \ \ \ \textcolor{keyword}{def\ }\_initialize\_handlers(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad490d4687d340ac0062454527885e9cf}{\_upload\_handlers}}\ =\ [}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ uploadhandler.load\_handler(handler,\ self)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ handler\ \textcolor{keywordflow}{in}\ settings.FILE\_UPLOAD\_HANDLERS}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00350}00350\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00351}00351\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00352}00352\ \ \ \ \ \textcolor{keyword}{def\ }upload\_handlers(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad490d4687d340ac0062454527885e9cf}{\_upload\_handlers}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ are\ no\ upload\ handlers\ defined,\ initialize\ them\ from}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ settings.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_afd91d964260c2d34c3bf4777d221adfb}{\_initialize\_handlers}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad490d4687d340ac0062454527885e9cf}{\_upload\_handlers}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00358}00358\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00359}00359\ \ \ \ \ \textcolor{preprocessor}{@upload\_handlers.setter}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00360}00360\ \ \ \ \ \textcolor{keyword}{def\ }upload\_handlers(self,\ upload\_handlers):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_files"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AttributeError(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}You\ cannot\ set\ the\ upload\ handlers\ after\ the\ upload\ has\ been\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}processed."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad490d4687d340ac0062454527885e9cf}{\_upload\_handlers}}\ =\ upload\_handlers}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00368}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a117df1053362344a0dd0475ce3545e6e}{00368}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a117df1053362344a0dd0475ce3545e6e}{parse\_file\_upload}}(self,\ META,\ post\_data):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ tuple\ of\ (POST\ QueryDict,\ FILES\ MultiValueDict)."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa1cee684fb5f3836f76b1a88fa94ede6}{upload\_handlers}}\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_immutable_list}{ImmutableList}}(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa1cee684fb5f3836f76b1a88fa94ede6}{upload\_handlers}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ warning=(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}You\ cannot\ alter\ upload\ handlers\ after\ the\ upload\ has\ been\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}processed."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ parser\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1multipartparser_1_1_multi_part_parser}{MultiPartParser}}(META,\ post\_data,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aa1cee684fb5f3836f76b1a88fa94ede6}{upload\_handlers}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_aef55127a87c3ed9ec3cdc27cea582dc6}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ parser.parse()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00379}00379\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00380}00380\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00381}00381\ \ \ \ \ \textcolor{keyword}{def\ }body(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_body"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac5eb03202bac20d59111d3f41f99c3bf}{\_read\_started}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_raw_post_data_exception}{RawPostDataException}}(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}You\ cannot\ access\ body\ after\ reading\ from\ request's\ data\ stream"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00387}00387\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Limit\ the\ maximum\ request\ data\ size\ that\ will\ be\ handled}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in-\/memory.\ Reject\ early\ when\ Content-\/Length\ is\ present\ and}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ already\ exceeds\ the\ limit,\ avoiding\ reading\ the\ body\ at\ all.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a24d9da90c4de94d4b1c04e9e797c1bc0}{\_check\_data\_too\_big}}(int(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}}.get(\textcolor{stringliteral}{"{}CONTENT\_LENGTH"{}})\ \textcolor{keywordflow}{or}\ 0))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00392}00392\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Content-\/Length\ can\ be\ absent\ or\ understated\ (e.g.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}Transfer-\/Encoding:\ chunked`\ on\ ASGI),\ so\ for\ seekable}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ streams\ (e.g.\ SpooledTemporaryFile\ on\ ASGI),\ check\ the\ actual}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ buffered\ size\ before\ reading\ it\ all\ into\ memory.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.seekable():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ stream\_size\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.seek(0,\ os.SEEK\_END)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a24d9da90c4de94d4b1c04e9e797c1bc0}{\_check\_data\_too\_big}}(stream\_size)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.seek(0)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00401}00401\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a1cb0541742ac4fbd3ee10a6cb302630e}{\_body}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a7b5205e754042f5dc1400c5f6884da05}{read}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_unreadable_post_error}{UnreadablePostError}}(*e.args)\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.close()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}\ =\ BytesIO(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a1cb0541742ac4fbd3ee10a6cb302630e}{\_body}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a1cb0541742ac4fbd3ee10a6cb302630e}{\_body}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00410}00410\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00411}00411\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_data\_too\_big(self,\ length):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ settings.DATA\_UPLOAD\_MAX\_MEMORY\_SIZE\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ length\ >\ settings.DATA\_UPLOAD\_MAX\_MEMORY\_SIZE}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Request\ body\ exceeded\ settings.DATA\_UPLOAD\_MAX\_MEMORY\_SIZE."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_request_data_too_big}{RequestDataTooBig}}(msg)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00418}00418\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00419}00419\ \ \ \ \ \textcolor{keyword}{def\ }\_mark\_post\_parse\_error(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}}\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00423}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a04522e2fced67c5d584baa4acb82a98d}{00423}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a04522e2fced67c5d584baa4acb82a98d}{\_load\_post\_and\_files}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00425}00425\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Populate\ self.\_post\ and\ self.\_files\ if\ the\ content-\/type\ is\ a\ form\ type}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00426}00426\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a15aabfb55db9e36dabdbeb83e001039f}{method}}\ !=\ \textcolor{stringliteral}{"{}POST"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}\ =\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(encoding=self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}(),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac5eb03202bac20d59111d3f41f99c3bf}{\_read\_started}}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_body"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a9fb7ef54733497d4980b4d2b5f832344}{\_mark\_post\_parse\_error}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a310669cf455333418225b54eb7ae5a8a}{content\_type}}\ ==\ \textcolor{stringliteral}{"{}multipart/form-\/data"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_body"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ already\ read\ data}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ BytesIO(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a1cb0541742ac4fbd3ee10a6cb302630e}{\_body}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ data\ =\ self}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a117df1053362344a0dd0475ce3545e6e}{parse\_file\_upload}}(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ad55450e18be6e845fbea7d769ca1f047}{META}},\ data)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (MultiPartParserError,\ TooManyFilesSent):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ An\ error\ occurred\ while\ parsing\ POST\ data.\ Since\ when}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ formatting\ the\ error\ the\ request\ handler\ might\ access}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ self.POST,\ set\ self.\_post\ and\ self.\_file\ to\ prevent}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ attempts\ to\ parse\ POST\ data\ again.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a9fb7ef54733497d4980b4d2b5f832344}{\_mark\_post\_parse\_error}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a310669cf455333418225b54eb7ae5a8a}{content\_type}}\ ==\ \textcolor{stringliteral}{"{}application/x-\/www-\/form-\/urlencoded"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ According\ to\ RFC\ 1866,\ the\ "{}application/x-\/www-\/form-\/urlencoded"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ content\ type\ does\ not\ have\ a\ charset\ and\ should\ be\ always\ treated}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ UTF-\/8.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}.lower()\ !=\ \textcolor{stringliteral}{"{}utf-\/8"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_bad_request}{BadRequest}}(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}HTTP\ requests\ with\ the\ 'application/x-\/www-\/form-\/urlencoded'\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}content\ type\ must\ be\ UTF-\/8\ encoded."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}}\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a0c776b91cea1a69dafe5dce09b6f96f1}{body}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}\ =\ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a379d1cb8dd7a13fe6f69b2a793313eaf}{\_post}},\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}\ =\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(encoding=self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a6217dd086e9edb723d88a2bf0c0ccb73}{\_encoding}}),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}(),}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00468}00468\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00469}00469\ \ \ \ \ \textcolor{keyword}{def\ }close(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}\_files"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ chain.from\_iterable(list\_[1]\ \textcolor{keywordflow}{for}\ list\_\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a2ddaf17a9d303bf85532cc8764d5bd3b}{\_files}}.lists()):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f.close()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00473}00473\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00474}00474\ \ \ \ \ \textcolor{comment}{\#\ File-\/like\ and\ iterator\ interface.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00475}00475\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00476}00476\ \ \ \ \ \textcolor{comment}{\#\ Expects\ self.\_stream\ to\ be\ set\ to\ an\ appropriate\ source\ of\ bytes\ by}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00477}00477\ \ \ \ \ \textcolor{comment}{\#\ a\ corresponding\ request\ subclass\ (e.g.\ WSGIRequest).}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00478}00478\ \ \ \ \ \textcolor{comment}{\#\ Also\ when\ request\ data\ has\ already\ been\ read\ by\ request.POST\ or}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00479}00479\ \ \ \ \ \textcolor{comment}{\#\ request.body,\ self.\_stream\ points\ to\ a\ BytesIO\ instance}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00480}00480\ \ \ \ \ \textcolor{comment}{\#\ containing\ that\ data.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00481}00481\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00482}00482\ \ \ \ \ \textcolor{keyword}{def\ }read(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac5eb03202bac20d59111d3f41f99c3bf}{\_read\_started}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.read(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_unreadable_post_error}{UnreadablePostError}}(*e.args)\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00489}00489\ \ \ \ \ \textcolor{keyword}{def\ }readline(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_ac5eb03202bac20d59111d3f41f99c3bf}{\_read\_started}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a5bdd7667475eff922e770766c0ed397e}{\_stream}}.readline(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_unreadable_post_error}{UnreadablePostError}}(*e.args)\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00495}00495\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00496}00496\ \ \ \ \ \textcolor{keyword}{def\ }\_\_iter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ iter(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_request_a4c51df785a7330471874e6d9ee29769a}{readline}},\ b\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00499}00499\ \ \ \ \ \textcolor{keyword}{def\ }readlines(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ list(self)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00502}00502\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00503}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers}{00503}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers}{HttpHeaders}}(\doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_case_insensitive_mapping}{CaseInsensitiveMapping}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00504}00504\ \ \ \ \ HTTP\_PREFIX\ =\ \textcolor{stringliteral}{"{}HTTP\_"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00505}00505\ \ \ \ \ \textcolor{comment}{\#\ PEP\ 333\ gives\ two\ headers\ which\ aren't\ prepended\ with\ HTTP\_.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00506}00506\ \ \ \ \ UNPREFIXED\_HEADERS\ =\ \{\textcolor{stringliteral}{"{}CONTENT\_TYPE"{}},\ \textcolor{stringliteral}{"{}CONTENT\_LENGTH"{}}\}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00508}00508\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ environ):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ headers\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ header,\ value\ \textcolor{keywordflow}{in}\ environ.items():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ name\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a195c3674b5408467740be9e4f93eb785}{parse\_header\_name}}(header)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ headers[name]\ =\ value}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(headers)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00515}00515\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00516}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a376b19c24a387de6ae00c0ffed543712}{00516}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a376b19c24a387de6ae00c0ffed543712}{\_\_getitem\_\_}}(self,\ key):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Allow\ header\ lookup\ using\ underscores\ in\ place\ of\ hyphens."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a376b19c24a387de6ae00c0ffed543712}{\_\_getitem\_\_}}(key.replace(\textcolor{stringliteral}{"{}\_"{}},\ \textcolor{stringliteral}{"{}-\/"{}}))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00519}00519\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00520}00520\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00521}00521\ \ \ \ \ \textcolor{keyword}{def\ }parse\_header\_name(cls,\ header):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ header.startswith(cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a5b1e91b1b20db6cfe6c499f6d17bac3e}{HTTP\_PREFIX}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ header\ =\ header.removeprefix(cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a5b1e91b1b20db6cfe6c499f6d17bac3e}{HTTP\_PREFIX}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ header\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_ab9a01308c8cd890248e839c4c05cc88f}{UNPREFIXED\_HEADERS}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ header.replace(\textcolor{stringliteral}{"{}\_"{}},\ \textcolor{stringliteral}{"{}-\/"{}}).title()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00527}00527\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00528}00528\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00529}00529\ \ \ \ \ \textcolor{keyword}{def\ }to\_wsgi\_name(cls,\ header):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ header\ =\ header.replace(\textcolor{stringliteral}{"{}-\/"{}},\ \textcolor{stringliteral}{"{}\_"{}}).upper()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ header\ \textcolor{keywordflow}{in}\ cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_ab9a01308c8cd890248e839c4c05cc88f}{UNPREFIXED\_HEADERS}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ header}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{cls.HTTP\_PREFIX\}\{header\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00534}00534\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00535}00535\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00536}00536\ \ \ \ \ \textcolor{keyword}{def\ }to\_asgi\_name(cls,\ header):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ header.replace(\textcolor{stringliteral}{"{}-\/"{}},\ \textcolor{stringliteral}{"{}\_"{}}).upper()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00538}00538\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00539}00539\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00540}00540\ \ \ \ \ \textcolor{keyword}{def\ }to\_wsgi\_names(cls,\ headers):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a9f1d47e3e5928e715d19f190dd1f5168}{to\_wsgi\_name}}(header\_name):\ value}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ header\_name,\ value\ \textcolor{keywordflow}{in}\ headers.items()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00545}00545\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00546}00546\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00547}00547\ \ \ \ \ \textcolor{keyword}{def\ }to\_asgi\_names(cls,\ headers):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ cls.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_http_headers_a6fc694266880a36bb6e0a14e6c3bfe16}{to\_asgi\_name}}(header\_name):\ value}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ header\_name,\ value\ \textcolor{keywordflow}{in}\ headers.items()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00552}00552\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00553}00553\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00554}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{00554}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict}{QueryDict}}(\doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict}{MultiValueDict}}):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00555}00555\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00556}00556\ \textcolor{stringliteral}{\ \ \ \ A\ specialized\ MultiValueDict\ which\ represents\ a\ query\ string.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00557}00557\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00558}00558\ \textcolor{stringliteral}{\ \ \ \ A\ QueryDict\ can\ be\ used\ to\ represent\ GET\ or\ POST\ data.\ It\ subclasses}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00559}00559\ \textcolor{stringliteral}{\ \ \ \ MultiValueDict\ since\ keys\ in\ such\ data\ can\ be\ repeated,\ for\ instance}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00560}00560\ \textcolor{stringliteral}{\ \ \ \ in\ the\ data\ from\ a\ form\ with\ a\ <select\ multiple>\ field.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00561}00561\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00562}00562\ \textcolor{stringliteral}{\ \ \ \ By\ default\ QueryDicts\ are\ immutable,\ though\ the\ copy()\ method}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00563}00563\ \textcolor{stringliteral}{\ \ \ \ will\ always\ return\ a\ mutable\ copy.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00564}00564\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00565}00565\ \textcolor{stringliteral}{\ \ \ \ Both\ keys\ and\ values\ set\ on\ this\ class\ are\ converted\ from\ the\ given}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00566}00566\ \textcolor{stringliteral}{\ \ \ \ encoding\ (DEFAULT\_CHARSET\ by\ default)\ to\ str.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00569}00569\ \ \ \ \ \textcolor{comment}{\#\ These\ are\ both\ reset\ in\ \_\_init\_\_,\ but\ is\ specified\ here\ at\ the\ class}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00570}00570\ \ \ \ \ \textcolor{comment}{\#\ level\ so\ that\ unpickling\ will\ have\ valid\ values}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00571}00571\ \ \ \ \ \_mutable\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00572}00572\ \ \ \ \ \_encoding\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00573}00573\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00574}00574\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ query\_string=None,\ mutable=False,\ encoding=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}}\ =\ encoding\ \textcolor{keywordflow}{or}\ settings.DEFAULT\_CHARSET}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ query\_string\ =\ query\_string\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ parse\_qsl\_kwargs\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}keep\_blank\_values"{}}:\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}encoding"{}}:\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}max\_num\_fields"{}}:\ settings.DATA\_UPLOAD\_MAX\_NUMBER\_FIELDS,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(query\_string,\ bytes):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ query\_string\ normally\ contains\ URL-\/encoded\ data,\ a\ subset\ of}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ASCII.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ query\_string\ =\ query\_string.decode(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ UnicodeDecodeError:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ...\ but\ some\ user\ agents\ are\ misbehaving\ :-\/(}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ query\_string\ =\ query\_string.decode(\textcolor{stringliteral}{"{}iso-\/8859-\/1"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ parse\_qsl(query\_string,\ **parse\_qsl\_kwargs):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a7758a15670a3386deea57711a62f52fc}{appendlist}}(key,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ ValueError\ can\ also\ be\ raised\ if\ the\ strict\_parsing\ argument\ to}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ parse\_qsl()\ is\ True.\ As\ that\ is\ not\ used\ by\ Django,\ assume\ that}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ exception\ was\ raised\ by\ exceeding\ the\ value\ of\ max\_num\_fields}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead\ of\ fragile\ checks\ of\ exception\ message\ strings.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_too_many_fields_sent}{TooManyFieldsSent}}(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ number\ of\ GET/POST\ parameters\ exceeded\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}settings.DATA\_UPLOAD\_MAX\_NUMBER\_FIELDS."{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ e}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a0ce50e7cbd2cd57750c0530f436f0920}{\_mutable}}\ =\ mutable}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00604}00604\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00605}00605\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00606}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a4f12b231ae61e3df95995bd1b31b393f}{00606}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a4f12b231ae61e3df95995bd1b31b393f}{fromkeys}}(cls,\ iterable,\ value="{}"{},\ mutable=False,\ encoding=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00608}00608\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ new\ QueryDict\ with\ keys\ (may\ be\ repeated)\ from\ an\ iterable\ and}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00609}00609\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ values\ from\ value.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00610}00610\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ q\ =\ cls(\textcolor{stringliteral}{"{}"{}},\ mutable=\textcolor{keyword}{True},\ encoding=encoding)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key\ \textcolor{keywordflow}{in}\ iterable:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ q.appendlist(key,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ mutable:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ q.\_mutable\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ q}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00617}00617\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00618}00618\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00619}00619\ \ \ \ \ \textcolor{keyword}{def\ }encoding(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_af3fa84c380ecd9d73b90ac55cc45c03a}{\_encoding}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_af3fa84c380ecd9d73b90ac55cc45c03a}{\_encoding}}\ =\ settings.DEFAULT\_CHARSET}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_af3fa84c380ecd9d73b90ac55cc45c03a}{\_encoding}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00623}00623\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00624}00624\ \ \ \ \ \textcolor{preprocessor}{@encoding.setter}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00625}00625\ \ \ \ \ \textcolor{keyword}{def\ }encoding(self,\ value):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_af3fa84c380ecd9d73b90ac55cc45c03a}{\_encoding}}\ =\ value}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00627}00627\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00628}00628\ \ \ \ \ \textcolor{keyword}{def\ }\_assert\_mutable(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a0ce50e7cbd2cd57750c0530f436f0920}{\_mutable}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AttributeError(\textcolor{stringliteral}{"{}This\ QueryDict\ instance\ is\ immutable"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00631}00631\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00632}00632\ \ \ \ \ \textcolor{keyword}{def\ }\_\_setitem\_\_(self,\ key,\ value):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ key\ =\ bytes\_to\_text(key,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ value\ =\ bytes\_to\_text(value,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ super().\_\_setitem\_\_(key,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00637}00637\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00638}00638\ \ \ \ \ \textcolor{keyword}{def\ }\_\_delitem\_\_(self,\ key):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ super().\_\_delitem\_\_(key)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00641}00641\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00642}00642\ \ \ \ \ \textcolor{keyword}{def\ }\_\_copy\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ result\ =\ self.\_\_class\_\_(\textcolor{stringliteral}{"{}"{}},\ mutable=\textcolor{keyword}{True},\ encoding=self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict_a42780567422f7ce9288cf1bbe2b26965}{lists}}():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ result.setlist(key,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00647}00647\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00648}00648\ \ \ \ \ \textcolor{keyword}{def\ }\_\_deepcopy\_\_(self,\ memo):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ result\ =\ self.\_\_class\_\_(\textcolor{stringliteral}{"{}"{}},\ mutable=\textcolor{keyword}{True},\ encoding=self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ memo[id(self)]\ =\ result}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict_a42780567422f7ce9288cf1bbe2b26965}{lists}}():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ result.setlist(copy.deepcopy(key,\ memo),\ copy.deepcopy(value,\ memo))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00654}00654\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00655}00655\ \ \ \ \ \textcolor{keyword}{def\ }setlist(self,\ key,\ list\_):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ key\ =\ bytes\_to\_text(key,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ list\_\ =\ [bytes\_to\_text(elt,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})\ \textcolor{keywordflow}{for}\ elt\ \textcolor{keywordflow}{in}\ list\_]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ super().setlist(key,\ list\_)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00660}00660\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00661}00661\ \ \ \ \ \textcolor{keyword}{def\ }setlistdefault(self,\ key,\ default\_list=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().setlistdefault(key,\ default\_list)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00664}00664\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00665}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a7758a15670a3386deea57711a62f52fc}{00665}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a7758a15670a3386deea57711a62f52fc}{appendlist}}(self,\ key,\ value):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ key\ =\ bytes\_to\_text(key,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ value\ =\ bytes\_to\_text(value,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a7758a15670a3386deea57711a62f52fc}{appendlist}}(key,\ value)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00670}00670\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00671}00671\ \ \ \ \ \textcolor{keyword}{def\ }pop(self,\ key,\ *args):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().pop(key,\ *args)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00674}00674\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00675}00675\ \ \ \ \ \textcolor{keyword}{def\ }popitem(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().popitem()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00678}00678\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00679}00679\ \ \ \ \ \textcolor{keyword}{def\ }clear(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ super().clear()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00682}00682\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00683}00683\ \ \ \ \ \textcolor{keyword}{def\ }setdefault(self,\ key,\ default=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_acf13fadd29e3c7ce8667a5fdfb257746}{\_assert\_mutable}}()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ key\ =\ bytes\_to\_text(key,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ default\ =\ bytes\_to\_text(default,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().setdefault(key,\ default)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00688}00688\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00689}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_ada9e4956e62868c5587b9ffde7b358b5}{00689}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_ada9e4956e62868c5587b9ffde7b358b5}{copy}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ mutable\ copy\ of\ this\ object."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a9205f3b7f4f3c7d6c2108de325058744}{\_\_deepcopy\_\_}}(\{\})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00692}00692\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00693}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a49c51db1e3428364b2af765847bff882}{00693}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a49c51db1e3428364b2af765847bff882}{urlencode}}(self,\ safe=None):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00695}00695\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ an\ encoded\ string\ of\ all\ query\ string\ arguments.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00696}00696\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00697}00697\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}safe\`{}\ specifies\ characters\ which\ don't\ require\ quoting,\ for\ example::}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00698}00698\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00699}00699\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >>>\ q\ =\ QueryDict(mutable=True)}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00700}00700\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >>>\ q['next']\ =\ '/a\&b/'}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00701}00701\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >>>\ q.urlencode()}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00702}00702\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 'next=\%2Fa\%26b\%2F'}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00703}00703\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ >>>\ q.urlencode(safe='/')}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00704}00704\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ 'next=/a\%26b/'}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00705}00705\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00706}00706\ \ \ \ \ \ \ \ \ output\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00707}00707\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ safe:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00708}00708\ \ \ \ \ \ \ \ \ \ \ \ \ safe\ =\ safe.encode(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00709}00709\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }encode(k,\ v):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s=\%s"{}}\ \%\ ((quote(k,\ safe),\ quote(v,\ safe)))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00712}00712\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00714}00714\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }encode(k,\ v):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a49c51db1e3428364b2af765847bff882}{urlencode}}(\{k:\ v\})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00717}00717\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ list\_\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1utils_1_1datastructures_1_1_multi_value_dict_a42780567422f7ce9288cf1bbe2b26965}{lists}}():}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ \ \ \ \ output.extend(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ encode(k.encode(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}}),\ str(v).encode(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_query_dict_a11e57e39a4499cc7fe96b1e760625000}{encoding}}))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ v\ \textcolor{keywordflow}{in}\ list\_}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\&"{}}.join(output)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00724}00724\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00725}00725\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00726}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type}{00726}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type}{MediaType}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00727}00727\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ media\_type\_raw\_line):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ full\_type,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a272c034f74cab5dbcaa6b611b20957bb}{params}}\ =\ parse\_header\_parameters(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ \ \ \ \ media\_type\_raw\_line\ \textcolor{keywordflow}{if}\ media\_type\_raw\_line\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_aa1f9d3bf5682d6620a118ed15cc5d183}{main\_type}},\ \_,\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a725a2389a5c52ef15061a6b3c33b215b}{sub\_type}}\ =\ full\_type.partition(\textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00732}00732\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00733}00733\ \ \ \ \ \textcolor{keyword}{def\ }\_\_str\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ params\_str\ =\ \textcolor{stringliteral}{"{}"{}}.join(\textcolor{stringliteral}{"{};\ \%s=\%s"{}}\ \%\ (k,\ v)\ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a272c034f74cab5dbcaa6b611b20957bb}{params}}.items())}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00735}00735\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\%s\%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_aa1f9d3bf5682d6620a118ed15cc5d183}{main\_type}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ (\textcolor{stringliteral}{"{}/\%s"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a725a2389a5c52ef15061a6b3c33b215b}{sub\_type}})\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a725a2389a5c52ef15061a6b3c33b215b}{sub\_type}}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}},}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ params\_str,}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00740}00740\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00741}00741\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s:\ \%s>"{}}\ \%\ (self.\_\_class\_\_.\_\_qualname\_\_,\ self)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00743}00743\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00744}00744\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00745}00745\ \ \ \ \ \textcolor{keyword}{def\ }range\_params(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00746}00746\ \ \ \ \ \ \ \ \ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a272c034f74cab5dbcaa6b611b20957bb}{params}}.copy()}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00747}00747\ \ \ \ \ \ \ \ \ params.pop(\textcolor{stringliteral}{"{}q"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ params}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00749}00749\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00750}00750\ \ \ \ \ \textcolor{keyword}{def\ }match(self,\ other):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ other:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00753}00753\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(other,\ MediaType):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \ \ \ \ other\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type}{MediaType}}(other)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00756}00756\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ main\_types\ =\ [self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_aa1f9d3bf5682d6620a118ed15cc5d183}{main\_type}},\ other.main\_type]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ sub\_types\ =\ [self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a725a2389a5c52ef15061a6b3c33b215b}{sub\_type}},\ other.sub\_type]}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00759}00759\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Main\ types\ and\ sub\ types\ must\ be\ defined.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ all((*main\_types,\ *sub\_types)):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00763}00763\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Main\ types\ must\ match\ or\ one\ be\ "{}*"{},\ same\ for\ sub\ types.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ this\_type,\ other\_type\ \textcolor{keywordflow}{in}\ (main\_types,\ sub\_types):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ this\_type\ !=\ other\_type\ \textcolor{keywordflow}{and}\ this\_type\ !=\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{and}\ other\_type\ !=\ \textcolor{stringliteral}{"{}*"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00768}00768\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ bool(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_ae20e2060f4eaed237670fbdfd88b0a09}{range\_params}})\ ==\ bool(other.range\_params):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ both\ have\ params\ or\ neither\ have\ params,\ they\ must\ be}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ identical.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_ae20e2060f4eaed237670fbdfd88b0a09}{range\_params}}\ ==\ other.range\_params}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ self\ has\ params\ and\ other\ does\ not,\ it's\ a\ match.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ other\ has\ params\ and\ self\ does\ not,\ don't\ match.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ result\ =\ bool(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_ae20e2060f4eaed237670fbdfd88b0a09}{range\_params}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ other.range\_params)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00778}00778\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00779}00779\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00780}00780\ \ \ \ \ \textcolor{keyword}{def\ }quality(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00782}00782\ \ \ \ \ \ \ \ \ \ \ \ \ quality\ =\ float(self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a272c034f74cab5dbcaa6b611b20957bb}{params}}.get(\textcolor{stringliteral}{"{}q"{}},\ 1))}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Discard\ invalid\ values.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00785}00785\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 1}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00786}00786\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Valid\ quality\ values\ must\ be\ between\ 0\ and\ 1.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ quality\ <\ 0\ \textcolor{keywordflow}{or}\ quality\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 1}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00790}00790\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ round(quality,\ 3)}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00792}00792\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00793}00793\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00794}\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a6624d64ba0cf9d0484941014c3e67104}{00794}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a6624d64ba0cf9d0484941014c3e67104}{specificity}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00796}00796\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ value\ from\ 0-\/3\ for\ how\ specific\ the\ media\ type\ is.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00797}00797\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00798}00798\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_aa1f9d3bf5682d6620a118ed15cc5d183}{main\_type}}\ ==\ \textcolor{stringliteral}{"{}*"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00799}00799\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 0}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00800}00800\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_a725a2389a5c52ef15061a6b3c33b215b}{sub\_type}}\ ==\ \textcolor{stringliteral}{"{}*"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00801}00801\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 1}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00802}00802\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1http_1_1request_1_1_media_type_ae20e2060f4eaed237670fbdfd88b0a09}{range\_params}}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00803}00803\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 2}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00804}00804\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 3}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00805}00805\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00806}00806\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00807}00807\ \textcolor{comment}{\#\ It's\ neither\ necessary\ nor\ appropriate\ to\ use}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00808}00808\ \textcolor{comment}{\#\ django.utils.encoding.force\_str()\ for\ parsing\ URLs\ and\ form\ inputs.\ Thus,}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00809}00809\ \textcolor{comment}{\#\ this\ slightly\ more\ restricted\ function,\ used\ by\ QueryDict.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00810}00810\ \textcolor{keyword}{def\ }bytes\_to\_text(s,\ encoding):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00811}00811\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00812}00812\ \textcolor{stringliteral}{\ \ \ \ Convert\ bytes\ objects\ to\ strings,\ using\ the\ given\ encoding.\ Illegally}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00813}00813\ \textcolor{stringliteral}{\ \ \ \ encoded\ input\ characters\ are\ replaced\ with\ Unicode\ "{}unknown"{}\ codepoint}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00814}00814\ \textcolor{stringliteral}{\ \ \ \ (\(\backslash\)ufffd).}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00815}00815\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00816}00816\ \textcolor{stringliteral}{\ \ \ \ Return\ any\ non-\/bytes\ objects\ without\ change.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00817}00817\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00818}00818\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(s,\ bytes):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00819}00819\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ str(s,\ encoding,\ \textcolor{stringliteral}{"{}replace"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00820}00820\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ s}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00822}00822\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00823}00823\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00824}00824\ \textcolor{keyword}{def\ }split\_domain\_port(host):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00825}00825\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00826}00826\ \textcolor{stringliteral}{\ \ \ \ Return\ a\ (domain,\ port)\ tuple\ from\ a\ given\ host.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00827}00827\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00828}00828\ \textcolor{stringliteral}{\ \ \ \ Returned\ domain\ is\ lowercased.\ If\ the\ host\ is\ invalid,\ the\ domain\ will\ be}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00829}00829\ \textcolor{stringliteral}{\ \ \ \ empty.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00830}00830\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00831}00831\ \ \ \ \ \textcolor{keywordflow}{if}\ match\ :=\ host\_validation\_re.fullmatch(host.lower()):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00832}00832\ \ \ \ \ \ \ \ \ domain,\ port\ =\ match.groups(default=\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00833}00833\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Remove\ a\ trailing\ dot\ (if\ present)\ from\ the\ domain.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00834}00834\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ domain.removesuffix(\textcolor{stringliteral}{"{}."{}}),\ port}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00835}00835\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}},\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00836}00836\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00837}00837\ }
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00838}00838\ \textcolor{keyword}{def\ }validate\_host(host,\ allowed\_hosts):}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00839}00839\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00840}00840\ \textcolor{stringliteral}{\ \ \ \ Validate\ the\ given\ host\ for\ this\ site.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00841}00841\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00842}00842\ \textcolor{stringliteral}{\ \ \ \ Check\ that\ the\ host\ looks\ valid\ and\ matches\ a\ host\ or\ host\ pattern\ in\ the}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00843}00843\ \textcolor{stringliteral}{\ \ \ \ given\ list\ of\ \`{}\`{}allowed\_hosts\`{}\`{}.\ Any\ pattern\ beginning\ with\ a\ period}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00844}00844\ \textcolor{stringliteral}{\ \ \ \ matches\ a\ domain\ and\ all\ its\ subdomains\ (e.g.\ \`{}\`{}.example.com\`{}\`{}\ matches}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00845}00845\ \textcolor{stringliteral}{\ \ \ \ \`{}\`{}example.com\`{}\`{}\ and\ any\ subdomain),\ \`{}\`{}*\`{}\`{}\ matches\ anything,\ and\ anything}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00846}00846\ \textcolor{stringliteral}{\ \ \ \ else\ must\ match\ exactly.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00847}00847\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00848}00848\ \textcolor{stringliteral}{\ \ \ \ Note:\ This\ function\ assumes\ that\ the\ given\ host\ is\ lowercased\ and\ has}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00849}00849\ \textcolor{stringliteral}{\ \ \ \ already\ had\ the\ port,\ if\ any,\ stripped\ off.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00850}00850\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00851}00851\ \textcolor{stringliteral}{\ \ \ \ Return\ \`{}\`{}True\`{}\`{}\ for\ a\ valid\ host,\ \`{}\`{}False\`{}\`{}\ otherwise.}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00852}00852\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00853}00853\ \ \ \ \ \textcolor{keywordflow}{return}\ any(}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ pattern\ ==\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{or}\ is\_same\_domain(host,\ pattern)\ \textcolor{keywordflow}{for}\ pattern\ \textcolor{keywordflow}{in}\ allowed\_hosts}
+\DoxyCodeLine{\Hypertarget{django_2http_2request_8py_source_l00855}00855\ \ \ \ \ )}
+
+\end{DoxyCode}

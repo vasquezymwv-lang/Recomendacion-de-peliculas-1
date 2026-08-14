@@ -1,0 +1,130 @@
+\doxysection{wait.\+py}
+\hypertarget{wait_8py_source}{}\label{wait_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_vendor/urllib3/util/wait.py@{venv/lib/python3.13/site-\/packages/pip/\_vendor/urllib3/util/wait.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00003}00003\ \textcolor{keyword}{import}\ select}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00004}00004\ \textcolor{keyword}{import}\ socket}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00005}00005\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ partial}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00007}00007\ \_\_all\_\_\ =\ [\textcolor{stringliteral}{"{}wait\_for\_read"{}},\ \textcolor{stringliteral}{"{}wait\_for\_write"{}}]}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00010}00010\ \textcolor{comment}{\#\ How\ should\ we\ wait\ on\ sockets?}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00011}00011\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00012}00012\ \textcolor{comment}{\#\ There\ are\ two\ types\ of\ APIs\ you\ can\ use\ for\ waiting\ on\ sockets:\ the\ fancy}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00013}00013\ \textcolor{comment}{\#\ modern\ stateful\ APIs\ like\ epoll/kqueue,\ and\ the\ older\ stateless\ APIs\ like}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00014}00014\ \textcolor{comment}{\#\ select/poll.\ The\ stateful\ APIs\ are\ more\ efficient\ when\ you\ have\ a\ lots\ of}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00015}00015\ \textcolor{comment}{\#\ sockets\ to\ keep\ track\ of,\ because\ you\ can\ set\ them\ up\ once\ and\ then\ use\ them}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00016}00016\ \textcolor{comment}{\#\ lots\ of\ times.\ But\ we\ only\ ever\ want\ to\ wait\ on\ a\ single\ socket\ at\ a\ time}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00017}00017\ \textcolor{comment}{\#\ and\ don't\ want\ to\ keep\ track\ of\ state,\ so\ the\ stateless\ APIs\ are\ actually}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00018}00018\ \textcolor{comment}{\#\ more\ efficient.\ So\ we\ want\ to\ use\ select()\ or\ poll().}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00019}00019\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00020}00020\ \textcolor{comment}{\#\ Now,\ how\ do\ we\ choose\ between\ select()\ and\ poll()?\ On\ traditional\ Unixes,}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00021}00021\ \textcolor{comment}{\#\ select()\ has\ a\ strange\ calling\ convention\ that\ makes\ it\ slow,\ or\ fail}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00022}00022\ \textcolor{comment}{\#\ altogether,\ for\ high-\/numbered\ file\ descriptors.\ The\ point\ of\ poll()\ is\ to\ fix}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00023}00023\ \textcolor{comment}{\#\ that,\ so\ on\ Unixes,\ we\ prefer\ poll().}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00024}00024\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00025}00025\ \textcolor{comment}{\#\ On\ Windows,\ there\ is\ no\ poll()\ (or\ at\ least\ Python\ doesn't\ provide\ a\ wrapper}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00026}00026\ \textcolor{comment}{\#\ for\ it),\ but\ that's\ OK,\ because\ on\ Windows,\ select()\ doesn't\ have\ this}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00027}00027\ \textcolor{comment}{\#\ strange\ calling\ convention;\ plain\ select()\ works\ fine.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00028}00028\ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00029}00029\ \textcolor{comment}{\#\ So:\ on\ Windows\ we\ use\ select(),\ and\ everywhere\ else\ we\ use\ poll().\ We\ also}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00030}00030\ \textcolor{comment}{\#\ fall\ back\ to\ select()\ in\ case\ poll()\ is\ somehow\ broken\ or\ missing.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00033}00033\ \textcolor{keyword}{def\ }select\_wait\_for\_socket(}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00034}00034\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00035}00035\ \ \ \ \ read:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00036}00036\ \ \ \ \ write:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00037}00037\ \ \ \ \ timeout:\ float\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00038}00038\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00039}00039\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ read\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ write:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}must\ specify\ at\ least\ one\ of\ read=True,\ write=True"{}})}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00041}00041\ \ \ \ \ rcheck\ =\ []}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00042}00042\ \ \ \ \ wcheck\ =\ []}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00043}00043\ \ \ \ \ \textcolor{keywordflow}{if}\ read:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ rcheck.append(sock)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00045}00045\ \ \ \ \ \textcolor{keywordflow}{if}\ write:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ wcheck.append(sock)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00047}00047\ \ \ \ \ \textcolor{comment}{\#\ When\ doing\ a\ non-\/blocking\ connect,\ most\ systems\ signal\ success\ by}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00048}00048\ \ \ \ \ \textcolor{comment}{\#\ marking\ the\ socket\ writable.\ Windows,\ though,\ signals\ success\ by\ marked}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00049}00049\ \ \ \ \ \textcolor{comment}{\#\ it\ as\ "{}exceptional"{}.\ We\ paper\ over\ the\ difference\ by\ checking\ the\ write}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00050}00050\ \ \ \ \ \textcolor{comment}{\#\ sockets\ for\ both\ conditions.\ (The\ stdlib\ selectors\ module\ does\ the\ same}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00051}00051\ \ \ \ \ \textcolor{comment}{\#\ thing.)}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00052}00052\ \ \ \ \ fn\ =\ partial(select.select,\ rcheck,\ wcheck,\ wcheck)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00053}00053\ \ \ \ \ rready,\ wready,\ xready\ =\ fn(timeout)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00054}00054\ \ \ \ \ \textcolor{keywordflow}{return}\ bool(rready\ \textcolor{keywordflow}{or}\ wready\ \textcolor{keywordflow}{or}\ xready)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00057}00057\ \textcolor{keyword}{def\ }poll\_wait\_for\_socket(}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00058}00058\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00059}00059\ \ \ \ \ read:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00060}00060\ \ \ \ \ write:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00061}00061\ \ \ \ \ timeout:\ float\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00062}00062\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00063}00063\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ read\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ write:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}must\ specify\ at\ least\ one\ of\ read=True,\ write=True"{}})}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00065}00065\ \ \ \ \ mask\ =\ 0}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00066}00066\ \ \ \ \ \textcolor{keywordflow}{if}\ read:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ mask\ |=\ select.POLLIN}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00068}00068\ \ \ \ \ \textcolor{keywordflow}{if}\ write:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ mask\ |=\ select.POLLOUT}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00070}00070\ \ \ \ \ poll\_obj\ =\ select.poll()}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00071}00071\ \ \ \ \ poll\_obj.register(sock,\ mask)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00073}00073\ \ \ \ \ \textcolor{comment}{\#\ For\ some\ reason,\ poll()\ takes\ timeout\ in\ milliseconds}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00074}00074\ \ \ \ \ \textcolor{keyword}{def\ }do\_poll(t:\ float\ |\ \textcolor{keywordtype}{None})\ -\/>\ list[tuple[int,\ int]]:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ t\ *=\ 1000}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ poll\_obj.poll(t)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00078}00078\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00079}00079\ \ \ \ \ \textcolor{keywordflow}{return}\ bool(do\_poll(timeout))}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00080}00080\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00082}00082\ \textcolor{keyword}{def\ }\_have\_working\_poll()\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00083}00083\ \ \ \ \ \textcolor{comment}{\#\ Apparently\ some\ systems\ have\ a\ select.poll\ that\ fails\ as\ soon\ as\ you\ try}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00084}00084\ \ \ \ \ \textcolor{comment}{\#\ to\ use\ it,\ either\ due\ to\ strange\ configuration\ or\ broken\ monkeypatching}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00085}00085\ \ \ \ \ \textcolor{comment}{\#\ from\ libraries\ like\ eventlet/greenlet.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00086}00086\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ poll\_obj\ =\ select.poll()}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ poll\_obj.poll(0)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00089}00089\ \ \ \ \ \textcolor{keywordflow}{except}\ (AttributeError,\ OSError):}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00091}00091\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00093}00093\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00094}00094\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00095}00095\ \textcolor{keyword}{def\ }wait\_for\_socket(}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00096}00096\ \ \ \ \ sock:\ socket.socket,}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00097}00097\ \ \ \ \ read:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00098}00098\ \ \ \ \ write:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00099}00099\ \ \ \ \ timeout:\ float\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00100}00100\ )\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00101}00101\ \ \ \ \ \textcolor{comment}{\#\ We\ delay\ choosing\ which\ implementation\ to\ use\ until\ the\ first\ time\ we're}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00102}00102\ \ \ \ \ \textcolor{comment}{\#\ called.\ We\ could\ do\ it\ at\ import\ time,\ but\ then\ we\ might\ make\ the\ wrong}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00103}00103\ \ \ \ \ \textcolor{comment}{\#\ decision\ if\ someone\ goes\ wild\ with\ monkeypatching\ select.poll\ after}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00104}00104\ \ \ \ \ \textcolor{comment}{\#\ we're\ imported.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00105}00105\ \ \ \ \ \textcolor{keyword}{global}\ wait\_for\_socket}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00106}00106\ \ \ \ \ \textcolor{keywordflow}{if}\ \_have\_working\_poll():}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ wait\_for\_socket\ =\ poll\_wait\_for\_socket}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00108}00108\ \ \ \ \ \textcolor{keywordflow}{elif}\ hasattr(select,\ \textcolor{stringliteral}{"{}select"{}}):}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ wait\_for\_socket\ =\ select\_wait\_for\_socket}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00110}00110\ \ \ \ \ \textcolor{keywordflow}{return}\ wait\_for\_socket(sock,\ read,\ write,\ timeout)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00113}00113\ \textcolor{keyword}{def\ }wait\_for\_read(sock:\ socket.socket,\ timeout:\ float\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None})\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00114}00114\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Waits\ for\ reading\ to\ be\ available\ on\ a\ given\ socket.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00115}00115\ \textcolor{stringliteral}{\ \ \ \ Returns\ True\ if\ the\ socket\ is\ readable,\ or\ False\ if\ the\ timeout\ expired.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00116}00116\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00117}00117\ \ \ \ \ \textcolor{keywordflow}{return}\ wait\_for\_socket(sock,\ read=\textcolor{keyword}{True},\ timeout=timeout)}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00120}00120\ \textcolor{keyword}{def\ }wait\_for\_write(sock:\ socket.socket,\ timeout:\ float\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None})\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00121}00121\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Waits\ for\ writing\ to\ be\ available\ on\ a\ given\ socket.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ Returns\ True\ if\ the\ socket\ is\ readable,\ or\ False\ if\ the\ timeout\ expired.}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{wait_8py_source_l00124}00124\ \ \ \ \ \textcolor{keywordflow}{return}\ wait\_for\_socket(sock,\ write=\textcolor{keyword}{True},\ timeout=timeout)}
+
+\end{DoxyCode}

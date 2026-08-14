@@ -1,0 +1,300 @@
+\doxysection{\+\_\+progressbar.\+py}
+\hypertarget{__progressbar_8py_source}{}\label{__progressbar_8py_source}\index{venv/lib/python3.13/site-\/packages/sklearn/callback/\_progressbar.py@{venv/lib/python3.13/site-\/packages/sklearn/callback/\_progressbar.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00001}00001\ \textcolor{comment}{\#\ Authors:\ The\ scikit-\/learn\ developers}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00002}00002\ \textcolor{comment}{\#\ SPDX-\/License-\/Identifier:\ BSD-\/3-\/Clause}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00003}00003\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00004}00004\ \textcolor{keyword}{from}\ numbers\ \textcolor{keyword}{import}\ Integral}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00005}00005\ \textcolor{keyword}{from}\ queue\ \textcolor{keyword}{import}\ Queue}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00006}00006\ \textcolor{keyword}{from}\ threading\ \textcolor{keyword}{import}\ Thread}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00007}00007\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00008}00008\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1callback_1_1__callback__context}{sklearn.callback.\_callback\_context}}\ \textcolor{keyword}{import}\ get\_context\_path}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1callback_1_1__transport}{sklearn.callback.\_transport}}\ \textcolor{keyword}{import}\ close\_listener,\ open\_listener,\ send}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1__optional__dependencies}{sklearn.utils.\_optional\_dependencies}}\ \textcolor{keyword}{import}\ check\_rich\_support}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1__param__validation}{sklearn.utils.\_param\_validation}}\ \textcolor{keyword}{import}\ Interval,\ validate\_params}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00012}00012\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00013}00013\ \textcolor{comment}{\#\ Per-\/fit\ local\ queues\ and\ monitors,\ keyed\ by\ the\ run's\ \`{}root\_uuid`.\ Both\ are\ not}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00014}00014\ \textcolor{comment}{\#\ picklable\ so\ they\ live\ here\ rather\ than\ on\ the\ callback\ instance.\ Entries\ are\ added\ in}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00015}00015\ \textcolor{comment}{\#\ \`{}setup`\ and\ removed\ in\ \`{}teardown`.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00016}00016\ \_run\_queues\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00017}00017\ \_run\_monitors\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00020}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar}{00020}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar}{ProgressBar}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00021}00021\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Callback\ that\ displays\ progress\ bars\ for\ each\ iterative\ step\ of\ an\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00022}00022\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ max\_propagation\_depth\ :\ int,\ default=1}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ maximum\ depth\ of\ nested\ levels\ of\ estimators\ to\ display\ progress\ bars\ for.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00027}00027\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ 0\ means\ that\ the\ progress\ of\ only\ the\ outermost\ estimator\ is\ displayed.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ set\ to\ None,\ all\ levels\ are\ displayed.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00029}00029\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00031}00031\ \ \ \ \ \textcolor{preprocessor}{@validate\_params}(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00032}00032\ \ \ \ \ \ \ \ \ \{\textcolor{stringliteral}{"{}max\_propagation\_depth"{}}:\ [\doxymbox{\hyperlink{classsklearn_1_1utils_1_1__param__validation_1_1_interval}{Interval}}(Integral,\ 0,\ \textcolor{keywordtype}{None},\ closed=\textcolor{stringliteral}{"{}left"{}}),\ \textcolor{keywordtype}{None}]\},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00033}00033\ \ \ \ \ \ \ \ \ prefer\_skip\_nested\_validation=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00034}00034\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00035}00035\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ max\_propagation\_depth=1):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ check\_rich\_support(\textcolor{stringliteral}{"{}Progressbar"{}})}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_aff76d25d810ed77aae31069367b821af}{max\_propagation\_depth}}\ =\ max\_propagation\_depth}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Handles\ to\ the\ main-\/process\ per-\/fit\ listeners,\ keyed\ by\ \`{}root\_uuid`.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00041}00041\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_a9d952ee78cffab9c70111177a1ee3f34}{\_listener\_handles}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00042}00042\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00043}00043\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesetup}{setup}}(self,\ estimator,\ context):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Lazily\ create\ the\ per-\/fit\ transport\ state.\ \`{}setup`\ runs\ on\ the\ main}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ process\ for\ the\ common\ case\ where\ \`{}ProgressBar`\ is\ registered\ on\ (or}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ auto-\/propagated\ from)\ the\ outermost\ estimator.\ In\ the\ degraded\ case}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ where\ the\ outer\ function\ does\ not\ support\ callbacks,\ this\ may\ run}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ inside\ a\ worker\ process;\ that\ worker\ will\ then\ open\ its\ own\ local}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ listener\ and\ the\ events\ will\ be\ process-\/local\ —\ the\ callback\ runs\ in}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ slightly\ degraded\ mode\ but\ does\ not\ crash.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ queue\ =\ Queue()}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}queue.put`\ is\ the\ message\ consumer\ that\ \`{}send`\ calls\ will\ use\ to\ forward}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ information\ to\ the\ rich\ monitor\ thread.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_a9d952ee78cffab9c70111177a1ee3f34}{\_listener\_handles}}[context.root\_uuid]\ =\ open\_listener(queue.put)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ progress\_monitor\ =\ \doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor}{RichProgressMonitor}}(queue=queue)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ progress\_monitor.start()}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \_run\_queues[context.root\_uuid]\ =\ queue}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \_run\_monitors[context.root\_uuid]\ =\ progress\_monitor}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00062}00062\ \ \ \ \ \textcolor{keyword}{def\ }on\_fit\_task\_begin(self,\ estimator,\ context):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ new\ progress\ bar\ is\ created\ at\ the\ beginning\ of\ each\ task\ that\ is\ not\ a}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ leaf,\ except\ if\ it's\ also\ the\ root\ task\ of\ an\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ context.max\_subtasks\ !=\ 0}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ context.parent\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ context.source\_estimator\_name\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ pass\ the\ minimal\ information\ to\ the\ queue\ that\ is\ necessary\ to\ create\ a}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ progress\ bar\ and\ not\ the\ context\ to\ avoid\ pickling\ the\ whole\ context\ tree.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ [ctx.task\_id\ \textcolor{keywordflow}{for}\ ctx\ \textcolor{keywordflow}{in}\ get\_context\_path(context)]}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \ \ \ \ send(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_a9d952ee78cffab9c70111177a1ee3f34}{\_listener\_handles}}[context.root\_uuid],}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}event"{}}:\ \textcolor{stringliteral}{"{}begin"{}},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}path"{}}:\ path,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}task\_name"{}}:\ context.task\_name,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}task\_id"{}}:\ context.task\_id,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}max\_subtasks"{}}:\ context.max\_subtasks,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}estimator\_name"{}}:\ context.estimator\_name,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}source\_estimator\_name"{}}:\ context.source\_estimator\_name,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}source\_task\_name"{}}:\ context.source\_task\_name,}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00087}00087\ \ \ \ \ \textcolor{keyword}{def\ }on\_fit\_task\_end(self,\ estimator,\ context):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ path\ is\ enough\ to\ update\ the\ progress\ of\ the\ task\ and\ its\ ancestors.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ send(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_a9d952ee78cffab9c70111177a1ee3f34}{\_listener\_handles}}[context.root\_uuid],}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}event"{}}:\ \textcolor{stringliteral}{"{}end"{}},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}path"{}}:\ [ctx.task\_id\ \textcolor{keywordflow}{for}\ ctx\ \textcolor{keywordflow}{in}\ get\_context\_path(context)],}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00096}00096\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00097}00097\ \ \ \ \ \textcolor{keyword}{def\ }teardown(self,\ estimator,\ context):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Fit\ is\ finished.\ Signal\ that\ the\ queue\ won't\ receive\ any\ more\ tasks,\ close}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ monitor\ thread\ and\ the\ listener.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \_run\_queues.pop(context.root\_uuid).put(\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \_run\_monitors.pop(context.root\_uuid).join()}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ close\_listener(self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_a9d952ee78cffab9c70111177a1ee3f34}{\_listener\_handles}}.pop(context.root\_uuid))}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00103}00103\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00105}00105\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00106}00106\ \ \ \ \ \textcolor{keyword}{from}\ rich.progress\ \textcolor{keyword}{import}\ BarColumn,\ Progress,\ TextColumn,\ TimeRemainingColumn}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00107}00107\ \ \ \ \ \textcolor{keyword}{from}\ rich.style\ \textcolor{keyword}{import}\ Style}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00109}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___progress}{00109}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___progress}{\_Progress}}(Progress):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Custom\ Progress\ class\ to\ allow\ showing\ the\ tasks\ in\ a\ given\ order\ (given\ by}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ setting\ the\ \_ordered\_tasks\ attribute).\ In\ particular\ it\ allows\ to\ dynamically}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ create\ and\ insert\ tasks\ between\ existing\ tasks.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }get\_renderables(self):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ self.make\_tasks\_table(getattr(self,\ \textcolor{stringliteral}{"{}\_ordered\_tasks"{}},\ []))}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00116}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_column_mixin}{00116}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_column_mixin}{\_StyledColumnMixin}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Apply\ finished/in-\/progress\ color\ style\ to\ rendered\ text."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }render(self,\ task):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ text\ =\ super().render(task)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ text.style\ =\ \textcolor{stringliteral}{"{}\#29ABE2"{}}\ \textcolor{keywordflow}{if}\ task.finished\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}\#F7931E"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ text}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00123}00123\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00124}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_time_remaining_column}{00124}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_time_remaining_column}{\_StyledTimeRemainingColumn}}(\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_column_mixin}{\_StyledColumnMixin}},\ TimeRemainingColumn):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Time\ column\ with\ color\ styling."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00127}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_progress_bar_1_1___styled_percentage_column}{00127}}\ \ \ \ \ \textcolor{keyword}{class\ }\_StyledPercentageColumn(\_StyledColumnMixin,\ TextColumn):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Percentage\ column\ with\ color\ styling."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00129}00129\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00130}00130\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00131}00131\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00132}00132\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00133}00133\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00134}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor}{00134}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor}{RichProgressMonitor}}(Thread):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00135}00135\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Thread\ monitoring\ the\ progress\ of\ an\ estimator\ with\ rich\ based\ display.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00136}00136\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00137}00137\ \textcolor{stringliteral}{\ \ \ \ The\ display\ is\ a\ list\ of\ nested\ rich\ tasks\ using\ \`{}rich.Progress\`{}.\ There\ is\ one\ for}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00138}00138\ \textcolor{stringliteral}{\ \ \ \ each\ non-\/leaf\ node\ in\ the\ task\ tree\ of\ the\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00139}00139\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00140}00140\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00141}00141\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00142}00142\ \textcolor{stringliteral}{\ \ \ \ queue\ :\ \`{}queue.Queue\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00143}00143\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ This\ thread\ will\ run\ until\ the\ queue\ is\ empty.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00144}00144\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00145}00145\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00146}00146\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ *,\ queue):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ super().\_\_init\_\_()}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a9d742143409cb37ecb4786209857bc2f}{queue}}\ =\ queue}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00149}00149\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00150}00150\ \ \ \ \ \textcolor{keyword}{def\ }run(self):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}\ =\ \_Progress(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ TextColumn(\textcolor{stringliteral}{"{}[progress.description]\{task.description\}"{}}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ BarColumn(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ complete\_style=Style(color=\textcolor{stringliteral}{"{}\#F7931E"{}}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ finished\_style=Style(color=\textcolor{stringliteral}{"{}\#29ABE2"{}}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pulse\_style=Style(color=\textcolor{stringliteral}{"{}\#F7931E"{}}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \ \ \ \ \_StyledPercentageColumn(\textcolor{stringliteral}{"{}\{task.percentage:>3.0f\}\%"{}}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ \_StyledTimeRemainingColumn(elapsed\_when\_finished=\textcolor{keyword}{True}),}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Holds\ the\ root\ of\ the\ tree\ of\ rich\ tasks\ (i.e.\ progress\ bars)\ that\ will\ be}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ created\ dynamically\ as\ the\ task\ tree\ of\ the\ estimator\ is\ traversed.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a8d9045bb20d45cc3aba534e950039c32}{root\_rich\_task}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ task\_info\ :=\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a9d742143409cb37ecb4786209857bc2f}{queue}}.get():}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ task\_info.pop(\textcolor{stringliteral}{"{}event"{}})\ ==\ \textcolor{stringliteral}{"{}begin"{}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aab436a4b45104e0483cb40a1d7a0359f}{\_on\_task\_begin}}(task\_info)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_ab969e6e1b3d67b88ca9d6642cec5c29a}{\_on\_task\_end}}(task\_info)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}.refresh()}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00175}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aab436a4b45104e0483cb40a1d7a0359f}{00175}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aab436a4b45104e0483cb40a1d7a0359f}{\_on\_task\_begin}}(self,\ task\_info):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Create\ a\ progress\ bar\ for\ the\ task\ and\ update\ the\ list\ of\ ordered\ tasks."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ path\ =\ task\_info.pop(\textcolor{stringliteral}{"{}path"{}})}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ rich\_task\ =\ \doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task}{RichTask}}(}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ progress\_ctx=self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}},\ task\_info=task\_info,\ depth=len(path)\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ rich\_task.depth\ ==\ 0:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a8d9045bb20d45cc3aba534e950039c32}{root\_rich\_task}}\ =\ rich\_task}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ parent\ =\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a8d9045bb20d45cc3aba534e950039c32}{root\_rich\_task}}.get\_descendants(path)[-\/2]}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ parent.children[path[-\/1]]\ =\ rich\_task}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}.\_ordered\_tasks\ =\ [}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}.tasks[task.id]\ \textcolor{keywordflow}{for}\ task\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a8d9045bb20d45cc3aba534e950039c32}{root\_rich\_task}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00192}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_ab969e6e1b3d67b88ca9d6642cec5c29a}{00192}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_ab969e6e1b3d67b88ca9d6642cec5c29a}{\_on\_task\_end}}(self,\ task\_info):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Update\ the\ progress\ of\ the\ task\ and\ its\ ancestors\ recursively."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ path\ =\ task\_info.pop(\textcolor{stringliteral}{"{}path"{}})}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ *ancestors,\ task\ =\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_a8d9045bb20d45cc3aba534e950039c32}{root\_rich\_task}}.get\_descendants(path)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00196}00196\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ task\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ a\ leaf\ task\ of\ the\ estimator,\ no\ progress\ bar\ was\ created\ for\ it}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ task\ =\ \doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task}{RichTask}}(self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}},\ task\_info,\ depth=len(ancestors))}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ ancestors[-\/1].children[path[-\/1]]\ =\ task}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Task\ is\ finished.\ Render\ the\ progress\ bar\ as\ 100\%\ completed\ regardless\ of}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ its\ progress\ because\ a\ task\ may\ execute\ less\ tasks\ than\ its\ max\_subtasks.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ task.completed\ =\ task.total}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}.update(task.id,\ completed=1,\ total=1)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ ancestor\ \textcolor{keywordflow}{in}\ reversed(ancestors):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ ancestor.total\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00210}00210\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ completed\ =\ ancestor.progress\ *\ ancestor.total}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_progress_monitor_aedb3e4da9336770cddf280d866127a1a}{progress\_ctx}}.update(ancestor.id,\ completed=completed)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00213}00213\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00215}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task}{00215}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task}{RichTask}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00216}00216\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}A\ task,\ i.e.\ progressbar,\ in\ the\ tree\ of\ rich\ tasks.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00217}00217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ There\ is\ a\ rich\ task\ for\ each\ non-\/leaf\ task\ in\ the\ context\ tree\ of\ the\ estimator.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00219}00219\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ progress\_ctx\ :\ \`{}rich.Progress\`{}\ instance}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ progress\ context\ to\ which\ this\ task\ belongs.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00224}00224\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ task\_info\ :\ dict}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Information\ about\ the\ task\ for\ which\ this\ rich\ task\ is\ created.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00227}00227\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00228}00228\ \textcolor{stringliteral}{\ \ \ \ depth\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00229}00229\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ depth\ of\ the\ task\ in\ the\ tree\ of\ rich\ tasks.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00230}00230\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00231}00231\ \textcolor{stringliteral}{\ \ \ \ Attributes}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00232}00232\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ completed\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ number\ of\ completed\ subtasks.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00235}00235\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00236}00236\ \textcolor{stringliteral}{\ \ \ \ total\ :\ int\ or\ None}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00237}00237\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ total\ number\ of\ subtasks.\ None\ if\ the\ total\ number\ of\ subtasks\ is\ not\ known.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00238}00238\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ progress\ :\ float}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ fraction,\ between\ 0\ and\ 1,\ of\ the\ task\ that\ is\ completed.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00241}00241\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00242}00242\ \textcolor{stringliteral}{\ \ \ \ id\ :\ int}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00243}00243\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ ID\ of\ the\ task\ in\ the\ Progress\ context.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00244}00244\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ children\ :\ dict}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ mapping\ from\ the\ index\ of\ a\ child\ to\ the\ child\ node\ \`{}\{idx:\ RichTask\}\`{}.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ a\ leaf,\ it's\ an\ empty\ dictionary.}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00248}00248\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00250}00250\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ progress\_ctx,\ task\_info,\ *,\ depth):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a3c325eb612afdf16c90c48bb6bbb3e0c}{children}}\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a5624ff8aa465e6b3be886d7d2de8272a}{depth}}\ =\ depth}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a03f0d3295ff6b25a15d5da730c1e3021}{completed}}\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a1f4f0a195cf2269a788442d6a8cbe2e9}{total}}\ =\ task\_info.pop(\textcolor{stringliteral}{"{}max\_subtasks"{}},\ 0)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00255}00255\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ task\_info:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ description\ =\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a8254f842d28407ccccf67b1982b1f98b}{\_format\_task\_description}}(task\_info)}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a56c3335493d7b58fe405355fe1bae266}{id}}\ =\ progress\_ctx.add\_task(description,\ total=self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a1f4f0a195cf2269a788442d6a8cbe2e9}{total}})}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00259}00259\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00260}00260\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00261}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_ae7265880230d4e315e9ceb8f20987c83}{00261}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_ae7265880230d4e315e9ceb8f20987c83}{progress}}(self):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ fraction\ of\ the\ task\ that\ is\ completed."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a03f0d3295ff6b25a15d5da730c1e3021}{completed}}\ ==\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a1f4f0a195cf2269a788442d6a8cbe2e9}{total}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 1.0}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a1f4f0a195cf2269a788442d6a8cbe2e9}{total}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ 0.0}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sum(child.progress\ \textcolor{keywordflow}{for}\ child\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a3c325eb612afdf16c90c48bb6bbb3e0c}{children}}.values())\ /\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a1f4f0a195cf2269a788442d6a8cbe2e9}{total}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00268}00268\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00269}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a8254f842d28407ccccf67b1982b1f98b}{00269}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a8254f842d28407ccccf67b1982b1f98b}{\_format\_task\_description}}(self,\ task\_info):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ formatted\ description\ for\ the\ task."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ indent\ =\ f\textcolor{stringliteral}{"{}\{'\ \ '\ *\ self.depth\}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ task\_desc\ =\ f\textcolor{stringliteral}{"{}\{task\_info['estimator\_name']\}\ -\/\ \{task\_info['task\_name']\}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ id\_mark\ =\ f\textcolor{stringliteral}{"{}\ \#\{task\_info['task\_id']\}"{}}\ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a5624ff8aa465e6b3be886d7d2de8272a}{depth}}\ >\ 0\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ source\_task\_desc\ =\ (}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{task\_info['source\_estimator\_name']\}\ -\/\ \{task\_info['source\_task\_name']\}\ |\ "{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ task\_info[\textcolor{stringliteral}{"{}source\_estimator\_name"{}}]\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{indent\}\{source\_task\_desc\}\{task\_desc\}\{id\_mark\}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00280}00280\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00281}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_ab70bda4e2652b8638faaef81e177f762}{00281}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_ab70bda4e2652b8638faaef81e177f762}{get\_descendants}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ the\ descendants\ from\ this\ task\ along\ the\ given\ path."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(path)\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [self]}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path[1]\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a3c325eb612afdf16c90c48bb6bbb3e0c}{children}}:}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [self,\ \textcolor{keywordtype}{None}]}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ [self]\ +\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a3c325eb612afdf16c90c48bb6bbb3e0c}{children}}[path[1]].\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_ab70bda4e2652b8638faaef81e177f762}{get\_descendants}}(path[1:])}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00288}00288\ }
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00289}\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_acc4c1089d608480a687f87e4071fd479}{00289}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_acc4c1089d608480a687f87e4071fd479}{\_\_iter\_\_}}(self):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Pre-\/order\ depth-\/first\ traversal,\ only\ including\ tasks\ with\ a\ progress\ bar."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(self,\ \textcolor{stringliteral}{"{}id"{}}):}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ self}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ child\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classsklearn_1_1callback_1_1__progressbar_1_1_rich_task_a3c325eb612afdf16c90c48bb6bbb3e0c}{children}}.values():}
+\DoxyCodeLine{\Hypertarget{__progressbar_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ child}
+
+\end{DoxyCode}

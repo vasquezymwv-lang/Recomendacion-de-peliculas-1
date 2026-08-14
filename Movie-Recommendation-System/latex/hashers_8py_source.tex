@@ -1,0 +1,705 @@
+\doxysection{hashers.\+py}
+\hypertarget{hashers_8py_source}{}\label{hashers_8py_source}\index{venv/lib/python3.13/site-\/packages/django/contrib/auth/hashers.py@{venv/lib/python3.13/site-\/packages/django/contrib/auth/hashers.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00001}00001\ \textcolor{keyword}{import}\ base64}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00002}00002\ \textcolor{keyword}{import}\ binascii}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00003}00003\ \textcolor{keyword}{import}\ functools}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00004}00004\ \textcolor{keyword}{import}\ hashlib}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00005}00005\ \textcolor{keyword}{import}\ importlib}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00006}00006\ \textcolor{keyword}{import}\ math}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00007}00007\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00009}00009\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespaceasgiref_1_1sync}{asgiref.sync}}\ \textcolor{keyword}{import}\ sync\_to\_async}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1signals}{django.core.signals}}\ \textcolor{keyword}{import}\ setting\_changed}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1dispatch}{django.dispatch}}\ \textcolor{keyword}{import}\ receiver}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1crypto}{django.utils.crypto}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00016}00016\ \ \ \ \ RANDOM\_STRING\_CHARS,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00017}00017\ \ \ \ \ constant\_time\_compare,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00018}00018\ \ \ \ \ get\_random\_string,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00019}00019\ \ \ \ \ pbkdf2,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00020}00020\ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ force\_bytes,\ force\_str}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1module__loading}{django.utils.module\_loading}}\ \textcolor{keyword}{import}\ import\_string}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1translation}{django.utils.translation}}\ \textcolor{keyword}{import}\ gettext\_noop\ \textcolor{keyword}{as}\ \_}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00024}00024\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00025}00025\ UNUSABLE\_PASSWORD\_PREFIX\ =\ \textcolor{stringliteral}{"{}!"{}}\ \ \textcolor{comment}{\#\ This\ will\ never\ be\ a\ valid\ encoded\ hash}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00026}00026\ UNUSABLE\_PASSWORD\_SUFFIX\_LENGTH\ =\ (}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00027}00027\ \ \ \ \ 40\ \ \textcolor{comment}{\#\ number\ of\ random\ chars\ to\ add\ after\ UNUSABLE\_PASSWORD\_PREFIX}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00028}00028\ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00031}00031\ \textcolor{keyword}{def\ }is\_password\_usable(encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00032}00032\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00033}00033\ \textcolor{stringliteral}{\ \ \ \ Return\ True\ if\ this\ password\ wasn't\ generated\ by}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00034}00034\ \textcolor{stringliteral}{\ \ \ \ User.set\_unusable\_password(),\ i.e.\ make\_password(None).}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00035}00035\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00036}00036\ \ \ \ \ \textcolor{keywordflow}{return}\ encoded\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ encoded.startswith(UNUSABLE\_PASSWORD\_PREFIX)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00039}00039\ \textcolor{keyword}{def\ }verify\_password(password,\ encoded,\ preferred="{}default"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00040}00040\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ Return\ two\ booleans.\ The\ first\ is\ whether\ the\ raw\ password\ matches\ the}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ three\ part\ encoded\ digest,\ and\ the\ second\ whether\ to\ regenerate\ the}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ password.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00045}00045\ \ \ \ \ fake\_runtime\ =\ password\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ is\_password\_usable(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00047}00047\ \ \ \ \ preferred\ =\ get\_hasher(preferred)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00048}00048\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ hasher\ =\ identify\_hasher(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00050}00050\ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ encoded\ is\ gibberish\ or\ uses\ a\ hasher\ that's\ no\ longer\ installed.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ fake\_runtime\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00054}00054\ \ \ \ \ \textcolor{keywordflow}{if}\ fake\_runtime:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Run\ the\ default\ password\ hasher\ once\ to\ reduce\ the\ timing\ difference}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ between\ an\ existing\ user\ with\ an\ unusable\ password\ and\ a\ nonexistent}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ user\ or\ missing\ hasher\ (similar\ to\ \#20760).}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ make\_password(get\_random\_string(UNUSABLE\_PASSWORD\_SUFFIX\_LENGTH))}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00059}00059\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False},\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00061}00061\ \ \ \ \ hasher\_changed\ =\ hasher.algorithm\ !=\ preferred.algorithm}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00062}00062\ \ \ \ \ must\_update\ =\ hasher\_changed\ \textcolor{keywordflow}{or}\ preferred.must\_update(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00063}00063\ \ \ \ \ is\_correct\ =\ hasher.verify(password,\ encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00065}00065\ \ \ \ \ \textcolor{comment}{\#\ If\ the\ hasher\ didn't\ change\ (we\ don't\ protect\ against\ enumeration\ if\ it}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00066}00066\ \ \ \ \ \textcolor{comment}{\#\ does)\ and\ the\ password\ should\ get\ updated,\ try\ to\ close\ the\ timing\ gap}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00067}00067\ \ \ \ \ \textcolor{comment}{\#\ between\ the\ work\ factor\ of\ the\ current\ encoded\ password\ and\ the\ default}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00068}00068\ \ \ \ \ \textcolor{comment}{\#\ work\ factor.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00069}00069\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_correct\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ hasher\_changed\ \textcolor{keywordflow}{and}\ must\_update:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ hasher.harden\_runtime(password,\ encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00072}00072\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_correct,\ must\_update}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00073}00073\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00075}00075\ \textcolor{keyword}{def\ }check\_password(password,\ encoded,\ setter=None,\ preferred="{}default"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00076}00076\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00077}00077\ \textcolor{stringliteral}{\ \ \ \ Return\ a\ boolean\ of\ whether\ the\ raw\ password\ matches\ the\ three\ part\ encoded}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00078}00078\ \textcolor{stringliteral}{\ \ \ \ digest.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00079}00079\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00080}00080\ \textcolor{stringliteral}{\ \ \ \ If\ setter\ is\ specified,\ it'll\ be\ called\ when\ you\ need\ to\ regenerate\ the}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00081}00081\ \textcolor{stringliteral}{\ \ \ \ password.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00082}00082\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00083}00083\ \ \ \ \ is\_correct,\ must\_update\ =\ verify\_password(password,\ encoded,\ preferred=preferred)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00084}00084\ \ \ \ \ \textcolor{keywordflow}{if}\ setter\ \textcolor{keywordflow}{and}\ is\_correct\ \textcolor{keywordflow}{and}\ must\_update:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ setter(password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00086}00086\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_correct}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00089}00089\ \textcolor{keyword}{async\ def\ }acheck\_password(password,\ encoded,\ setter=None,\ preferred="{}default"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00090}00090\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}See\ check\_password()."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00091}00091\ \ \ \ \ is\_correct,\ must\_update\ =\ await\ sync\_to\_async(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ verify\_password,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ thread\_sensitive=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00094}00094\ \ \ \ \ )(password,\ encoded,\ preferred=preferred)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00095}00095\ \ \ \ \ \textcolor{keywordflow}{if}\ setter\ \textcolor{keywordflow}{and}\ is\_correct\ \textcolor{keywordflow}{and}\ must\_update:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ await\ setter(password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00097}00097\ \ \ \ \ \textcolor{keywordflow}{return}\ is\_correct}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00099}00099\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00100}00100\ \textcolor{keyword}{def\ }make\_password(password,\ salt=None,\ hasher="{}default"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00101}00101\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ Turn\ a\ plain-\/text\ password\ into\ a\ hash\ for\ database\ storage}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00103}00103\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ Same\ as\ encode()\ but\ generate\ a\ new\ random\ salt.\ If\ password\ is\ None\ then}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ return\ a\ concatenation\ of\ UNUSABLE\_PASSWORD\_PREFIX\ and\ a\ random\ string,}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ which\ disallows\ logins.\ Additional\ random\ string\ reduces\ chances\ of\ gaining}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ access\ to\ staff\ or\ superuser\ accounts.\ See\ ticket\ \#20079\ for\ more\ info.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00108}00108\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00109}00109\ \ \ \ \ \textcolor{keywordflow}{if}\ password\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ UNUSABLE\_PASSWORD\_PREFIX\ +\ get\_random\_string(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ UNUSABLE\_PASSWORD\_SUFFIX\_LENGTH}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00113}00113\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(password,\ (bytes,\ str)):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Password\ must\ be\ a\ string\ or\ bytes,\ got\ \%s."{}}\ \%\ type(password).\_\_qualname\_\_}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00117}00117\ \ \ \ \ hasher\ =\ get\_hasher(hasher)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00118}00118\ \ \ \ \ salt\ =\ salt\ \textcolor{keywordflow}{or}\ hasher.salt()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00119}00119\ \ \ \ \ \textcolor{keywordflow}{return}\ hasher.encode(password,\ salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00120}00120\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00121}00121\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00122}00122\ \textcolor{preprocessor}{@functools.lru\_cache}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00123}00123\ \textcolor{keyword}{def\ }get\_hashers():}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00124}00124\ \ \ \ \ hashers\ =\ []}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00125}00125\ \ \ \ \ \textcolor{keywordflow}{for}\ hasher\_path\ \textcolor{keywordflow}{in}\ settings.PASSWORD\_HASHERS:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ hasher\_cls\ =\ import\_string(hasher\_path)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ hasher\ =\ hasher\_cls()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ getattr(hasher,\ \textcolor{stringliteral}{"{}algorithm"{}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ImproperlyConfigured(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}hasher\ doesn't\ specify\ an\ algorithm\ name:\ \%s"{}}\ \%\ hasher\_path}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ hashers.append(hasher)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00133}00133\ \ \ \ \ \textcolor{keywordflow}{return}\ hashers}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00135}00135\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00136}00136\ \textcolor{preprocessor}{@functools.lru\_cache}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00137}00137\ \textcolor{keyword}{def\ }get\_hashers\_by\_algorithm():}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00138}00138\ \ \ \ \ \textcolor{keywordflow}{return}\ \{hasher.algorithm:\ hasher\ \textcolor{keywordflow}{for}\ hasher\ \textcolor{keywordflow}{in}\ get\_hashers()\}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00139}00139\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00141}00141\ \textcolor{preprocessor}{@receiver(setting\_changed)}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00142}00142\ \textcolor{keyword}{def\ }reset\_hashers(*,\ setting,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00143}00143\ \ \ \ \ \textcolor{keywordflow}{if}\ setting\ ==\ \textcolor{stringliteral}{"{}PASSWORD\_HASHERS"{}}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ get\_hashers.cache\_clear()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ get\_hashers\_by\_algorithm.cache\_clear()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00146}00146\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00148}00148\ \textcolor{keyword}{def\ }get\_hasher(algorithm="{}default"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00149}00149\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00150}00150\ \textcolor{stringliteral}{\ \ \ \ Return\ an\ instance\ of\ a\ loaded\ password\ hasher.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00151}00151\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00152}00152\ \textcolor{stringliteral}{\ \ \ \ If\ algorithm\ is\ 'default',\ return\ the\ default\ hasher.\ Lazily\ import\ hashers}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00153}00153\ \textcolor{stringliteral}{\ \ \ \ specified\ in\ the\ project's\ settings\ file\ if\ needed.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00154}00154\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00155}00155\ \ \ \ \ \textcolor{keywordflow}{if}\ hasattr(algorithm,\ \textcolor{stringliteral}{"{}algorithm"{}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ algorithm}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00157}00157\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00158}00158\ \ \ \ \ \textcolor{keywordflow}{elif}\ algorithm\ ==\ \textcolor{stringliteral}{"{}default"{}}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ get\_hashers()[0]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00161}00161\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ hashers\ =\ get\_hashers\_by\_algorithm()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ hashers[algorithm]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Unknown\ password\ hashing\ algorithm\ '\%s'.\ "{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Did\ you\ specify\ it\ in\ the\ PASSWORD\_HASHERS\ "{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}setting?"{}}\ \%\ algorithm}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00173}00173\ \textcolor{keyword}{def\ }identify\_hasher(encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00174}00174\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ Return\ an\ instance\ of\ a\ loaded\ password\ hasher.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00176}00176\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00177}00177\ \textcolor{stringliteral}{\ \ \ \ Identify\ hasher\ algorithm\ by\ examining\ encoded\ hash,\ and\ call}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ get\_hasher()\ to\ return\ hasher.\ Raise\ ValueError\ if}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ algorithm\ cannot\ be\ identified,\ or\ if\ hasher\ is\ not\ loaded.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00181}00181\ \ \ \ \ \textcolor{comment}{\#\ Ancient\ versions\ of\ Django\ created\ plain\ MD5\ passwords\ and\ accepted}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00182}00182\ \ \ \ \ \textcolor{comment}{\#\ MD5\ passwords\ with\ an\ empty\ salt.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00183}00183\ \ \ \ \ \textcolor{keywordflow}{if}\ (len(encoded)\ ==\ 32\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}\$"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ encoded)\ \textcolor{keywordflow}{or}\ (}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ len(encoded)\ ==\ 37\ \textcolor{keywordflow}{and}\ encoded.startswith(\textcolor{stringliteral}{"{}md5\$\$"{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00185}00185\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}unsalted\_md5"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00187}00187\ \ \ \ \ \textcolor{comment}{\#\ Ancient\ versions\ of\ Django\ accepted\ SHA1\ passwords\ with\ an\ empty\ salt.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00188}00188\ \ \ \ \ \textcolor{keywordflow}{elif}\ len(encoded)\ ==\ 46\ \textcolor{keywordflow}{and}\ encoded.startswith(\textcolor{stringliteral}{"{}sha1\$\$"{}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}unsalted\_sha1"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00190}00190\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ algorithm\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 1)[0]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00192}00192\ \ \ \ \ \textcolor{keywordflow}{return}\ get\_hasher(algorithm)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00193}00193\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00195}00195\ \textcolor{keyword}{def\ }mask\_hash(hash,\ show=6,\ char="{}*"{}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00196}00196\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ Return\ the\ given\ hash,\ with\ only\ the\ first\ \`{}\`{}show\`{}\`{}\ number\ shown.\ The}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00198}00198\ \textcolor{stringliteral}{\ \ \ \ rest\ are\ masked\ with\ \`{}\`{}char\`{}\`{}\ for\ security\ reasons.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00199}00199\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00200}00200\ \ \ \ \ masked\ =\ hash[:show]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00201}00201\ \ \ \ \ masked\ +=\ char\ *\ len(hash[show:])}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00202}00202\ \ \ \ \ \textcolor{keywordflow}{return}\ masked}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00203}00203\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00204}00204\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00205}00205\ \textcolor{keyword}{def\ }must\_update\_salt(salt,\ expected\_entropy):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00206}00206\ \ \ \ \ \textcolor{comment}{\#\ Each\ character\ in\ the\ salt\ provides\ log\_2(len(alphabet))\ bits\ of\ entropy.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00207}00207\ \ \ \ \ \textcolor{keywordflow}{return}\ len(salt)\ *\ math.log2(len(RANDOM\_STRING\_CHARS))\ <\ expected\_entropy}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00209}00209\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00210}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{00210}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{BasePasswordHasher}}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00211}00211\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00212}00212\ \textcolor{stringliteral}{\ \ \ \ Abstract\ base\ class\ for\ password\ hashers}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00213}00213\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00214}00214\ \textcolor{stringliteral}{\ \ \ \ When\ creating\ your\ own\ hasher,\ you\ need\ to\ override\ algorithm,}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00215}00215\ \textcolor{stringliteral}{\ \ \ \ verify(),\ encode()\ and\ safe\_summary().}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00216}00216\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ PasswordHasher\ objects\ are\ immutable.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00219}00219\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00220}00220\ \ \ \ \ algorithm\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00221}00221\ \ \ \ \ library\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00222}00222\ \ \ \ \ salt\_entropy\ =\ 128}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00224}00224\ \ \ \ \ \textcolor{keyword}{def\ }\_load\_library(self):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a708c097faaaad1757980cbe4eb3fcc24}{library}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a708c097faaaad1757980cbe4eb3fcc24}{library}},\ (tuple,\ list)):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name,\ mod\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a708c097faaaad1757980cbe4eb3fcc24}{library}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mod\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a708c097faaaad1757980cbe4eb3fcc24}{library}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ module\ =\ importlib.import\_module(mod\_path)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Couldn't\ load\ \%r\ algorithm\ library:\ \%s"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (self.\_\_class\_\_.\_\_name\_\_,\ e)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ module}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Hasher\ \%r\ doesn't\ specify\ a\ library\ attribute"{}}\ \%\ self.\_\_class\_\_.\_\_name\_\_}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00241}00241\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00242}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a384b33ba4e26a793993f9f7b4e12c09c}{00242}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a384b33ba4e26a793993f9f7b4e12c09c}{salt}}(self):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00244}00244\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Generate\ a\ cryptographically\ secure\ nonce\ salt\ in\ ASCII\ with\ an\ entropy}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00245}00245\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ at\ least\ \`{}salt\_entropy\`{}\ bits.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Each\ character\ in\ the\ salt\ provides}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ log\_2(len(alphabet))\ bits\ of\ entropy.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ char\_count\ =\ math.ceil(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_ad4d230713defd67f3923484bff7b119d}{salt\_entropy}}\ /\ math.log2(len(RANDOM\_STRING\_CHARS)))}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ get\_random\_string(char\_count,\ allowed\_chars=RANDOM\_STRING\_CHARS)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00252}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a5b6f733aec316a97b1829ff68461b1fa}{00252}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a5b6f733aec316a97b1829ff68461b1fa}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Check\ if\ the\ given\ password\ is\ correct."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}subclasses\ of\ BasePasswordHasher\ must\ provide\ a\ verify()\ method"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00258}00258\ \ \ \ \ \textcolor{keyword}{def\ }\_check\_encode\_args(self,\ password,\ salt):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ password\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(\textcolor{stringliteral}{"{}password\ must\ be\ provided."{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ salt\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}\$"{}}\ \textcolor{keywordflow}{in}\ force\_str(salt):\ \ \textcolor{comment}{\#\ salt\ can\ be\ str\ or\ bytes.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}salt\ must\ be\ provided\ and\ cannot\ contain\ \$."{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00263}00263\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00264}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{00264}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(self,\ password,\ salt):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Create\ an\ encoded\ database\ value.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00267}00267\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00268}00268\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ result\ is\ normally\ formatted\ as\ "{}algorithm\$salt\$hash"{}\ and}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ be\ fewer\ than\ 128\ characters.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}subclasses\ of\ BasePasswordHasher\ must\ provide\ an\ encode()\ method"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00274}00274\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00275}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{00275}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00277}00277\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ decoded\ database\ value.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00278}00278\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ result\ is\ a\ dictionary\ and\ should\ contain\ \`{}algorithm\`{},\ \`{}hash\`{},\ and}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}salt\`{}.\ Extra\ keys\ can\ be\ algorithm\ specific\ like\ \`{}iterations\`{}\ or}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00281}00281\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}work\_factor\`{}.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}subclasses\ of\ BasePasswordHasher\ must\ provide\ a\ decode()\ method."{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00286}00286\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00287}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a36188d80bc60f35dc38e15a2e7076925}{00287}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a36188d80bc60f35dc38e15a2e7076925}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ summary\ of\ safe\ values.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00290}00290\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00291}00291\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ The\ result\ is\ a\ dictionary\ and\ will\ be\ used\ where\ the\ password\ field}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ must\ be\ displayed\ to\ construct\ a\ safe\ representation\ of\ the\ password.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}subclasses\ of\ BasePasswordHasher\ must\ provide\ a\ safe\_summary()\ method"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00298}00298\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00301}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a4b67e47ee618f44b2e2ee78c6e4c9f2f}{00301}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a4b67e47ee618f44b2e2ee78c6e4c9f2f}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00303}00303\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Bridge\ the\ runtime\ gap\ between\ the\ work\ factor\ supplied\ in\ \`{}encoded\`{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ and\ the\ work\ factor\ suggested\ by\ this\ hasher.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00305}00305\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Taking\ PBKDF2\ as\ an\ example,\ if\ \`{}encoded\`{}\ contains\ 20000\ iterations\ and}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}self.iterations\`{}\ is\ 30000,\ this\ method\ should\ run\ password\ through}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00308}00308\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ another\ 10000\ iterations\ of\ PBKDF2.\ Similar\ approaches\ should\ exist}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ for\ any\ hasher\ that\ has\ a\ work\ factor.\ If\ not,\ this\ method\ should\ be}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ defined\ as\ a\ no-\/op\ to\ silence\ the\ warning.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00311}00311\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}subclasses\ of\ BasePasswordHasher\ should\ provide\ a\ harden\_runtime()\ method"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00315}00315\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00317}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher}{00317}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher}{PBKDF2PasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{BasePasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00318}00318\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ Secure\ password\ hashing\ using\ the\ PBKDF2\ algorithm\ (recommended)}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00320}00320\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00321}00321\ \textcolor{stringliteral}{\ \ \ \ Configured\ to\ use\ PBKDF2\ +\ HMAC\ +\ SHA256.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00322}00322\ \textcolor{stringliteral}{\ \ \ \ The\ result\ is\ a\ 64\ byte\ binary\ string.\ Iterations\ may\ be\ changed}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00323}00323\ \textcolor{stringliteral}{\ \ \ \ safely\ but\ you\ must\ rename\ the\ algorithm\ if\ you\ change\ SHA256.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00324}00324\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00326}00326\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}pbkdf2\_sha256"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00327}00327\ \ \ \ \ iterations\ =\ 1\_200\_000}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00328}00328\ \ \ \ \ digest\ =\ hashlib.sha256}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00329}00329\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00330}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ab9612c1c9ad15cb0d0ae22b7c8f68f9d}{00330}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ab9612c1c9ad15cb0d0ae22b7c8f68f9d}{encode}}(self,\ password,\ salt,\ iterations=None):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a5e617515d2f441630393fbc10414a3a5}{\_check\_encode\_args}}(password,\ salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ iterations\ =\ iterations\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a21f2fbaa56af588a87259c131808e104}{iterations}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ password\ =\ force\_str(password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ salt\ =\ force\_str(salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ hash\ =\ pbkdf2(password,\ salt,\ iterations,\ digest=self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a933f8b374d416f5a1e012aa5c74d951f}{digest}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ hash\ =\ base64.b64encode(hash).\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ac8e3981a38d06416864c0498d1c88984}{decode}}(\textcolor{stringliteral}{"{}ascii"{}}).strip()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\$\%d\$\%s\$\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}},\ iterations,\ salt,\ hash)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00339}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ac8e3981a38d06416864c0498d1c88984}{00339}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ac8e3981a38d06416864c0498d1c88984}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ algorithm,\ iterations,\ salt,\ hash\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 3)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algorithm"{}}:\ algorithm,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}hash"{}}:\ hash,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iterations"{}}:\ int(iterations),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}salt"{}}:\ salt,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00348}00348\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00349}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a769f11e83d4f84b6a1aa2414aa345a96}{00349}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a769f11e83d4f84b6a1aa2414aa345a96}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ encoded\_2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(password,\ decoded[\textcolor{stringliteral}{"{}salt"{}}],\ decoded[\textcolor{stringliteral}{"{}iterations"{}}])}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ constant\_time\_compare(encoded,\ encoded\_2)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00353}00353\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00354}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_abc89dd47acbf388179b1559b9175ab9c}{00354}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_abc89dd47acbf388179b1559b9175ab9c}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}algorithm"{}}):\ decoded[\textcolor{stringliteral}{"{}algorithm"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}iterations"{}}):\ decoded[\textcolor{stringliteral}{"{}iterations"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}salt"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}salt"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}hash"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}hash"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00362}00362\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00363}00363\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ update\_salt\ =\ must\_update\_salt(decoded[\textcolor{stringliteral}{"{}salt"{}}],\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_ad4d230713defd67f3923484bff7b119d}{salt\_entropy}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (decoded[\textcolor{stringliteral}{"{}iterations"{}}]\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a21f2fbaa56af588a87259c131808e104}{iterations}})\ \textcolor{keywordflow}{or}\ update\_salt}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00368}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ae7f1dcad47802823597610b026fae83a}{00368}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_ae7f1dcad47802823597610b026fae83a}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ extra\_iterations\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher_a21f2fbaa56af588a87259c131808e104}{iterations}}\ -\/\ decoded[\textcolor{stringliteral}{"{}iterations"{}}]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ extra\_iterations\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(password,\ decoded[\textcolor{stringliteral}{"{}salt"{}}],\ extra\_iterations)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00373}00373\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00374}00374\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00375}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_s_h_a1_password_hasher}{00375}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_s_h_a1_password_hasher}{PBKDF2SHA1PasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_p_b_k_d_f2_password_hasher}{PBKDF2PasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00376}00376\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00377}00377\ \textcolor{stringliteral}{\ \ \ \ Alternate\ PBKDF2\ hasher\ which\ uses\ SHA1,\ the\ default\ PRF}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00378}00378\ \textcolor{stringliteral}{\ \ \ \ recommended\ by\ PKCS\ \#5.\ This\ is\ compatible\ with\ other}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00379}00379\ \textcolor{stringliteral}{\ \ \ \ implementations\ of\ PBKDF2,\ such\ as\ openssl's}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00380}00380\ \textcolor{stringliteral}{\ \ \ \ PKCS5\_PBKDF2\_HMAC\_SHA1().}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00382}00382\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00383}00383\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}pbkdf2\_sha1"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00384}00384\ \ \ \ \ digest\ =\ hashlib.sha1}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00385}00385\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00386}00386\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00387}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher}{00387}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher}{Argon2PasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{BasePasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00388}00388\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00389}00389\ \textcolor{stringliteral}{\ \ \ \ Secure\ password\ hashing\ using\ the\ argon2\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00390}00390\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00391}00391\ \textcolor{stringliteral}{\ \ \ \ This\ is\ the\ winner\ of\ the\ Password\ Hashing\ Competition\ 2013-\/2015}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00392}00392\ \textcolor{stringliteral}{\ \ \ \ (https://password-\/hashing.net).\ It\ requires\ the\ argon2-\/cffi\ library\ which}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00393}00393\ \textcolor{stringliteral}{\ \ \ \ depends\ on\ native\ C\ code\ and\ might\ cause\ portability\ issues.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00394}00394\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00396}00396\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}argon2"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00397}00397\ \ \ \ \ library\ =\ \textcolor{stringliteral}{"{}argon2"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00399}00399\ \ \ \ \ time\_cost\ =\ 2}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00400}00400\ \ \ \ \ memory\_cost\ =\ 102400}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00401}00401\ \ \ \ \ parallelism\ =\ 8}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00402}00402\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00403}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a0ed201c5832e89c4a3272c737dfc7567}{00403}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a0ed201c5832e89c4a3272c737dfc7567}{encode}}(self,\ password,\ salt):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ argon2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a82f689954acb14224d7004fdfacd0583}{\_load\_library}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a7ff39876e9800961fb430e95e18f5687}{params}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ data\ =\ argon2.low\_level.hash\_secret(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ force\_bytes(password),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ force\_bytes(salt),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \ \ \ \ time\_cost=params.time\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ memory\_cost=params.memory\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ parallelism=params.parallelism,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ hash\_len=params.hash\_len,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ type=params.type,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}\ +\ data.decode(\textcolor{stringliteral}{"{}ascii"{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00417}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a72d1d6fbe76db2c306ea80efb11110a4}{00417}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a72d1d6fbe76db2c306ea80efb11110a4}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ argon2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a82f689954acb14224d7004fdfacd0583}{\_load\_library}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ algorithm,\ rest\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ params\ =\ argon2.extract\_parameters(\textcolor{stringliteral}{"{}\$"{}}\ +\ rest)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ variety,\ *\_,\ b64salt,\ hash\ =\ rest.split(\textcolor{stringliteral}{"{}\$"{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Add\ padding.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ b64salt\ +=\ \textcolor{stringliteral}{"{}="{}}\ *\ (-\/len(b64salt)\ \%\ 4)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ salt\ =\ base64.b64decode(b64salt).\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a72d1d6fbe76db2c306ea80efb11110a4}{decode}}(\textcolor{stringliteral}{"{}latin1"{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algorithm"{}}:\ algorithm,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}hash"{}}:\ hash,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}memory\_cost"{}}:\ params.memory\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}parallelism"{}}:\ params.parallelism,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}salt"{}}:\ salt,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}time\_cost"{}}:\ params.time\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}variety"{}}:\ variety,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}version"{}}:\ params.version,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}params"{}}:\ params,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00437}00437\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00438}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_aa1b8e90990f8dc1f2a0dcb0f6e95a364}{00438}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_aa1b8e90990f8dc1f2a0dcb0f6e95a364}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ argon2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a82f689954acb14224d7004fdfacd0583}{\_load\_library}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ algorithm,\ rest\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ argon2.PasswordHasher().\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_aa1b8e90990f8dc1f2a0dcb0f6e95a364}{verify}}(\textcolor{stringliteral}{"{}\$"{}}\ +\ rest,\ password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ argon2.exceptions.VerificationError:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00446}00446\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00447}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a12accfa1720c447a39dfe2f00072b4bd}{00447}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a12accfa1720c447a39dfe2f00072b4bd}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}algorithm"{}}):\ decoded[\textcolor{stringliteral}{"{}algorithm"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}variety"{}}):\ decoded[\textcolor{stringliteral}{"{}variety"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}version"{}}):\ decoded[\textcolor{stringliteral}{"{}version"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}memory\ cost"{}}):\ decoded[\textcolor{stringliteral}{"{}memory\_cost"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}time\ cost"{}}):\ decoded[\textcolor{stringliteral}{"{}time\_cost"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}parallelism"{}}):\ decoded[\textcolor{stringliteral}{"{}parallelism"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}salt"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}salt"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}hash"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}hash"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00459}00459\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00460}00460\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ current\_params\ =\ decoded[\textcolor{stringliteral}{"{}params"{}}]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ new\_params\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a7ff39876e9800961fb430e95e18f5687}{params}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ salt\_len\ to\ the\ salt\_len\ of\ the\ current\ parameters\ because\ salt}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ explicitly\ passed\ to\ argon2.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ new\_params.salt\_len\ =\ current\_params.salt\_len}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ update\_salt\ =\ must\_update\_salt(decoded[\textcolor{stringliteral}{"{}salt"{}}],\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_ad4d230713defd67f3923484bff7b119d}{salt\_entropy}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (current\_params\ !=\ new\_params)\ \textcolor{keywordflow}{or}\ update\_salt}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00469}00469\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00470}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a524d24599d747cbe0e52b3894b417332}{00470}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_argon2_password_hasher_a524d24599d747cbe0e52b3894b417332}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ runtime\ for\ Argon2\ is\ too\ complicated\ to\ implement\ a\ sensible}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ hardening\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00473}00473\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00474}00474\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00475}00475\ \ \ \ \ \textcolor{keyword}{def\ }params(self):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ argon2\ =\ self.\_load\_library()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ salt\_len\ is\ a\ noop,\ because\ we\ provide\ our\ own\ salt.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ argon2.Parameters(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ type=argon2.low\_level.Type.ID,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ \ \ \ \ version=argon2.low\_level.ARGON2\_VERSION,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \ \ \ \ salt\_len=argon2.DEFAULT\_RANDOM\_SALT\_LENGTH,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \ \ \ \ hash\_len=argon2.DEFAULT\_HASH\_LENGTH,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ time\_cost=self.time\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ memory\_cost=self.memory\_cost,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ parallelism=self.parallelism,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00487}00487\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00489}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher}{00489}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher}{BCryptSHA256PasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{BasePasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00490}00490\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00491}00491\ \textcolor{stringliteral}{\ \ \ \ Secure\ password\ hashing\ using\ the\ bcrypt\ algorithm\ (recommended)}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00492}00492\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00493}00493\ \textcolor{stringliteral}{\ \ \ \ This\ is\ considered\ by\ many\ to\ be\ the\ most\ secure\ algorithm\ but\ you}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00494}00494\ \textcolor{stringliteral}{\ \ \ \ must\ first\ install\ the\ bcrypt\ library.\ Please\ be\ warned\ that}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00495}00495\ \textcolor{stringliteral}{\ \ \ \ this\ library\ depends\ on\ native\ C\ code\ and\ might\ cause\ portability}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00496}00496\ \textcolor{stringliteral}{\ \ \ \ issues.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00497}00497\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00499}00499\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}bcrypt\_sha256"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00500}00500\ \ \ \ \ digest\ =\ hashlib.sha256}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00501}00501\ \ \ \ \ library\ =\ (\textcolor{stringliteral}{"{}bcrypt"{}},\ \textcolor{stringliteral}{"{}bcrypt"{}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00502}00502\ \ \ \ \ rounds\ =\ 12}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00503}00503\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00504}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a8bf9448c637933b786cf0fd4dfa3b346}{00504}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a8bf9448c637933b786cf0fd4dfa3b346}{salt}}(self):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ bcrypt\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a82f689954acb14224d7004fdfacd0583}{\_load\_library}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ bcrypt.gensalt(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_af481a618673ae09c2519e73bb458bba2}{rounds}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00508}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a7fac654818c9a8cfe6a5df3fefe957a1}{00508}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a7fac654818c9a8cfe6a5df3fefe957a1}{encode}}(self,\ password,\ salt):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ bcrypt\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a82f689954acb14224d7004fdfacd0583}{\_load\_library}}()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ password\ =\ force\_bytes(password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ salt\ =\ force\_bytes(salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Hash\ the\ password\ prior\ to\ using\ bcrypt\ to\ prevent\ password}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ truncation\ as\ described\ in\ \#20138.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a182be5d3270f3583153ca70860e3ba56}{digest}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ binascii.hexlify()\ because\ a\ hex\ encoded\ bytestring\ is\ str.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ password\ =\ binascii.hexlify(self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a182be5d3270f3583153ca70860e3ba56}{digest}}(password).digest())}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00517}00517\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ data\ =\ bcrypt.hashpw(password,\ salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\$\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}},\ data.decode(\textcolor{stringliteral}{"{}ascii"{}}))}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00520}00520\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00521}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a65f0917523b0e9b3de12041c56a05348}{00521}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a65f0917523b0e9b3de12041c56a05348}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ algorithm,\ empty,\ algostr,\ work\_factor,\ data\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 4)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algorithm"{}}:\ algorithm,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algostr"{}}:\ algostr,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}checksum"{}}:\ data[22:],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}salt"{}}:\ data[:22],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}work\_factor"{}}:\ int(work\_factor),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00531}00531\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00532}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_aace67824fb9a74b812da9e723c452182}{00532}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_aace67824fb9a74b812da9e723c452182}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ algorithm,\ data\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ encoded\_2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(password,\ data.encode(\textcolor{stringliteral}{"{}ascii"{}}))}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ constant\_time\_compare(encoded,\ encoded\_2)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00537}00537\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00538}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a8db6b0f1a9bc0c11380da6b595261419}{00538}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_a8db6b0f1a9bc0c11380da6b595261419}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}algorithm"{}}):\ decoded[\textcolor{stringliteral}{"{}algorithm"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}work\ factor"{}}):\ decoded[\textcolor{stringliteral}{"{}work\_factor"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}salt"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}salt"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}checksum"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}checksum"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00546}00546\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00547}00547\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ decoded[\textcolor{stringliteral}{"{}work\_factor"{}}]\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_af481a618673ae09c2519e73bb458bba2}{rounds}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00550}00550\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00551}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_aeb2d930973f5a8b0a605c789332df5b0}{00551}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_aeb2d930973f5a8b0a605c789332df5b0}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \_,\ data\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ salt\ =\ data[:29]\ \ \textcolor{comment}{\#\ Length\ of\ the\ salt\ in\ bcrypt.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ rounds\ =\ data.split(\textcolor{stringliteral}{"{}\$"{}})[2]}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ work\ factor\ is\ logarithmic,\ adding\ one\ doubles\ the\ load.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ diff\ =\ 2\ **\ (self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher_af481a618673ae09c2519e73bb458bba2}{rounds}}\ -\/\ int(rounds))\ -\/\ 1}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ diff\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(password,\ salt.encode(\textcolor{stringliteral}{"{}ascii"{}}))}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ diff\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00560}00560\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00561}00561\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00562}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_password_hasher}{00562}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_password_hasher}{BCryptPasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_b_crypt_s_h_a256_password_hasher}{BCryptSHA256PasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00563}00563\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00564}00564\ \textcolor{stringliteral}{\ \ \ \ Secure\ password\ hashing\ using\ the\ bcrypt\ algorithm}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00565}00565\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00566}00566\ \textcolor{stringliteral}{\ \ \ \ This\ is\ considered\ by\ many\ to\ be\ the\ most\ secure\ algorithm\ but\ you}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00567}00567\ \textcolor{stringliteral}{\ \ \ \ must\ first\ install\ the\ bcrypt\ library.\ Please\ be\ warned\ that}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00568}00568\ \textcolor{stringliteral}{\ \ \ \ this\ library\ depends\ on\ native\ C\ code\ and\ might\ cause\ portability}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00569}00569\ \textcolor{stringliteral}{\ \ \ \ issues.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00570}00570\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00571}00571\ \textcolor{stringliteral}{\ \ \ \ This\ hasher\ does\ not\ first\ hash\ the\ password\ which\ means\ it\ is\ subject\ to}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00572}00572\ \textcolor{stringliteral}{\ \ \ \ bcrypt's\ 72\ bytes\ password\ truncation.\ Most\ use\ cases\ should\ prefer\ the}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00573}00573\ \textcolor{stringliteral}{\ \ \ \ BCryptSHA256PasswordHasher.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00574}00574\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00575}00575\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00576}00576\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}bcrypt"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00577}00577\ \ \ \ \ digest\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00578}00578\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00579}00579\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00580}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher}{00580}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher}{ScryptPasswordHasher}}(\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher}{BasePasswordHasher}}):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00581}00581\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00582}00582\ \textcolor{stringliteral}{\ \ \ \ Secure\ password\ hashing\ using\ the\ Scrypt\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00583}00583\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00584}00584\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00585}00585\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}scrypt"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00586}00586\ \ \ \ \ block\_size\ =\ 8}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00587}00587\ \ \ \ \ maxmem\ =\ 0}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00588}00588\ \ \ \ \ parallelism\ =\ 5}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00589}00589\ \ \ \ \ work\_factor\ =\ 2**14}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00590}00590\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00591}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a1a5a33b642b1c9e74c5fd8a7c599b06b}{00591}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a1a5a33b642b1c9e74c5fd8a7c599b06b}{encode}}(self,\ password,\ salt,\ n=None,\ r=None,\ p=None):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a5e617515d2f441630393fbc10414a3a5}{\_check\_encode\_args}}(password,\ salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ n\ =\ n\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ad35ae5a789315708824938af3299cfbb}{work\_factor}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ r\ =\ r\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a600ec0478d48e3ff2888f085c660d3d5}{block\_size}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ p\ =\ p\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ac4891e992ba63c6a6a8c003b85eb8c00}{parallelism}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ hash\_\ =\ hashlib.scrypt(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ \ \ \ \ password=force\_bytes(password),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ salt=force\_bytes(salt),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ n=n,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ r=r,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ p=p,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ maxmem=self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a58eed390536dd9bd0dab1e48b82c2328}{maxmem}},}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ dklen=64,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ hash\_\ =\ base64.b64encode(hash\_).\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a68f81270bf17d88e1056ec9ad87878ae}{decode}}(\textcolor{stringliteral}{"{}ascii"{}}).strip()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\$\%d\$\%s\$\%d\$\%d\$\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}},\ n,\ force\_str(salt),\ r,\ p,\ hash\_)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00607}00607\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00608}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a68f81270bf17d88e1056ec9ad87878ae}{00608}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a68f81270bf17d88e1056ec9ad87878ae}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ algorithm,\ work\_factor,\ salt,\ block\_size,\ parallelism,\ hash\_\ =\ encoded.split(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\$"{}},\ 6}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algorithm"{}}:\ algorithm,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}work\_factor"{}}:\ int(work\_factor),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}salt"{}}:\ salt,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}block\_size"{}}:\ int(block\_size),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}parallelism"{}}:\ int(parallelism),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}hash"{}}:\ hash\_,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00621}00621\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00622}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ae1fe41459b9b8cc72115d2f8c01f6776}{00622}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ae1fe41459b9b8cc72115d2f8c01f6776}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ encoded\_2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ password,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ decoded[\textcolor{stringliteral}{"{}salt"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ decoded[\textcolor{stringliteral}{"{}work\_factor"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ decoded[\textcolor{stringliteral}{"{}block\_size"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ decoded[\textcolor{stringliteral}{"{}parallelism"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ constant\_time\_compare(encoded,\ encoded\_2)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00633}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ad8b9a2f43b3b5a6a8ca1f4d55ed354e7}{00633}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ad8b9a2f43b3b5a6a8ca1f4d55ed354e7}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}algorithm"{}}):\ decoded[\textcolor{stringliteral}{"{}algorithm"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}work\ factor"{}}):\ decoded[\textcolor{stringliteral}{"{}work\_factor"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}block\ size"{}}):\ decoded[\textcolor{stringliteral}{"{}block\_size"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}parallelism"{}}):\ decoded[\textcolor{stringliteral}{"{}parallelism"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}salt"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}salt"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}hash"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}hash"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00643}00643\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00644}00644\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ decoded[\textcolor{stringliteral}{"{}work\_factor"{}}]\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ad35ae5a789315708824938af3299cfbb}{work\_factor}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ decoded[\textcolor{stringliteral}{"{}block\_size"{}}]\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a600ec0478d48e3ff2888f085c660d3d5}{block\_size}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ decoded[\textcolor{stringliteral}{"{}parallelism"{}}]\ !=\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_ac4891e992ba63c6a6a8c003b85eb8c00}{parallelism}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00651}00651\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00652}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a49ded4db1c9f50f9339e0285d54686df}{00652}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_scrypt_password_hasher_a49ded4db1c9f50f9339e0285d54686df}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ runtime\ for\ Scrypt\ is\ too\ complicated\ to\ implement\ a\ sensible}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ hardening\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00656}00656\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00657}00657\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00658}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher}{00658}}\ \textcolor{keyword}{class\ }MD5PasswordHasher(BasePasswordHasher):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00659}00659\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00660}00660\ \textcolor{stringliteral}{\ \ \ \ The\ Salted\ MD5\ password\ hashing\ algorithm\ (not\ recommended)}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00661}00661\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00662}00662\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00663}00663\ \ \ \ \ algorithm\ =\ \textcolor{stringliteral}{"{}md5"{}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00664}00664\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00665}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a29f8262e9e43c545f678e6598e40de64}{00665}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a29f8262e9e43c545f678e6598e40de64}{encode}}(self,\ password,\ salt):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a5e617515d2f441630393fbc10414a3a5}{\_check\_encode\_args}}(password,\ salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ password\ =\ force\_str(password)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ salt\ =\ force\_str(salt)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ hash\ =\ hashlib.md5((salt\ +\ password).\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a29f8262e9e43c545f678e6598e40de64}{encode}}()).hexdigest()}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s\$\%s\$\%s"{}}\ \%\ (self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}},\ salt,\ hash)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00671}00671\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00672}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a062f78c51cd95a88ffa4c57cf62b8f53}{00672}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a062f78c51cd95a88ffa4c57cf62b8f53}{decode}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ algorithm,\ salt,\ hash\ =\ encoded.split(\textcolor{stringliteral}{"{}\$"{}},\ 2)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ algorithm\ ==\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acae8157065b8bf9e0e237e6ea46ed371}{algorithm}}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}algorithm"{}}:\ algorithm,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}hash"{}}:\ hash,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}salt"{}}:\ salt,}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00680}00680\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00681}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a5ee1720bbd104f7f53ced6d0f7847393}{00681}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_a5ee1720bbd104f7f53ced6d0f7847393}{verify}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ encoded\_2\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_a49e16f7e023ad167dd6f01072a5f968c}{encode}}(password,\ decoded[\textcolor{stringliteral}{"{}salt"{}}])}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ constant\_time\_compare(encoded,\ encoded\_2)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00685}00685\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00686}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_aa9ab9e843c2395868e413e2114d95c53}{00686}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_aa9ab9e843c2395868e413e2114d95c53}{safe\_summary}}(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}algorithm"{}}):\ decoded[\textcolor{stringliteral}{"{}algorithm"{}}],}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}salt"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}salt"{}}],\ show=2),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \_(\textcolor{stringliteral}{"{}hash"{}}):\ mask\_hash(decoded[\textcolor{stringliteral}{"{}hash"{}}]),}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00693}00693\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00694}00694\ \ \ \ \ \textcolor{keyword}{def\ }must\_update(self,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ decoded\ =\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_acdc58a8527c2c8f6a540dfb9b6b55dc2}{decode}}(encoded)}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ must\_update\_salt(decoded[\textcolor{stringliteral}{"{}salt"{}}],\ self.\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_base_password_hasher_ad4d230713defd67f3923484bff7b119d}{salt\_entropy}})}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00697}00697\ }
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00698}\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_afb67c3484733d400866a6bd8ba27f547}{00698}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1contrib_1_1auth_1_1hashers_1_1_m_d5_password_hasher_afb67c3484733d400866a6bd8ba27f547}{harden\_runtime}}(self,\ password,\ encoded):}
+\DoxyCodeLine{\Hypertarget{hashers_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+
+\end{DoxyCode}

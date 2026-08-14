@@ -1,0 +1,523 @@
+\doxysection{local.\+py}
+\hypertarget{fsspec_2implementations_2local_8py_source}{}\label{fsspec_2implementations_2local_8py_source}\index{venv/lib/python3.13/site-\/packages/fsspec/implementations/local.py@{venv/lib/python3.13/site-\/packages/fsspec/implementations/local.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00001}00001\ \textcolor{keyword}{import}\ datetime}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00002}00002\ \textcolor{keyword}{import}\ io}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00003}00003\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00004}00004\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00005}00005\ \textcolor{keyword}{import}\ os.path\ \textcolor{keyword}{as}\ osp}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00006}00006\ \textcolor{keyword}{import}\ shutil}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00007}00007\ \textcolor{keyword}{import}\ stat}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00008}00008\ \textcolor{keyword}{import}\ tempfile}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00009}00009\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ lru\_cache}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00010}00010\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00011}00011\ \textcolor{keyword}{from}\ fsspec\ \textcolor{keyword}{import}\ AbstractFileSystem}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1compression}{fsspec.compression}}\ \textcolor{keyword}{import}\ compr}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1core}{fsspec.core}}\ \textcolor{keyword}{import}\ get\_compression}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacefsspec_1_1utils}{fsspec.utils}}\ \textcolor{keyword}{import}\ isfilelike,\ stringify\_path}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00016}00016\ logger\ =\ logging.getLogger(\textcolor{stringliteral}{"{}fsspec.local"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00018}00018\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00019}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{00019}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{LocalFileSystem}}(\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system}{AbstractFileSystem}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00020}00020\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Interface\ to\ files\ on\ local\ storage}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00021}00021\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00022}00022\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00023}00023\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00024}00024\ \textcolor{stringliteral}{\ \ \ \ auto\_mkdir:\ bool}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00025}00025\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether,\ when\ opening\ a\ file,\ the\ directory\ containing\ it\ should}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00026}00026\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ created\ (if\ it\ doesn't\ already\ exist).\ This\ is\ assumed\ by\ pyarrow}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00027}00027\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ code.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00028}00028\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00030}00030\ \ \ \ \ root\_marker\ =\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00031}00031\ \ \ \ \ protocol\ =\ \textcolor{stringliteral}{"{}file"{}},\ \textcolor{stringliteral}{"{}local"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00032}00032\ \ \ \ \ local\_file\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00034}00034\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ auto\_mkdir=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(**kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a6851a6dd5337abfed1303ea08ecacfb9}{auto\_mkdir}}\ =\ auto\_mkdir}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00037}00037\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00038}00038\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00039}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ad99fd9c973baaf728509550b975b60a8}{00039}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ad99fd9c973baaf728509550b975b60a8}{fsid}}(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00040}00040\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}local"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00042}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a37a8f90ebb0751da0016e70f8a2e1fd8}{00042}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a37a8f90ebb0751da0016e70f8a2e1fd8}{mkdir}}(self,\ path,\ create\_parents=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00044}00044\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a38f0da8b8f2ade72d8532734fda243be}{exists}}(path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00045}00045\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileExistsError(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00046}00046\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ create\_parents:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00047}00047\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(path,\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \ \ \ \ os.mkdir(path,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00050}00050\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00051}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{00051}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(self,\ path,\ exist\_ok=False):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00053}00053\ \ \ \ \ \ \ \ \ os.makedirs(path,\ exist\_ok=exist\_ok)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00055}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a7d09d8803b066cd90ad3362313669146}{00055}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a7d09d8803b066cd90ad3362313669146}{rmdir}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ os.rmdir(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00059}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_acac13a2dc1c1f54eeddcd468ae2ab581}{00059}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_acac13a2dc1c1f54eeddcd468ae2ab581}{ls}}(self,\ path,\ detail=False,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00061}00061\ \ \ \ \ \ \ \ \ path\_info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{info}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ infos\ =\ []}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path\_info[\textcolor{stringliteral}{"{}type"{}}]\ ==\ \textcolor{stringliteral}{"{}directory"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ os.scandir(path)\ \textcolor{keyword}{as}\ it:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ f\ \textcolor{keywordflow}{in}\ it:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Only\ get\ the\ info\ if\ requested\ since\ it\ is\ a\ bit\ expensive\ (the\ stat\ call\ inside)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ strip\_protocol\ is\ also\ used\ in\ info()\ and\ calls\ make\_path\_posix\ to\ always\ return\ posix\ paths}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{info}}(f)\ \textcolor{keywordflow}{if}\ detail\ \textcolor{keywordflow}{else}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(f.path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ infos.append(info)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ FileNotFoundError:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00072}00072\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00073}00073\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ \ \ \ \ infos\ =\ [path\_info]\ \textcolor{keywordflow}{if}\ detail\ \textcolor{keywordflow}{else}\ [path\_info[\textcolor{stringliteral}{"{}name"{}}]]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00075}00075\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ infos}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00078}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{00078}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{info}}(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path,\ os.DirEntry):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ scandir\ DirEntry}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ path.stat(follow\_symlinks=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \ \ \ \ link\ =\ path.is\_symlink()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.is\_dir(follow\_symlinks=\textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}directory"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.is\_file(follow\_symlinks=\textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}other"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00090}00090\ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ out.st\_size}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00091}00091\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ link:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out2\ =\ path.stat(follow\_symlinks=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ out2.st\_size}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ OSError:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ 0}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path.path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ str\ or\ path-\/like}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ os.stat(path,\ follow\_symlinks=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \ \ \ \ link\ =\ stat.S\_ISLNK(out.st\_mode)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ link:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ out\ =\ os.stat(path,\ follow\_symlinks=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \ \ \ \ size\ =\ out.st\_size}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ stat.S\_ISDIR(out.st\_mode):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}directory"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ stat.S\_ISREG(out.st\_mode):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}file"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ t\ =\ \textcolor{stringliteral}{"{}other"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Check\ for\ the\ 'st\_birthtime'\ attribute,\ which\ is\ not\ always\ present;\ fallback\ to\ st\_ctime}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ created\_time\ =\ getattr(out,\ \textcolor{stringliteral}{"{}st\_birthtime"{}},\ out.st\_ctime)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ result\ =\ \{}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ path,}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}size"{}}:\ size,}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}type"{}}:\ t,}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}created"{}}:\ created\_time,}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}islink"{}}:\ link,}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}mode"{}},\ \textcolor{stringliteral}{"{}uid"{}},\ \textcolor{stringliteral}{"{}gid"{}},\ \textcolor{stringliteral}{"{}mtime"{}},\ \textcolor{stringliteral}{"{}ino"{}},\ \textcolor{stringliteral}{"{}nlink"{}}]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \ \ \ \ result[field]\ =\ getattr(out,\ f\textcolor{stringliteral}{"{}st\_\{field\}"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ link:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \ \ \ \ result[\textcolor{stringliteral}{"{}destination"{}}]\ =\ os.readlink(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ result}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00129}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ac4c613f635b2dc4938337a2d9dfe1927}{00129}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ac4c613f635b2dc4938337a2d9dfe1927}{lexists}}(self,\ path,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ osp.lexists(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00132}00132\ \ \ \ \ \textcolor{keyword}{def\ }cp\_file(self,\ path1,\ path2,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ path1\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ path2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a6851a6dd5337abfed1303ea08ecacfb9}{auto\_mkdir}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a10aa966350e5cc87ab4fb4135a479fc5}{\_parent}}(path2),\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a27b704aa4b8e8c7751e3d5a0d6f49555}{isfile}}(path1):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ shutil.copyfile(path1,\ path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a3730f41771864cf113929905c2a689fa}{isdir}}(path1):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a236cbce8d5f818e6e748f4dcc2be94ed}{mkdirs}}(path2,\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ FileNotFoundError(path1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00144}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a27b704aa4b8e8c7751e3d5a0d6f49555}{00144}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a27b704aa4b8e8c7751e3d5a0d6f49555}{isfile}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.isfile(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00147}00147\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00148}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a3730f41771864cf113929905c2a689fa}{00148}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a3730f41771864cf113929905c2a689fa}{isdir}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.isdir(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00151}00151\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00152}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a620e1f8e40e1d0418c13a8f1ac40c5f2}{00152}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a620e1f8e40e1d0418c13a8f1ac40c5f2}{get\_file}}(self,\ path1,\ path2,\ callback=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isfilelike(path2):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ \doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4085ff6332d386f87f2dec35963afab1}{open}}(path1,\ \textcolor{stringliteral}{"{}rb"{}})\ \textcolor{keyword}{as}\ f:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.copyfileobj(f,\ path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a00607e79e03e2df7c356574aec2318af}{cp\_file}}(path1,\ path2,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00158}00158\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00159}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a7a9b7c50bae79c22d516f46ec5483196}{00159}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a7a9b7c50bae79c22d516f46ec5483196}{put\_file}}(self,\ path1,\ path2,\ callback=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a00607e79e03e2df7c356574aec2318af}{cp\_file}}(path1,\ path2,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00161}00161\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00162}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a8423dfb41ec90cadd936a6a366197ffd}{00162}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a8423dfb41ec90cadd936a6a366197ffd}{mv}}(self,\ path1,\ path2,\ recursive:\ bool\ =\ \textcolor{keyword}{True},\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Move\ files/directories}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ For\ the\ specific\ case\ of\ local,\ all\ ops\ on\ directories\ are\ recursive\ and}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00165}00165\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ recursive=\ kwarg\ is\ ignored.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00166}00166\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ path1\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ path2\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00169}00169\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a6851a6dd5337abfed1303ea08ecacfb9}{auto\_mkdir}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a10aa966350e5cc87ab4fb4135a479fc5}{\_parent}}(path2),\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ shutil.move(path1,\ path2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00175}00175\ \ \ \ \ \textcolor{keyword}{def\ }link(self,\ src,\ dst,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00176}00176\ \ \ \ \ \ \ \ \ src\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(src)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ dst\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(dst)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ os.link(src,\ dst,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00179}00179\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00180}00180\ \ \ \ \ \textcolor{keyword}{def\ }symlink(self,\ src,\ dst,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ src\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(src)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ dst\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(dst)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ os.symlink(src,\ dst,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00185}00185\ \ \ \ \ \textcolor{keyword}{def\ }islink(self,\ path)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.islink(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00188}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a67563d5b662ec92683cc96a405a322ec}{00188}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a67563d5b662ec92683cc96a405a322ec}{rm\_file}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ os.remove(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00191}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ad4a065756d1a601984cea96de66af1dc}{00191}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ad4a065756d1a601984cea96de66af1dc}{rm}}(self,\ path,\ recursive=False,\ maxdepth=None):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(path,\ list):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ [path]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00194}00194\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ path:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ p\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(p)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a3730f41771864cf113929905c2a689fa}{isdir}}(p)\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a4a818d4cef934ae47ac06d64a1cb69fa}{islink}}(p):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ recursive:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Cannot\ delete\ directory,\ set\ recursive=True"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ osp.abspath(p)\ ==\ os.getcwd():}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Cannot\ delete\ current\ working\ directory"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ shutil.rmtree(p)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.remove(p)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00206}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a193919bacae4675071e6be41cc243bff}{00206}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a193919bacae4675071e6be41cc243bff}{unstrip\_protocol}}(self,\ name):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ protocol\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}}\ \textcolor{keywordflow}{if}\ isinstance(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}},\ str)\ \textcolor{keywordflow}{else}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}}[0]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ name\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(name)\ \ \textcolor{comment}{\#\ normalise\ for\ local/win/...}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{protocol\}://\{name\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00210}00210\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00211}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa46cec93951678c5b0420f748eddc208}{00211}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa46cec93951678c5b0420f748eddc208}{\_open}}(self,\ path,\ mode="{}rb"{},\ block\_size=None,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a6851a6dd5337abfed1303ea08ecacfb9}{auto\_mkdir}}\ \textcolor{keywordflow}{and}\ (\textcolor{stringliteral}{"{}w"{}}\ \textcolor{keywordflow}{in}\ mode\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}x"{}}\ \textcolor{keywordflow}{in}\ mode\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}a"{}}\ \textcolor{keywordflow}{in}\ mode):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a10aa966350e5cc87ab4fb4135a479fc5}{\_parent}}(path),\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener}{LocalFileOpener}}(path,\ mode,\ fs=self,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00217}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a2986a4e3d3d7a7663b8bea76d5ccdd82}{00217}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a2986a4e3d3d7a7663b8bea76d5ccdd82}{touch}}(self,\ path,\ truncate=True,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ path\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a6851a6dd5337abfed1303ea08ecacfb9}{auto\_mkdir}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_ae37a97e804a837b7de8f344919a0846e}{makedirs}}(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a10aa966350e5cc87ab4fb4135a479fc5}{\_parent}}(path),\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a38f0da8b8f2ade72d8532734fda243be}{exists}}(path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ os.utime(path,\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \doxymbox{\hyperlink{classfsspec_1_1spec_1_1_abstract_file_system_a4085ff6332d386f87f2dec35963afab1}{open}}(path,\ \textcolor{stringliteral}{"{}a"{}}).close()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ truncate:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ os.truncate(path,\ 0)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00227}00227\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00228}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a14ce2235151fd7780a2e3dc0a7890de9}{00228}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a14ce2235151fd7780a2e3dc0a7890de9}{created}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{info}}(path=path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ datetime.datetime.fromtimestamp(}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ info[\textcolor{stringliteral}{"{}created"{}}],\ tz=datetime.timezone.utc}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00234}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a98e0025563e974bba15321a4a3043a61}{00234}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a98e0025563e974bba15321a4a3043a61}{modified}}(self,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ info\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_aa8f22e5bf420eefd6733bf3bf6afdaf4}{info}}(path=path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ datetime.datetime.fromtimestamp(info[\textcolor{stringliteral}{"{}mtime"{}}],\ tz=datetime.timezone.utc)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00238}00238\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00239}00239\ \ \ \ \ \textcolor{keyword}{def\ }\_parent(cls,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ path\ =\ cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.sep\ ==\ \textcolor{stringliteral}{"{}/"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ posix\ native}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[0]\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NT}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ path\_\ =\ path.rsplit(\textcolor{stringliteral}{"{}/"{}},\ 1)[0]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(path\_)\ <=\ 3:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path\_[1:2]\ ==\ \textcolor{stringliteral}{"{}:"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nt\ root\ (something\ like\ c:/)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path\_[0]\ +\ \textcolor{stringliteral}{"{}:/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ More\ cases\ may\ be\ required\ here}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path\_}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00253}00253\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00254}00254\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00255}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{00255}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system_a238df4534263762c1e3f8af10ae5b57d}{\_strip\_protocol}}(cls,\ path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ path\ =\ stringify\_path(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ protos\ =\ (cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}},)\ \textcolor{keywordflow}{if}\ isinstance(cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}},\ str)\ \textcolor{keywordflow}{else}\ cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{protocol}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ prefixes\ =\ (protocol\ +\ sep\ \textcolor{keywordflow}{for}\ protocol\ \textcolor{keywordflow}{in}\ protos\ \textcolor{keywordflow}{for}\ sep\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}://"{}},\ \textcolor{stringliteral}{"{}:"{}}))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ prefix\ \textcolor{keywordflow}{in}\ prefixes:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.startswith(prefix):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path.removeprefix(prefix)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00263}00263\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ path\ =\ make\_path\_posix(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.sep\ !=\ \textcolor{stringliteral}{"{}/"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ code-\/path\ is\ a\ stripped\ down\ version\ of}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ >\ drive,\ path\ =\ ntpath.splitdrive(path)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path[1:2]\ ==\ \textcolor{stringliteral}{"{}:"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Absolute\ drive-\/letter\ path,\ e.g.\ X:\(\backslash\)Windows}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Relative\ path\ with\ drive,\ e.g.\ X:Windows}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ drive,\ path\ =\ path[:2],\ path[2:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path[:2]\ ==\ \textcolor{stringliteral}{"{}//"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ UNC\ drives,\ e.g.\ \(\backslash\)\(\backslash\)server\(\backslash\)share\ or\ \(\backslash\)\(\backslash\)?\(\backslash\)UNC\(\backslash\)server\(\backslash\)share}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Device\ drives,\ e.g.\ \(\backslash\)\(\backslash\).\(\backslash\)device\ or\ \(\backslash\)\(\backslash\)?\(\backslash\)device}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (index1\ :=\ path.find(\textcolor{stringliteral}{"{}/"{}},\ 2))\ ==\ -\/1\ \textcolor{keywordflow}{or}\ (}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ index2\ :=\ path.find(\textcolor{stringliteral}{"{}/"{}},\ index1\ +\ 1)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )\ ==\ -\/1:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ drive,\ path\ =\ path,\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ drive,\ path\ =\ path[:index2],\ path[index2:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Relative\ path,\ e.g.\ Windows}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ drive\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00284}00284\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path.rstrip(\textcolor{stringliteral}{"{}/"{}})\ \textcolor{keywordflow}{or}\ cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{root\_marker}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ drive\ +\ path}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00287}00287\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path.rstrip(\textcolor{stringliteral}{"{}/"{}})\ \textcolor{keywordflow}{or}\ cls.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_system}{root\_marker}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00290}00290\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00291}00291\ \ \ \ \ \textcolor{keyword}{def\ }\_isfilestore(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Inheriting\ from\ DaskFileSystem\ makes\ this\ False\ (S3,\ etc.\ were)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ original\ motivation.\ But\ we\ are\ a\ posix-\/like\ file\ system.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ See\ https://github.com/dask/dask/issues/5526}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00296}00296\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00297}00297\ \ \ \ \ \textcolor{keyword}{def\ }chmod(self,\ path,\ mode):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ path\ =\ stringify\_path(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.chmod(path,\ mode)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00300}00300\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00301}00301\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00302}00302\ \textcolor{keyword}{def\ }make\_path\_posix(path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00303}00303\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Make\ path\ generic\ and\ absolute\ for\ current\ OS"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00304}00304\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(path,\ str):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(path,\ (list,\ set,\ tuple)):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ type(path)(make\_path\_posix(p)\ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ stringify\_path(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(path,\ str):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(f\textcolor{stringliteral}{"{}could\ not\ convert\ \{path!r\}\ to\ string"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00311}00311\ \ \ \ \ \textcolor{keywordflow}{if}\ os.sep\ ==\ \textcolor{stringliteral}{"{}/"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Native\ posix}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.startswith(\textcolor{stringliteral}{"{}/"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ most\ common\ fast\ case\ for\ posix}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.startswith(\textcolor{stringliteral}{"{}\string~"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ osp.expanduser(path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.startswith(\textcolor{stringliteral}{"{}./"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[2:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path\ ==\ \textcolor{stringliteral}{"{}."{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{os.getcwd()\}/\{path\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00323}00323\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ NT\ handling}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path[0:1]\ ==\ \textcolor{stringliteral}{"{}/"{}}\ \textcolor{keywordflow}{and}\ path[2:3]\ ==\ \textcolor{stringliteral}{"{}:"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ path\ is\ like\ "{}/c:/local/path"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[1:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path[1:2]\ ==\ \textcolor{stringliteral}{"{}:"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ windows\ full\ path\ like\ "{}C:\(\backslash\)\(\backslash\)local\(\backslash\)\(\backslash\)path"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(path)\ <=\ 3:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nt\ root\ (something\ like\ c:/)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path[0]\ +\ \textcolor{stringliteral}{"{}:/"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path.replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ path}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path[0:1]\ ==\ \textcolor{stringliteral}{"{}\string~"{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ make\_path\_posix(osp.expanduser(path))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.startswith((\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}//"{}})):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ windows\ UNC/DFS-\/style\ paths}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}//"{}}\ +\ path[2:].replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path.startswith((\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}/"{}})):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ windows\ relative\ path\ with\ root}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path.replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{osp.splitdrive(os.getcwd())[0]\}\{path\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path.replace(\textcolor{stringliteral}{"{}\(\backslash\)\(\backslash\)"{}},\ \textcolor{stringliteral}{"{}/"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ path.startswith(\textcolor{stringliteral}{"{}./"{}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ path[2:]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ path\ ==\ \textcolor{stringliteral}{"{}."{}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ path\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{make\_path\_posix(os.getcwd())\}/\{path\}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00352}00352\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00353}00353\ \textcolor{keyword}{def\ }trailing\_sep(path):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00354}00354\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ True\ if\ the\ path\ ends\ with\ a\ path\ separator.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00355}00355\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00356}00356\ \textcolor{stringliteral}{\ \ \ \ A\ forward\ slash\ is\ always\ considered\ a\ path\ separator,\ even\ on\ Operating}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00357}00357\ \textcolor{stringliteral}{\ \ \ \ Systems\ that\ normally\ use\ a\ backslash.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00358}00358\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00359}00359\ \ \ \ \ \textcolor{comment}{\#\ TODO:\ if\ all\ incoming\ paths\ were\ posix-\/compliant\ then\ separator\ would}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00360}00360\ \ \ \ \ \textcolor{comment}{\#\ always\ be\ a\ forward\ slash,\ simplifying\ this\ function.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00361}00361\ \ \ \ \ \textcolor{comment}{\#\ See\ https://github.com/fsspec/filesystem\_spec/pull/1250}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00362}00362\ \ \ \ \ \textcolor{keywordflow}{return}\ path.endswith(os.sep)\ \textcolor{keywordflow}{or}\ (os.altsep\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ path.endswith(os.altsep))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00363}00363\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00364}00364\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00365}00365\ \textcolor{preprocessor}{@lru\_cache(maxsize=1)}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00366}00366\ \textcolor{keyword}{def\ }get\_umask(mask:\ int\ =\ 0o666)\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00367}00367\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Get\ the\ current\ umask.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00368}00368\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00369}00369\ \textcolor{stringliteral}{\ \ \ \ Follows\ https://stackoverflow.com/a/44130549\ to\ get\ the\ umask.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00370}00370\ \textcolor{stringliteral}{\ \ \ \ Temporarily\ sets\ the\ umask\ to\ the\ given\ value,\ and\ then\ resets\ it\ to\ the}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00371}00371\ \textcolor{stringliteral}{\ \ \ \ original\ value.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00372}00372\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00373}00373\ \ \ \ \ value\ =\ os.umask(mask)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00374}00374\ \ \ \ \ os.umask(value)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00375}00375\ \ \ \ \ \textcolor{keywordflow}{return}\ value}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00377}00377\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00378}\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener}{00378}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener}{LocalFileOpener}}(io.IOBase):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00379}00379\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ self,\ path,\ mode,\ autocommit=True,\ fs=None,\ compression=None,\ **kwargs}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00381}00381\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ logger.debug(\textcolor{stringliteral}{"{}open\ file:\ \%s"{}},\ path)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a1103ec8c090a3f543e6e3be8dc124b87}{path}}\ =\ path}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}\ =\ mode}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a802dabd1f8775cfeaa5998ca83088187}{fs}}\ =\ fs}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad9de7ed4912b7fbc7df107fe2069360e}{autocommit}}\ =\ autocommit}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a2168e0d1cc82cf671533c4591de97eab}{compression}}\ =\ get\_compression(path,\ compression)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_adbd60b13bb48001553f38465b553cd1e}{blocksize}}\ =\ io.DEFAULT\_BUFFER\_SIZE}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ae01129384d817b9bba40d4edd53adbf2}{\_open}}()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00392}00392\ \ \ \ \ \textcolor{keyword}{def\ }\_open(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.closed:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad9de7ed4912b7fbc7df107fe2069360e}{autocommit}}\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}w"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ open(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a1103ec8c090a3f543e6e3be8dc124b87}{path}},\ mode=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a2168e0d1cc82cf671533c4591de97eab}{compression}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ compress\ =\ compr[self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a2168e0d1cc82cf671533c4591de97eab}{compression}}]}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ compress(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}},\ mode=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ check\ if\ path\ is\ writable?}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ i,\ name\ =\ tempfile.mkstemp()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.close(i)\ \ \textcolor{comment}{\#\ we\ want\ normal\ open\ and\ normal\ buffered\ file}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a5ee474b0e97261773baa07dae4ba5f4f}{temp}}\ =\ name}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ open(name,\ mode=self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}w"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad74cbff04524633deff7beeb88fed432}{size}}\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seek(0,\ 2)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seek(0)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.size\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad74cbff04524633deff7beeb88fed432}{size}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00410}00410\ \ \ \ \ \textcolor{keyword}{def\ }\_fetch\_range(self,\ start,\ end):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ probably\ only\ used\ by\ cached\ FS}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}r"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ae01129384d817b9bba40d4edd53adbf2}{\_open}}()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seek(start)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.read(end\ -\/\ start)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00417}00417\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00418}00418\ \ \ \ \ \textcolor{keyword}{def\ }\_\_setstate\_\_(self,\ state):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ loc\ =\ state.pop(\textcolor{stringliteral}{"{}loc"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ self.\_\_dict\_\_.update(state)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}r"{}}\ \textcolor{keywordflow}{in}\ state[\textcolor{stringliteral}{"{}mode"{}}]:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ae01129384d817b9bba40d4edd53adbf2}{\_open}}()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seek(loc)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00426}00426\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00427}00427\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getstate\_\_(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ d\ =\ self.\_\_dict\_\_.copy()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ d.pop(\textcolor{stringliteral}{"{}f"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}r"{}}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ d[\textcolor{stringliteral}{"{}loc"{}}]\ =\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.tell()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.closed:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(\textcolor{stringliteral}{"{}Cannot\ serialise\ open\ write-\/mode\ local\ file"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ d}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00436}00436\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00437}00437\ \ \ \ \ \textcolor{keyword}{def\ }commit(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad9de7ed4912b7fbc7df107fe2069360e}{autocommit}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Can\ only\ commit\ if\ not\ already\ set\ to\ autocommit"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ shutil.move(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a5ee474b0e97261773baa07dae4ba5f4f}{temp}},\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a1103ec8c090a3f543e6e3be8dc124b87}{path}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ PermissionError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ shutil.move\ raises\ PermissionError\ if\ os.rename}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ and\ the\ default\ copy2\ fallback\ with\ shutil.copystats\ fail.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ file\ should\ be\ there\ nonetheless,\ but\ without\ copied\ permissions.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ it\ doesn't\ exist,\ there\ was\ no\ permission\ to\ create\ the\ file.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.exists(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a1103ec8c090a3f543e6e3be8dc124b87}{path}}):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ e}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ PermissionError\ is\ not\ raised,\ permissions\ can\ be\ set.}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ mask\ =\ 0o666}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.chmod(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a1103ec8c090a3f543e6e3be8dc124b87}{path}},\ mask\ \&\ \string~get\_umask(mask))}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00457}00457\ \ \ \ \ \textcolor{keyword}{def\ }discard(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_ad9de7ed4912b7fbc7df107fe2069360e}{autocommit}}:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ RuntimeError(\textcolor{stringliteral}{"{}Cannot\ discard\ if\ set\ to\ autocommit"{}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ os.remove(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a5ee474b0e97261773baa07dae4ba5f4f}{temp}})}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00461}00461\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00462}00462\ \ \ \ \ \textcolor{keyword}{def\ }readable(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00464}00464\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00465}00465\ \ \ \ \ \textcolor{keyword}{def\ }writable(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}r"{}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a34a5a4a27049d9d25f9e3e165d001547}{mode}}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00467}00467\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00468}00468\ \ \ \ \ \textcolor{keyword}{def\ }read(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.read(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00470}00470\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00471}00471\ \ \ \ \ \textcolor{keyword}{def\ }write(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.write(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00473}00473\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00474}00474\ \ \ \ \ \textcolor{keyword}{def\ }tell(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.tell(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00477}00477\ \ \ \ \ \textcolor{keyword}{def\ }seek(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seek(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00479}00479\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00480}00480\ \ \ \ \ \textcolor{keyword}{def\ }seekable(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.seekable(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00482}00482\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00483}00483\ \ \ \ \ \textcolor{keyword}{def\ }readline(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.readline(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00486}00486\ \ \ \ \ \textcolor{keyword}{def\ }readlines(self,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.readlines(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00488}00488\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00489}00489\ \ \ \ \ \textcolor{keyword}{def\ }close(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.close()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00491}00491\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00492}00492\ \ \ \ \ \textcolor{keyword}{def\ }truncate(self,\ size=None)\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.truncate(size)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00494}00494\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00495}00495\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00496}00496\ \ \ \ \ \textcolor{keyword}{def\ }closed(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.closed}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00498}00498\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00499}00499\ \ \ \ \ \textcolor{keyword}{def\ }fileno(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.raw.fileno()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00501}00501\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00502}00502\ \ \ \ \ \textcolor{keyword}{def\ }flush(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.flush()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00504}00504\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00505}00505\ \ \ \ \ \textcolor{keyword}{def\ }\_\_iter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.\_\_iter\_\_()}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00507}00507\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00508}00508\ \ \ \ \ \textcolor{keyword}{def\ }\_\_getattr\_\_(self,\ item):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}},\ item)}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00510}00510\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00511}00511\ \ \ \ \ \textcolor{keyword}{def\ }\_\_enter\_\_(self):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a321a5c623e1c59a2612fb325f554c13b}{\_incontext}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00514}00514\ }
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00515}00515\ \ \ \ \ \textcolor{keyword}{def\ }\_\_exit\_\_(self,\ exc\_type,\ exc\_value,\ traceback):}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a321a5c623e1c59a2612fb325f554c13b}{\_incontext}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{fsspec_2implementations_2local_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classfsspec_1_1implementations_1_1local_1_1_local_file_opener_a54b22e1a8105b4e92e19d88ada160fe8}{f}}.\_\_exit\_\_(exc\_type,\ exc\_value,\ traceback)}
+
+\end{DoxyCode}

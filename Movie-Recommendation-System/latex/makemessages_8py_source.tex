@@ -1,0 +1,784 @@
+\doxysection{makemessages.\+py}
+\hypertarget{makemessages_8py_source}{}\label{makemessages_8py_source}\index{venv/lib/python3.13/site-\/packages/django/core/management/commands/makemessages.py@{venv/lib/python3.13/site-\/packages/django/core/management/commands/makemessages.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00001}00001\ \textcolor{keyword}{import}\ glob}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00002}00002\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00003}00003\ \textcolor{keyword}{import}\ re}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00004}00004\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00005}00005\ \textcolor{keyword}{from}\ functools\ \textcolor{keyword}{import}\ total\_ordering}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00006}00006\ \textcolor{keyword}{from}\ itertools\ \textcolor{keyword}{import}\ dropwhile}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00007}00007\ \textcolor{keyword}{from}\ pathlib\ \textcolor{keyword}{import}\ Path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00008}00008\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00009}00009\ \textcolor{keyword}{import}\ django}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1files_1_1temp}{django.core.files.temp}}\ \textcolor{keyword}{import}\ NamedTemporaryFile}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1base}{django.core.management.base}}\ \textcolor{keyword}{import}\ BaseCommand,\ CommandError}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1management_1_1utils}{django.core.management.utils}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00015}00015\ \ \ \ \ find\_command,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00016}00016\ \ \ \ \ handle\_extensions,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00017}00017\ \ \ \ \ is\_ignored\_path,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00018}00018\ \ \ \ \ popen\_wrapper,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00019}00019\ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1encoding}{django.utils.encoding}}\ \textcolor{keyword}{import}\ DEFAULT\_LOCALE\_ENCODING}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1text}{django.utils.text}}\ \textcolor{keyword}{import}\ get\_text\_list}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1translation}{django.utils.translation}}\ \textcolor{keyword}{import}\ templatize}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00026}00026\ plural\_forms\_re\ =\ \_lazy\_re\_compile(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00027}00027\ \ \ \ \ \textcolor{stringliteral}{r'\string^(?P<value>"{}Plural-\/Forms.+?\(\backslash\)\(\backslash\)n"{})\(\backslash\)s*\$'},\ re.MULTILINE\ |\ re.DOTALL}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00028}00028\ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00029}00029\ STATUS\_OK\ =\ 0}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00030}00030\ NO\_LOCALE\_DIR\ =\ object()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00033}00033\ \textcolor{keyword}{def\ }check\_programs(*programs):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00034}00034\ \ \ \ \ \textcolor{keywordflow}{for}\ program\ \textcolor{keywordflow}{in}\ programs:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00035}00035\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ find\_command(program)\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00036}00036\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ CommandError(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00037}00037\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Can't\ find\ \{program\}.\ Make\ sure\ you\ have\ GNU\ gettext\ tools\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00038}00038\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}0.19\ or\ newer\ installed."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00042}00042\ \textcolor{keyword}{def\ }is\_valid\_locale(locale):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00043}00043\ \ \ \ \ \textcolor{keywordflow}{return}\ re.match(\textcolor{stringliteral}{r"{}\string^[a-\/z]+\$"{}},\ locale)\ \textcolor{keywordflow}{or}\ re.match(\textcolor{stringliteral}{r"{}\string^[a-\/z]+\_[A-\/Z0-\/9].*\$"{}},\ locale)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00046}00046\ \textcolor{preprocessor}{@total\_ordering}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00047}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file}{00047}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file}{TranslatableFile}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00048}00048\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ dirpath,\ file\_name,\ locale\_dir):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a51ef490454a963bc4d3c2b5840b7cef6}{file}}\ =\ file\_name}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a9b3562e111fdb240221c2ca2b0bb9502}{dirpath}}\ =\ dirpath}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a94dfb1fd805991a5e5ff1cad7ee609a8}{locale\_dir}}\ =\ locale\_dir}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00053}00053\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}<\%s:\ \%s>"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \ \ \ \ self.\_\_class\_\_.\_\_name\_\_,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ os.sep.join([self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a9b3562e111fdb240221c2ca2b0bb9502}{dirpath}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a51ef490454a963bc4d3c2b5840b7cef6}{file}}]),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00059}00059\ \ \ \ \ \textcolor{keyword}{def\ }\_\_eq\_\_(self,\ other):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00060}00060\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a10f209bdfdfa2b3b7dd402fe2015f14d}{path}}\ ==\ other.path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00061}00061\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00062}00062\ \ \ \ \ \textcolor{keyword}{def\ }\_\_lt\_\_(self,\ other):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a10f209bdfdfa2b3b7dd402fe2015f14d}{path}}\ <\ other.path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00064}00064\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00065}00065\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00066}00066\ \ \ \ \ \textcolor{keyword}{def\ }path(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.join(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a9b3562e111fdb240221c2ca2b0bb9502}{dirpath}},\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_translatable_file_a51ef490454a963bc4d3c2b5840b7cef6}{file}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00070}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file}{00070}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file}{BuildFile}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00071}00071\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00072}00072\ \textcolor{stringliteral}{\ \ \ \ Represent\ the\ state\ of\ a\ translatable\ file\ during\ the\ build\ process.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00073}00073\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00075}00075\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ command,\ domain,\ translatable):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a4c6538f7e30edc8e2e1681493aa63653}{command}}\ =\ command}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a62d5e7600c0c74db3beafeb5cdda2c86}{domain}}\ =\ domain}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a4a91df640a787dbbf05d5af28a114b35}{translatable}}\ =\ translatable}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00079}00079\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00080}00080\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00081}00081\ \ \ \ \ \textcolor{keyword}{def\ }is\_templatized(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a62d5e7600c0c74db3beafeb5cdda2c86}{domain}}\ ==\ \textcolor{stringliteral}{"{}django"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ file\_ext\ =\ os.path.splitext(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a4a91df640a787dbbf05d5af28a114b35}{translatable}}.file)[1]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ file\_ext\ !=\ \textcolor{stringliteral}{"{}.py"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00086}00086\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00087}00087\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00088}00088\ \ \ \ \ \textcolor{keyword}{def\ }path(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a4a91df640a787dbbf05d5af28a114b35}{translatable}}.path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00091}00091\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00092}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa7c279e1b0e98e86a742e8124a5fd892}{00092}}\ \ \ \ \ \textcolor{keyword}{def\ }work\_path(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Path\ to\ a\ file\ which\ is\ being\ fed\ into\ GNU\ gettext\ pipeline.\ This\ may}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ be\ either\ a\ translatable\ or\ its\ preprocessed\ version.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a9bd8c157f6a5d777f9909e540f7bf288}{is\_templatized}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa4991c854b906242dd0e774500d9bd56}{path}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ filename\ =\ f\textcolor{stringliteral}{"{}\{self.translatable.file\}.py"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ os.path.join(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a4a91df640a787dbbf05d5af28a114b35}{translatable}}.dirpath,\ filename)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00102}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a688bcd75a946b7be1c3e10ba1ab5d5d6}{00102}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a688bcd75a946b7be1c3e10ba1ab5d5d6}{preprocess}}(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Preprocess\ (if\ necessary)\ a\ translatable\ file\ before\ passing\ it\ to}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ xgettext\ GNU\ gettext\ utility.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a9bd8c157f6a5d777f9909e540f7bf288}{is\_templatized}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00109}00109\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa4991c854b906242dd0e774500d9bd56}{path}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \ \ \ \ src\_data\ =\ fp.read()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a62d5e7600c0c74db3beafeb5cdda2c86}{domain}}\ ==\ \textcolor{stringliteral}{"{}django"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \ \ \ \ content\ =\ templatize(src\_data,\ origin=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa4991c854b906242dd0e774500d9bd56}{path}}[2:])}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00115}00115\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a17a4a17007983c0c635f104ad721fe60}{work\_path}},\ \textcolor{stringliteral}{"{}w"{}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \ \ \ \ fp.write(content)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00119}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a40fa889dcc6b17f2b366601576935993}{00119}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a40fa889dcc6b17f2b366601576935993}{postprocess\_messages}}(self,\ msgs):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00121}00121\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Postprocess\ messages\ generated\ by\ xgettext\ GNU\ gettext\ utility.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00122}00122\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Transform\ paths\ as\ if\ these\ messages\ were\ generated\ from\ original}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ translatable\ files\ rather\ than\ from\ preprocessed\ versions.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00125}00125\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a9bd8c157f6a5d777f9909e540f7bf288}{is\_templatized}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ msgs}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Remove\ '.py'\ suffix}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.name\ ==\ \textcolor{stringliteral}{"{}nt"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Preserve\ '.\(\backslash\)'\ prefix\ on\ Windows\ to\ respect\ gettext\ behavior}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \ \ \ \ old\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a17a4a17007983c0c635f104ad721fe60}{work\_path}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ new\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa4991c854b906242dd0e774500d9bd56}{path}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ old\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a17a4a17007983c0c635f104ad721fe60}{work\_path}}[2:]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ new\_path\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_aa4991c854b906242dd0e774500d9bd56}{path}}[2:]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ re.sub(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{r"{}\string^(\#:\ .*)("{}}\ +\ re.escape(old\_path)\ +\ \textcolor{stringliteral}{r"{})"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{lambda}\ match:\ match[0].replace(old\_path,\ new\_path),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ msgs,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ flags=re.MULTILINE,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00144}00144\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00145}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a7b61b0c48af21d597f3e8f7d02eaa2c7}{00145}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a7b61b0c48af21d597f3e8f7d02eaa2c7}{cleanup}}(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Remove\ a\ preprocessed\ copy\ of\ a\ translatable\ file\ (if\ any).}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a9bd8c157f6a5d777f9909e540f7bf288}{is\_templatized}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ check\ is\ needed\ for\ the\ case\ of\ a\ symlinked\ file\ and\ its}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ source\ being\ processed\ inside\ a\ single\ group\ (locale\ dir);}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ removing\ either\ of\ those\ two\ removes\ both.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a17a4a17007983c0c635f104ad721fe60}{work\_path}}):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.unlink(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_build_file_a17a4a17007983c0c635f104ad721fe60}{work\_path}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00155}00155\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00156}00156\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00157}00157\ \textcolor{keyword}{def\ }normalize\_eols(raw\_contents):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00158}00158\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00159}00159\ \textcolor{stringliteral}{\ \ \ \ Take\ a\ block\ of\ raw\ text\ that\ will\ be\ passed\ through\ str.splitlines()\ to}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00160}00160\ \textcolor{stringliteral}{\ \ \ \ get\ universal\ newlines\ treatment.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00161}00161\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00162}00162\ \textcolor{stringliteral}{\ \ \ \ Return\ the\ resulting\ block\ of\ text\ with\ normalized\ \`{}\(\backslash\)n\`{}\ EOL\ sequences\ ready}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00163}00163\ \textcolor{stringliteral}{\ \ \ \ to\ be\ written\ to\ disk\ using\ current\ platform's\ native\ EOLs.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00164}00164\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00165}00165\ \ \ \ \ lines\_list\ =\ raw\_contents.splitlines()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00166}00166\ \ \ \ \ \textcolor{comment}{\#\ Ensure\ last\ line\ has\ its\ EOL}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00167}00167\ \ \ \ \ \textcolor{keywordflow}{if}\ lines\_list\ \textcolor{keywordflow}{and}\ lines\_list[-\/1]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ lines\_list.append(\textcolor{stringliteral}{"{}"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00169}00169\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(lines\_list)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00172}00172\ \textcolor{keyword}{def\ }write\_pot\_file(potfile,\ msgs):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00173}00173\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00174}00174\ \textcolor{stringliteral}{\ \ \ \ Write\ the\ \`{}potfile\`{}\ with\ the\ \`{}msgs\`{}\ contents,\ making\ sure\ its\ format\ is}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ valid.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00177}00177\ \ \ \ \ pot\_lines\ =\ msgs.splitlines()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00178}00178\ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(potfile):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Strip\ the\ header}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ lines\ =\ dropwhile(len,\ pot\_lines)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00181}00181\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00182}00182\ \ \ \ \ \ \ \ \ lines\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ found,\ header\_read\ =\ \textcolor{keyword}{False},\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00184}00184\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ pot\_lines:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00185}00185\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ found\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ header\_read:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}charset=CHARSET"{}}\ \textcolor{keywordflow}{in}\ line:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ found\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ line\ =\ line.replace(\textcolor{stringliteral}{"{}charset=CHARSET"{}},\ \textcolor{stringliteral}{"{}charset=UTF-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ line\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ found:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ header\_read\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \ \ \ \ lines.append(line)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00192}00192\ \ \ \ \ msgs\ =\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(lines)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00193}00193\ \ \ \ \ \textcolor{comment}{\#\ Force\ newlines\ of\ POT\ files\ to\ '\(\backslash\)n'\ to\ work\ around}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00194}00194\ \ \ \ \ \textcolor{comment}{\#\ https://savannah.gnu.org/bugs/index.php?52395}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00195}00195\ \ \ \ \ \textcolor{keyword}{with}\ open(potfile,\ \textcolor{stringliteral}{"{}a"{}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}},\ newline=\textcolor{stringliteral}{"{}\(\backslash\)n"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ fp.write(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00197}00197\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00198}00198\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00199}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command}{00199}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command}{Command}}(\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command}{BaseCommand}}):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00200}00200\ \ \ \ \ help\ =\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Runs\ over\ the\ entire\ source\ tree\ of\ the\ current\ directory\ and\ pulls\ out\ all\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}strings\ marked\ for\ translation.\ It\ creates\ (or\ updates)\ a\ message\ file\ in\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}conf/locale\ (in\ the\ django\ tree)\ or\ locale\ (for\ projects\ and\ applications)\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}directory.\(\backslash\)n\(\backslash\)nYou\ must\ run\ this\ command\ with\ one\ of\ either\ the\ -\/-\/locale,\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/exclude,\ or\ -\/-\/all\ options."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00206}00206\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00208}00208\ \ \ \ \ translatable\_file\_class\ =\ TranslatableFile}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00209}00209\ \ \ \ \ build\_file\_class\ =\ BuildFile}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00210}00210\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00211}00211\ \ \ \ \ requires\_system\_checks\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00212}00212\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00213}00213\ \ \ \ \ msgmerge\_options\ =\ [\textcolor{stringliteral}{"{}-\/q"{}},\ \textcolor{stringliteral}{"{}-\/-\/backup=none"{}},\ \textcolor{stringliteral}{"{}-\/-\/previous"{}},\ \textcolor{stringliteral}{"{}-\/-\/update"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00214}00214\ \ \ \ \ msguniq\_options\ =\ [\textcolor{stringliteral}{"{}-\/-\/to-\/code=utf-\/8"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00215}00215\ \ \ \ \ msgattrib\_options\ =\ [\textcolor{stringliteral}{"{}-\/-\/no-\/obsolete"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00216}00216\ \ \ \ \ xgettext\_options\ =\ [\textcolor{stringliteral}{"{}-\/-\/from-\/code=UTF-\/8"{}},\ \textcolor{stringliteral}{"{}-\/-\/add-\/comments=Translators"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00217}00217\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00218}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa37fa28cef269d841212992650598ee0}{00218}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa37fa28cef269d841212992650598ee0}{add\_arguments}}(self,\ parser):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/locale"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/l"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Creates\ or\ updates\ the\ message\ files\ for\ the\ given\ locale(s)\ (e.g.\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}pt\_BR).\ Can\ be\ used\ multiple\ times."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/exclude"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/x"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Locales\ to\ exclude.\ Default\ is\ none.\ Can\ be\ used\ multiple\ times."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/domain"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/d"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ default=\textcolor{stringliteral}{"{}django"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{'The\ domain\ of\ the\ message\ files\ (default:\ "{}django"{}).'},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/all"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/a"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Updates\ the\ message\ files\ for\ all\ existing\ locales."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/extension"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/e"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}extensions"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{'The\ file\ extension(s)\ to\ examine\ (default:\ "{}html,txt,py"{},\ or\ "{}js"{}\ '}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{'if\ the\ domain\ is\ "{}djangojs"{}).\ Separate\ multiple\ extensions\ with\ '}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}commas,\ or\ use\ -\/e\ multiple\ times."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/symlinks"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/s"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Follows\ symlinks\ to\ directories\ when\ examining\ source\ code\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}and\ templates\ for\ translation\ strings."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/ignore"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/i"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}append"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}ignore\_patterns"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ default=[],}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ metavar=\textcolor{stringliteral}{"{}PATTERN"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Ignore\ files\ or\ directories\ matching\ this\ glob-\/style\ pattern.\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Use\ multiple\ times\ to\ ignore\ more."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/default-\/ignore"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_false"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ \ \ \ \ dest=\textcolor{stringliteral}{"{}use\_default\_ignore\_patterns"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Don't\ ignore\ the\ common\ glob-\/style\ patterns\ 'CVS',\ '.*',\ '*\string~'\ and\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'*.pyc'."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/wrap"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Don't\ break\ long\ message\ lines\ into\ several\ lines."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/location"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Don't\ write\ '\#:\ filename:line'\ lines."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/add-\/location"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ choices=(\textcolor{stringliteral}{"{}full"{}},\ \textcolor{stringliteral}{"{}file"{}},\ \textcolor{stringliteral}{"{}never"{}}),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ const=\textcolor{stringliteral}{"{}full"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ nargs=\textcolor{stringliteral}{"{}?"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ help=(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Controls\ '\#:\ filename:line'\ lines.\ If\ the\ option\ is\ 'full'\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}(the\ default\ if\ not\ given),\ the\ lines\ include\ both\ file\ name\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}and\ line\ number.\ If\ it's\ 'file',\ the\ line\ number\ is\ omitted.\ If\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}it's\ 'never',\ the\ lines\ are\ suppressed\ (same\ as\ -\/-\/no-\/location).\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/add-\/location\ requires\ gettext\ 0.19\ or\ newer."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/no-\/obsolete"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Remove\ obsolete\ message\ strings."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ parser.add\_argument(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keep-\/pot"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ action=\textcolor{stringliteral}{"{}store\_true"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ help=\textcolor{stringliteral}{"{}Keep\ .pot\ file\ after\ making\ messages.\ Useful\ when\ debugging."{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00316}00316\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00317}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a10de58af9924679bd2c747fa210ac674}{00317}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a10de58af9924679bd2c747fa210ac674}{handle}}(self,\ *args,\ **options):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ locale\ =\ options[\textcolor{stringliteral}{"{}locale"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ exclude\ =\ options[\textcolor{stringliteral}{"{}exclude"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ =\ options[\textcolor{stringliteral}{"{}domain"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ =\ options[\textcolor{stringliteral}{"{}verbosity"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ process\_all\ =\ options[\textcolor{stringliteral}{"{}all"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ extensions\ =\ options[\textcolor{stringliteral}{"{}extensions"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa67faecb33c6402ee66688eada063d6e}{symlinks}}\ =\ options[\textcolor{stringliteral}{"{}symlinks"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ ignore\_patterns\ =\ options[\textcolor{stringliteral}{"{}ignore\_patterns"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}use\_default\_ignore\_patterns"{}}]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ ignore\_patterns\ +=\ [\textcolor{stringliteral}{"{}CVS"{}},\ \textcolor{stringliteral}{"{}.*"{}},\ \textcolor{stringliteral}{"{}*\string~"{}},\ \textcolor{stringliteral}{"{}*.pyc"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a37d488ba4c394fd2330f73daab779891}{ignore\_patterns}}\ =\ list(set(ignore\_patterns))}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00330}00330\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Avoid\ messing\ with\ mutable\ class\ variables}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}no\_wrap"{}}]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/wrap"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/wrap"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/wrap"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/wrap"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}no\_location"{}}]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/location"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/location"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/location"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}[:]\ +\ [\textcolor{stringliteral}{"{}-\/-\/no-\/location"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ options[\textcolor{stringliteral}{"{}add\_location"{}}]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ arg\_add\_location\ =\ \textcolor{stringliteral}{"{}-\/-\/add-\/location=\%s"{}}\ \%\ options[\textcolor{stringliteral}{"{}add\_location"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}}[:]\ +\ [arg\_add\_location]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}}[:]\ +\ [arg\_add\_location]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}}[:]\ +\ [arg\_add\_location]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}}[:]\ +\ [arg\_add\_location]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00348}00348\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a07ad1fab50c26d7056862d5cd674bf99}{no\_obsolete}}\ =\ options[\textcolor{stringliteral}{"{}no\_obsolete"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a46c4cf0ed6278d280742f40ed62331b4}{keep\_pot}}\ =\ options[\textcolor{stringliteral}{"{}keep\_pot"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}django"{}},\ \textcolor{stringliteral}{"{}djangojs"{}}):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}currently\ makemessages\ only\ supports\ domains\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}'django'\ and\ 'djangojs'"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ ==\ \textcolor{stringliteral}{"{}djangojs"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ exts\ =\ extensions\ \textcolor{keywordflow}{or}\ [\textcolor{stringliteral}{"{}js"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ exts\ =\ extensions\ \textcolor{keywordflow}{or}\ [\textcolor{stringliteral}{"{}html"{}},\ \textcolor{stringliteral}{"{}txt"{}},\ \textcolor{stringliteral}{"{}py"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a609278ae4dee9af7c6fd5b9f34a2c325}{extensions}}\ =\ handle\_extensions(exts)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00362}00362\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (\textcolor{keywordflow}{not}\ locale\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ exclude\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ process\_all)\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Type\ '\%s\ help\ \%s'\ for\ usage\ information."{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (os.path.basename(sys.argv[0]),\ sys.argv[1])}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00368}00368\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}examining\ files\ with\ the\ extensions:\ \%s"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ get\_text\_list(list(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a609278ae4dee9af7c6fd5b9f34a2c325}{extensions}}),\ \textcolor{stringliteral}{"{}and"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00374}00374\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_af3649a64df897de256fbb17b449c69ed}{invoked\_for\_django}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isdir(os.path.join(\textcolor{stringliteral}{"{}conf"{}},\ \textcolor{stringliteral}{"{}locale"{}})):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}\ =\ [os.path.abspath(os.path.join(\textcolor{stringliteral}{"{}conf"{}},\ \textcolor{stringliteral}{"{}locale"{}}))]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}[0]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a37d488ba4c394fd2330f73daab779891}{ignore\_patterns}}.append(\textcolor{stringliteral}{"{}views/templates/i18n\_catalog.js"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_af3649a64df897de256fbb17b449c69ed}{invoked\_for\_django}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a58c3eaaaac66257949f60f5b41e0436c}{settings\_available}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ settings.LOCALE\_PATHS:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_path\ =\ os.path.abspath(path)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ locale\_path\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}.append(locale\_path)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Allow\ to\ run\ makemessages\ inside\ an\ app\ dir}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.isdir(\textcolor{stringliteral}{"{}locale"{}}):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_path\ =\ os.path.abspath(\textcolor{stringliteral}{"{}locale"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ locale\_path\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}.append(locale\_path)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}}\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}[0]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.makedirs(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}},\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Build\ locale\ list}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ looks\_like\_locale\ =\ re.compile(\textcolor{stringliteral}{r"{}[a-\/z]\{2\}"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ locale\_dirs\ =\ filter(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ os.path.isdir,\ glob.glob(\textcolor{stringliteral}{"{}\%s/*"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ all\_locales\ =\ [}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ lang\_code}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ lang\_code\ \textcolor{keywordflow}{in}\ map(os.path.basename,\ locale\_dirs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ looks\_like\_locale.match(lang\_code)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00408}00408\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Account\ for\ excluded\ locales}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ process\_all:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ locales\ =\ all\_locales}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ locales\ =\ locale\ \textcolor{keywordflow}{or}\ all\_locales}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ locales\ =\ set(locales).difference(exclude)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00415}00415\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ locales:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ check\_programs(\textcolor{stringliteral}{"{}msguniq"{}},\ \textcolor{stringliteral}{"{}msgmerge"{}},\ \textcolor{stringliteral}{"{}msgattrib"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00418}00418\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ check\_programs(\textcolor{stringliteral}{"{}xgettext"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00420}00420\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ potfiles\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a1e5b45a9b25225ccf5de235010b14e20}{build\_potfiles}}()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00423}00423\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Build\ po\ files\ for\ each\ selected\ locale}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ locale\ \textcolor{keywordflow}{in}\ locales:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_valid\_locale(locale):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Try\ to\ guess\ what\ valid\ locale\ it\ could\ be}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Valid\ examples\ are:\ en\_GB,\ shi\_Latn\_MA\ and}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ nl\_NL-\/x-\/informal}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00430}00430\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Search\ for\ characters\ followed\ by\ a\ non\ character\ (i.e.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ separator)}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ match\ =\ re.match(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{r"{}\string^(?P<language>[a-\/zA-\/Z]+)"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{r"{}(?P<separator>[\string^a-\/zA-\/Z])"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{r"{}(?P<territory>.+)\$"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ match:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_parts\ =\ match.groupdict()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ language\ =\ locale\_parts[\textcolor{stringliteral}{"{}language"{}}].lower()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ territory\ =\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_parts[\textcolor{stringliteral}{"{}territory"{}}][:2].upper()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ +\ locale\_parts[\textcolor{stringliteral}{"{}territory"{}}][2:]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ proposed\_locale\ =\ f\textcolor{stringliteral}{"{}\{language\}\_\{territory\}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ It\ could\ be\ a\ language\ in\ uppercase}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ proposed\_locale\ =\ locale.lower()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00450}00450\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Recheck\ if\ the\ proposed\ locale\ is\ valid}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_valid\_locale(proposed\_locale):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}invalid\ locale\ \%s,\ did\ you\ mean\ \%s?"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ proposed\_locale,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}invalid\ locale\ \%s"{}}\ \%\ locale)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00462}00462\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}processing\ locale\ \%s"{}}\ \%\ locale)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ potfile\ \textcolor{keywordflow}{in}\ potfiles:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a6bdea65ad45825c790d4079b72c6e835}{write\_po\_file}}(potfile,\ locale)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a46c4cf0ed6278d280742f40ed62331b4}{keep\_pot}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a5b2e81220c9c6d6ec5454062d99e861e}{remove\_potfiles}}()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00471}00471\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00472}00472\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00473}00473\ \ \ \ \ \textcolor{keyword}{def\ }gettext\_version(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Gettext\ tools\ will\ output\ system-\/encoded\ bytestrings\ instead\ of}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ UTF-\/8,\ when\ looking\ up\ the\ version.\ It's\ especially\ a\ problem\ on}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Windows.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ out,\ err,\ status\ =\ popen\_wrapper(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \ \ \ \ [\textcolor{stringliteral}{"{}xgettext"{}},\ \textcolor{stringliteral}{"{}-\/-\/version"{}}],}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00479}00479\ \ \ \ \ \ \ \ \ \ \ \ \ stdout\_encoding=DEFAULT\_LOCALE\_ENCODING,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00480}00480\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ m\ =\ re.search(\textcolor{stringliteral}{r"{}(\(\backslash\)d+)\(\backslash\).(\(\backslash\)d+)\(\backslash\).?(\(\backslash\)d+)?"{}},\ out)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ m:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ tuple(int(d)\ \textcolor{keywordflow}{for}\ d\ \textcolor{keywordflow}{in}\ m.groups()\ \textcolor{keywordflow}{if}\ d\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00485}00485\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(\textcolor{stringliteral}{"{}Unable\ to\ get\ gettext\ version.\ Is\ it\ installed?"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00486}00486\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00487}00487\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00488}00488\ \ \ \ \ \textcolor{keyword}{def\ }settings\_available(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ settings.LOCALE\_PATHS}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImproperlyConfigured:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_aef08e0cb4ab9bbe3d747f25c311fee26}{stderr}}.write(\textcolor{stringliteral}{"{}Running\ without\ configured\ settings."{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00496}00496\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00497}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a1e5b45a9b25225ccf5de235010b14e20}{00497}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a1e5b45a9b25225ccf5de235010b14e20}{build\_potfiles}}(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00499}00499\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Build\ pot\ files\ and\ apply\ msguniq\ to\ them.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00500}00500\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ file\_list\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a48738d4d61e79f32e0c43c80087080f8}{find\_files}}(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a5b2e81220c9c6d6ec5454062d99e861e}{remove\_potfiles}}()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ad8045bdc401d718e27c2b0270b0846c3}{process\_files}}(file\_list)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ potfiles\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ potfile\ =\ os.path.join(path,\ \textcolor{stringliteral}{"{}\%s.pot"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ os.path.exists(potfile):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [\textcolor{stringliteral}{"{}msguniq"{}},\ *self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a41a505e541c8ffbf601090a6496a471a}{msguniq\_options}},\ potfile]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \ \ \ \ msgs,\ errors,\ status\ =\ popen\_wrapper(args)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ errors:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ status\ !=\ STATUS\_OK:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}errors\ happened\ while\ running\ msguniq\(\backslash\)n\%s"{}}\ \%\ errors}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(errors)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ normalize\_eols(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(potfile,\ \textcolor{stringliteral}{"{}w"{}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fp.write(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ potfiles.append(potfile)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ potfiles}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00523}00523\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00524}00524\ \ \ \ \ \textcolor{keyword}{def\ }remove\_potfiles(self):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ pot\_path\ =\ os.path.join(path,\ \textcolor{stringliteral}{"{}\%s.pot"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(pot\_path):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.unlink(pot\_path)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00529}00529\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00530}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a48738d4d61e79f32e0c43c80087080f8}{00530}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a48738d4d61e79f32e0c43c80087080f8}{find\_files}}(self,\ root):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00532}00532\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Get\ all\ files\ in\ the\ given\ root.\ Also\ check\ that\ there\ is\ a\ matching}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00533}00533\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ locale\ dir\ for\ each\ file.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00534}00534\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ all\_files\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ ignored\_roots\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a58c3eaaaac66257949f60f5b41e0436c}{settings\_available}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ ignored\_roots\ =\ [}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.normpath(p)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ p\ \textcolor{keywordflow}{in}\ (settings.MEDIA\_ROOT,\ settings.STATIC\_ROOT)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ p}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dirpath,\ dirnames,\ filenames\ \textcolor{keywordflow}{in}\ os.walk(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \ \ \ \ root,\ topdown=\textcolor{keyword}{True},\ followlinks=self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa67faecb33c6402ee66688eada063d6e}{symlinks}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ dirname\ \textcolor{keywordflow}{in}\ dirnames[:]:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ is\_ignored\_path(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ os.path.normpath(os.path.join(dirpath,\ dirname)),}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a37d488ba4c394fd2330f73daab779891}{ignore\_patterns}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{or}\ os.path.join(os.path.abspath(dirpath),\ dirname)\ \textcolor{keywordflow}{in}\ ignored\_roots}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirnames.remove(dirname)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}ignoring\ directory\ \%s"{}}\ \%\ dirname)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ dirname\ ==\ \textcolor{stringliteral}{"{}locale"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ dirnames.remove(dirname)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_dir\ =\ os.path.join(os.path.abspath(dirpath),\ dirname)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ locale\_dir\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}.remove(locale\_dir)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}.insert(0,\ locale\_dir)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ filename\ \textcolor{keywordflow}{in}\ filenames:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ file\_path\ =\ os.path.normpath(os.path.join(dirpath,\ filename))}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ file\_ext\ =\ os.path.splitext(filename)[1]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ file\_ext\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a609278ae4dee9af7c6fd5b9f34a2c325}{extensions}}\ \textcolor{keywordflow}{or}\ is\_ignored\_path(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ file\_path,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a37d488ba4c394fd2330f73daab779891}{ignore\_patterns}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ignoring\ file\ \%s\ in\ \%s"{}}\ \%\ (filename,\ dirpath)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_dir\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ path\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a7324b47e5c4522b86be1eb72cde990ee}{locale\_paths}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.abspath(dirpath).startswith(os.path.dirname(path)):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_dir\ =\ path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ locale\_dir\ =\ locale\_dir\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa1e6828ed207ca47c4854e7dc39838d9}{default\_locale\_path}}\ \textcolor{keywordflow}{or}\ NO\_LOCALE\_DIR}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ all\_files.append(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_aa8ca5c752eef408ea3a15499a589b6d9}{translatable\_file\_class}}(dirpath,\ filename,\ locale\_dir)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00582}00582\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ sorted(all\_files)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00584}00584\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00585}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ad8045bdc401d718e27c2b0270b0846c3}{00585}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ad8045bdc401d718e27c2b0270b0846c3}{process\_files}}(self,\ file\_list):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00587}00587\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Group\ translatable\ files\ by\ locale\ directory\ and\ run\ pot\ file\ build}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00588}00588\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ process\ for\ each\ group.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00589}00589\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ file\_groups\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ translatable\ \textcolor{keywordflow}{in}\ file\_list:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ file\_group\ =\ file\_groups.setdefault(translatable.locale\_dir,\ [])}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ \ \ \ \ file\_group.append(translatable)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ locale\_dir,\ files\ \textcolor{keywordflow}{in}\ file\_groups.items():}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8bab716751eee0bd1079990555dbaa1a}{process\_locale\_dir}}(locale\_dir,\ files)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00596}00596\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00597}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8bab716751eee0bd1079990555dbaa1a}{00597}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8bab716751eee0bd1079990555dbaa1a}{process\_locale\_dir}}(self,\ locale\_dir,\ files):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00599}00599\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Extract\ translatable\ literals\ from\ the\ specified\ files,\ creating\ or}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00600}00600\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ updating\ the\ POT\ file\ for\ a\ given\ locale\ directory.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00601}00601\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00602}00602\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ the\ xgettext\ GNU\ gettext\ utility.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00603}00603\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ build\_files\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ translatable\ \textcolor{keywordflow}{in}\ files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}processing\ file\ \%s\ in\ \%s"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (translatable.file,\ translatable.dirpath)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}djangojs"{}},\ \textcolor{stringliteral}{"{}django"{}}):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ build\_file\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8be20afccddda547072f759491951a05}{build\_file\_class}}(self,\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}},\ translatable)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ build\_file.preprocess()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ UnicodeDecodeError\ \textcolor{keyword}{as}\ e:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}UnicodeDecodeError:\ skipped\ file\ \%s\ in\ \%s\ (reason:\ \%s)"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ translatable.file,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00621}00621\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ translatable.dirpath,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00622}00622\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ e,}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00624}00624\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ BaseException:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cleanup\ before\ exit.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ build\_file\ \textcolor{keywordflow}{in}\ build\_files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ build\_file.cleanup()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ build\_files.append(build\_file)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00632}00632\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ ==\ \textcolor{stringliteral}{"{}djangojs"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}xgettext"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/d"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/language=JavaScript"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=gettext\_noop"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=gettext\_lazy"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=ngettext\_lazy:1,2"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=pgettext:1c,2"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=npgettext:1c,2,3"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/output=-\/"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00645}00645\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00646}00646\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ ==\ \textcolor{stringliteral}{"{}django"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}xgettext"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/d"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/language=Python"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=gettext\_noop"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00653}00653\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=gettext\_lazy"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00654}00654\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=ngettext\_lazy:1,2"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=pgettext:1c,2"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00656}00656\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=npgettext:1c,2,3"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=pgettext\_lazy:1c,2"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/keyword=npgettext\_lazy:1c,2,3"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}-\/-\/output=-\/"{}},}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00663}00663\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ input\_files\ =\ [bf.work\_path\ \textcolor{keywordflow}{for}\ bf\ \textcolor{keywordflow}{in}\ build\_files]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ NamedTemporaryFile(mode=\textcolor{stringliteral}{"{}w+"{}})\ \textcolor{keyword}{as}\ input\_files\_list:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ input\_files\_list.write(\textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(input\_files))}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ input\_files\_list.flush()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ args.extend([\textcolor{stringliteral}{"{}-\/-\/files-\/from"{}},\ input\_files\_list.name])}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ args.extend(self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a702a0f7bb15ddf28f9e0ff914bd14fc3}{xgettext\_options}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ msgs,\ errors,\ status\ =\ popen\_wrapper(args)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00671}00671\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ errors:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00673}00673\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ status\ !=\ STATUS\_OK:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00674}00674\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ build\_file\ \textcolor{keywordflow}{in}\ build\_files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ build\_file.cleanup()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00676}00676\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}errors\ happened\ while\ running\ xgettext\ on\ \%s\(\backslash\)n\%s"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (\textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(input\_files),\ errors)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Print\ warnings}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(errors)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00683}00683\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ msgs:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ locale\_dir\ \textcolor{keywordflow}{is}\ NO\_LOCALE\_DIR:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ build\_file\ \textcolor{keywordflow}{in}\ build\_files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ build\_file.cleanup()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ file\_path\ =\ os.path.normpath(build\_files[0].path)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Unable\ to\ find\ a\ locale\ path\ to\ store\ translations\ for\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00691}00691\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}file\ \%s.\ Make\ sure\ the\ 'locale'\ directory\ exists\ in\ an\ "{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00692}00692\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}app\ or\ LOCALE\_PATHS\ setting\ is\ set."{}}\ \%\ file\_path}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ build\_file\ \textcolor{keywordflow}{in}\ build\_files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ build\_file.postprocess\_messages(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ potfile\ =\ os.path.join(locale\_dir,\ \textcolor{stringliteral}{"{}\%s.pot"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ write\_pot\_file(potfile,\ msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00698}00698\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00699}00699\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ build\_file\ \textcolor{keywordflow}{in}\ build\_files:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00700}00700\ \ \ \ \ \ \ \ \ \ \ \ \ build\_file.cleanup()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00701}00701\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00702}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a6bdea65ad45825c790d4079b72c6e835}{00702}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a6bdea65ad45825c790d4079b72c6e835}{write\_po\_file}}(self,\ potfile,\ locale):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00703}00703\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00704}00704\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Create\ or\ update\ the\ PO\ file\ for\ self.domain\ and\ \`{}locale\`{}.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00705}00705\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ contents\ of\ the\ existing\ \`{}potfile\`{}.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00706}00706\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00707}00707\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Use\ msgmerge\ and\ msgattrib\ GNU\ gettext\ utilities.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00708}00708\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00709}00709\ \ \ \ \ \ \ \ \ basedir\ =\ os.path.join(os.path.dirname(potfile),\ locale,\ \textcolor{stringliteral}{"{}LC\_MESSAGES"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00710}00710\ \ \ \ \ \ \ \ \ os.makedirs(basedir,\ exist\_ok=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00711}00711\ \ \ \ \ \ \ \ \ pofile\ =\ os.path.join(basedir,\ \textcolor{stringliteral}{"{}\%s.po"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00712}00712\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00713}00713\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(pofile):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00714}00714\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [\textcolor{stringliteral}{"{}msgmerge"{}},\ *self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a50794371d406372e1c9f0434aa14c903}{msgmerge\_options}},\ pofile,\ potfile]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00715}00715\ \ \ \ \ \ \ \ \ \ \ \ \ \_,\ errors,\ status\ =\ popen\_wrapper(args)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00716}00716\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ errors:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00717}00717\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ status\ !=\ STATUS\_OK:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00718}00718\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00719}00719\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}errors\ happened\ while\ running\ msgmerge\(\backslash\)n\%s"{}}\ \%\ errors}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00720}00720\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00721}00721\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00722}00722\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(errors)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00723}00723\ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ Path(pofile).read\_text(encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00724}00724\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00725}00725\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(potfile,\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00726}00726\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ fp.read()}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00727}00727\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_af3649a64df897de256fbb17b449c69ed}{invoked\_for\_django}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00728}00728\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ac9f6e69b38b6d64d19a4442c6b79b7d4}{copy\_plural\_forms}}(msgs,\ locale)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00729}00729\ \ \ \ \ \ \ \ \ msgs\ =\ normalize\_eols(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00730}00730\ \ \ \ \ \ \ \ \ msgs\ =\ msgs.replace(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00731}00731\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\#.\ \#-\/\#-\/\#-\/\#-\/\#\ \ \%s.pot\ (PACKAGE\ VERSION)\ \ \#-\/\#-\/\#-\/\#-\/\#\(\backslash\)n"{}}\ \%\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}},\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00732}00732\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00733}00733\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(pofile,\ \textcolor{stringliteral}{"{}w"{}},\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00734}00734\ \ \ \ \ \ \ \ \ \ \ \ \ fp.write(msgs)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00735}00735\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00736}00736\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a07ad1fab50c26d7056862d5cd674bf99}{no\_obsolete}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00737}00737\ \ \ \ \ \ \ \ \ \ \ \ \ args\ =\ [\textcolor{stringliteral}{"{}msgattrib"{}},\ *self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a14f49ab4d3f282019e76a246655d493d}{msgattrib\_options}},\ \textcolor{stringliteral}{"{}-\/o"{}},\ pofile,\ pofile]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00738}00738\ \ \ \ \ \ \ \ \ \ \ \ \ msgs,\ errors,\ status\ =\ popen\_wrapper(args)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00739}00739\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ errors:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00740}00740\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ status\ !=\ STATUS\_OK:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00741}00741\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_command_error}{CommandError}}(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00742}00742\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}errors\ happened\ while\ running\ msgattrib\(\backslash\)n\%s"{}}\ \%\ errors}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00743}00743\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00744}00744\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00745}00745\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(errors)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00746}00746\ }
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00747}\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ac9f6e69b38b6d64d19a4442c6b79b7d4}{00747}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_ac9f6e69b38b6d64d19a4442c6b79b7d4}{copy\_plural\_forms}}(self,\ msgs,\ locale):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00748}00748\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00749}00749\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Copy\ plural\ forms\ header\ contents\ from\ a\ Django\ catalog\ of\ locale\ to}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00750}00750\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ the\ msgs\ string,\ inserting\ it\ at\ the\ right\ place.\ msgs\ should\ be\ the}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00751}00751\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ contents\ of\ a\ newly\ created\ .po\ file.}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00752}00752\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ django\_dir\ =\ os.path.normpath(os.path.join(os.path.dirname(django.\_\_file\_\_)))}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a61738312a5bb27c1bd23258d842d806f}{domain}}\ ==\ \textcolor{stringliteral}{"{}djangojs"{}}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \ \ \ \ domains\ =\ (\textcolor{stringliteral}{"{}djangojs"{}},\ \textcolor{stringliteral}{"{}django"{}})}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ domains\ =\ (\textcolor{stringliteral}{"{}django"{}},)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00758}00758\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ domain\ \textcolor{keywordflow}{in}\ domains:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ \ \ \ \ django\_po\ =\ os.path.join(}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ django\_dir,\ \textcolor{stringliteral}{"{}conf"{}},\ \textcolor{stringliteral}{"{}locale"{}},\ locale,\ \textcolor{stringliteral}{"{}LC\_MESSAGES"{}},\ \textcolor{stringliteral}{"{}\%s.po"{}}\ \%\ domain}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ os.path.exists(django\_po):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ open(django\_po,\ encoding=\textcolor{stringliteral}{"{}utf-\/8"{}})\ \textcolor{keyword}{as}\ fp:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ m\ =\ plural\_forms\_re.search(fp.read())}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00765}00765\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ m:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00766}00766\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ plural\_form\_line\ =\ m[\textcolor{stringliteral}{"{}value"{}}]}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00767}00767\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1commands_1_1makemessages_1_1_command_a8d39d1a18997097991329cece2ff254d}{verbosity}}\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1core_1_1management_1_1base_1_1_base_command_a5f0c98535677240304448f75e4f2d63d}{stdout}}.write(\textcolor{stringliteral}{"{}copying\ plural\ forms:\ \%s"{}}\ \%\ plural\_form\_line)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00769}00769\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lines\ =\ []}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00770}00770\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ found\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00771}00771\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ msgs.splitlines():}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00772}00772\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ found\ \textcolor{keywordflow}{and}\ (\textcolor{keywordflow}{not}\ line\ \textcolor{keywordflow}{or}\ plural\_forms\_re.search(line)):}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00773}00773\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ line\ =\ plural\_form\_line}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00774}00774\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ found\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ lines.append(line)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ msgs\ =\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}.join(lines)}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{makemessages_8py_source_l00778}00778\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ msgs}
+
+\end{DoxyCode}

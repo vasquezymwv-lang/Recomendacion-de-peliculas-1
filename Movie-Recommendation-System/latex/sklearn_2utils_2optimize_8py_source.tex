@@ -1,0 +1,469 @@
+\doxysection{optimize.\+py}
+\hypertarget{sklearn_2utils_2optimize_8py_source}{}\label{sklearn_2utils_2optimize_8py_source}\index{venv/lib/python3.13/site-\/packages/sklearn/utils/optimize.py@{venv/lib/python3.13/site-\/packages/sklearn/utils/optimize.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00001}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00002}00002\ \textcolor{stringliteral}{Our\ own\ implementation\ of\ the\ Newton\ algorithm}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00003}00003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00004}00004\ \textcolor{stringliteral}{Unlike\ the\ scipy.optimize\ version,\ this\ version\ of\ the\ Newton\ conjugate}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00005}00005\ \textcolor{stringliteral}{gradient\ solver\ uses\ only\ one\ function\ call\ to\ retrieve\ the}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00006}00006\ \textcolor{stringliteral}{func\ value,\ the\ gradient\ value\ and\ a\ callable\ for\ the\ Hessian\ matvec}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00007}00007\ \textcolor{stringliteral}{product.\ If\ the\ function\ call\ is\ very\ expensive\ (e.g.\ for\ logistic}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00008}00008\ \textcolor{stringliteral}{regression\ with\ large\ design\ matrix),\ this\ approach\ gives\ very}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00009}00009\ \textcolor{stringliteral}{significant\ speedups.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00010}00010\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00012}00012\ \textcolor{comment}{\#\ Authors:\ The\ scikit-\/learn\ developers}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00013}00013\ \textcolor{comment}{\#\ SPDX-\/License-\/Identifier:\ BSD-\/3-\/Clause}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00014}00014\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00015}00015\ \textcolor{comment}{\#\ This\ is\ a\ modified\ file\ from\ scipy.optimize}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00016}00016\ \textcolor{comment}{\#\ Original\ authors:\ Travis\ Oliphant,\ Eric\ Jones}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00018}00018\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00020}00020\ \textcolor{keyword}{import}\ scipy}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacescipy_1_1optimize_1_1__linesearch}{scipy.optimize.\_linesearch}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00022}00022\ \ \ \ \ line\_search\_wolfe2,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00023}00023\ \ \ \ \ scalar\_search\_wolfe1,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00024}00024\ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00025}00025\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1exceptions}{sklearn.exceptions}}\ \textcolor{keyword}{import}\ ConvergenceWarning}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1__array__api}{sklearn.utils.\_array\_api}}\ \textcolor{keyword}{import}\ get\_namespace\_and\_device,\ size}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00029}00029\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00030}\doxymbox{\hyperlink{classsklearn_1_1utils_1_1optimize_1_1___line_search_error}{00030}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classsklearn_1_1utils_1_1optimize_1_1___line_search_error}{\_LineSearchError}}(RuntimeError):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00031}00031\ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00034}00034\ \textcolor{comment}{\#\ Copied\ from\ scipy}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00035}00035\ \textcolor{comment}{\#\ https://github.com/scipy/scipy/blob/7a7fbca0b9baa1b709e4a5e0afaf9f94bd34941c/scipy/optimize/\_linesearch.py\#L37}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00036}00036\ \textcolor{comment}{\#\ Modified\ for\ array\ API\ compliance:\ np.dot(a,\ b)\ -\/>\ a\ @\ b}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00037}00037\ \textcolor{comment}{\#\ TODO:\ use\ the\ \`{}line\_search\_wolfe1`\ from\ \`{}scipy`\ when\ it\ is\ array\ API\ compliant.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00038}00038\ \textcolor{comment}{\#\ Reference:\ https://github.com/scipy/scipy/pull/25022}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00039}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a30cb910661dbc990d9dcafbf1cc4e29a}{00039}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a30cb910661dbc990d9dcafbf1cc4e29a}{\_line\_search\_wolfe1}}(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00040}00040\ \ \ \ \ f,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00041}00041\ \ \ \ \ fprime,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00042}00042\ \ \ \ \ xk,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00043}00043\ \ \ \ \ pk,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00044}00044\ \ \ \ \ gfk=None,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00045}00045\ \ \ \ \ old\_fval=None,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00046}00046\ \ \ \ \ old\_old\_fval=None,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00047}00047\ \ \ \ \ args=(),}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00048}00048\ \ \ \ \ c1=1e-\/4,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00049}00049\ \ \ \ \ c2=0.9,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00050}00050\ \ \ \ \ amax=50,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00051}00051\ \ \ \ \ amin=1e-\/8,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00052}00052\ \ \ \ \ xtol=1e-\/14,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00053}00053\ ):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00054}00054\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00055}00055\ \textcolor{stringliteral}{\ \ \ \ Same\ as\ \`{}scalar\_search\_wolfe1\`{}\ but\ do\ a\ line\ search\ to\ direction\ \`{}pk\`{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00056}00056\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00057}00057\ \ \ \ \ \textcolor{keywordflow}{if}\ gfk\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ gfk\ =\ fprime(xk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00060}00060\ \ \ \ \ gval\ =\ [gfk]}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00061}00061\ \ \ \ \ gc\ =\ [0]}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00062}00062\ \ \ \ \ fc\ =\ [0]}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00064}00064\ \ \ \ \ \textcolor{keyword}{def\ }phi(s):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ fc[0]\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f(xk\ +\ s\ *\ pk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00067}00067\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00068}00068\ \ \ \ \ \textcolor{keyword}{def\ }derphi(s):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ gval[0]\ =\ fprime(xk\ +\ s\ *\ pk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ gc[0]\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ gval[0]\ @\ pk}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00073}00073\ \ \ \ \ derphi0\ =\ gfk\ @\ pk}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00074}00074\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00075}00075\ \ \ \ \ stp,\ fval,\ old\_fval\ =\ scalar\_search\_wolfe1(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ phi,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ derphi,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ old\_fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ old\_old\_fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ derphi0,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00081}00081\ \ \ \ \ \ \ \ \ c1=c1,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ c2=c2,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ amax=amax,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ amin=amin,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ xtol=xtol,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00086}00086\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00087}00087\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00088}00088\ \ \ \ \ \textcolor{keywordflow}{return}\ stp,\ fc[0],\ gc[0],\ fval,\ old\_fval,\ gval[0]}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00091}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_aa9efb37703d10039f04a892d3369ba80}{00091}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_aa9efb37703d10039f04a892d3369ba80}{\_line\_search\_wolfe12}}(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00092}00092\ \ \ \ \ f,\ fprime,\ xk,\ pk,\ gfk,\ old\_fval,\ old\_old\_fval,\ xp,\ device,\ verbose=0,\ **kwargs}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00093}00093\ ):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00094}00094\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ Same\ as\ line\_search\_wolfe1,\ but\ fall\ back\ to\ line\_search\_wolfe2\ if}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ suitable\ step\ length\ is\ not\ found,\ and\ raise\ an\ exception\ if\ a}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00097}00097\ \textcolor{stringliteral}{\ \ \ \ suitable\ step\ length\ is\ not\ found.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00098}00098\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00099}00099\ \textcolor{stringliteral}{\ \ \ \ Raises}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00100}00100\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00101}00101\ \textcolor{stringliteral}{\ \ \ \ \_LineSearchError}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00102}00102\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ If\ no\ suitable\ step\ size\ is\ found.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00103}00103\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00104}00104\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00105}00105\ \ \ \ \ is\_verbose\ =\ verbose\ >=\ 2}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00106}00106\ \ \ \ \ eps\ =\ 16\ *\ xp.finfo(xk.dtype).eps}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00107}00107\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ Line\ Search"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ print(f\textcolor{stringliteral}{"{}\ \ \ \ eps=16\ *\ finfo.eps=\{eps\}"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ \ \ try\ line\ search\ wolfe1"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00111}00111\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00112}00112\ \ \ \ \ ret\ =\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a30cb910661dbc990d9dcafbf1cc4e29a}{\_line\_search\_wolfe1}}(f,\ fprime,\ xk,\ pk,\ gfk,\ old\_fval,\ old\_old\_fval,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00114}00114\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \_not\_\ =\ \textcolor{stringliteral}{"{}not\ "{}}\ \textcolor{keywordflow}{if}\ ret[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ \ \ wolfe1\ line\ search\ was\ "{}}\ +\ \_not\_\ +\ \textcolor{stringliteral}{"{}successful"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00118}00118\ \ \ \ \ \textcolor{keywordflow}{if}\ ret[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Have\ a\ look\ at\ the\ line\_search\ method\ of\ our\ NewtonSolver\ class.\ We\ borrow}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ logic\ from\ there}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Deal\ with\ relative\ loss\ differences\ around\ machine\ precision.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ args\ =\ kwargs.get(\textcolor{stringliteral}{"{}args"{}},\ tuple())}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ fval\ =\ f(xk\ +\ pk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ tiny\_loss\ =\ xp.abs(old\_fval\ *\ eps)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ loss\_improvement\ =\ fval\ -\/\ old\_fval}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ check\ =\ xp.abs(loss\_improvement)\ <=\ tiny\_loss}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ \ \ check\ loss\ |improvement|\ <=\ eps\ *\ |loss\_old|:"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \{xp.abs(loss\_improvement)\}\ <=\ \{tiny\_loss\}\ \{check\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ check:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ 2.1\ Check\ sum\ of\ absolute\ gradients\ as\ alternative\ condition.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ sum\_abs\_grad\_old\ =\ scipy.linalg.norm(gfk,\ ord=1)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \ \ \ \ grad\ =\ fprime(xk\ +\ pk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ sum\_abs\_grad\ =\ scipy.linalg.norm(grad,\ ord=1)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ check\ =\ sum\_abs\_grad\ <\ sum\_abs\_grad\_old}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ \ \ check\ sum(|gradient|)\ <\ sum(|gradient\_old|):\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{sum\_abs\_grad\}\ <\ \{sum\_abs\_grad\_old\}\ \{check\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ check:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ret\ =\ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ 1.0,\ \ \textcolor{comment}{\#\ step\ size}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ret[1]\ +\ 1,\ \ \textcolor{comment}{\#\ number\ of\ function\ evaluations}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ret[2]\ +\ 1,\ \ \textcolor{comment}{\#\ number\ of\ gradient\ evaluations}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ old\_fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ grad,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00153}00153\ \ \ \ \ \textcolor{keywordflow}{if}\ ret[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ line\ search\ failed:\ try\ different\ one.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ TODO:\ It\ seems\ that\ the\ new\ check\ for\ the\ sum\ of\ absolute\ gradients\ above}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ catches\ all\ cases\ that,\ earlier,\ ended\ up\ here.\ In\ fact,\ our\ tests\ never}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ trigger\ this\ "{}if\ branch"{}\ here\ and\ we\ can\ consider\ to\ remove\ it.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ \ \ last\ resort:\ try\ line\ search\ wolfe2"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ ret\ =\ line\_search\_wolfe2(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ f,\ fprime,\ xk,\ pk,\ gfk,\ old\_fval,\ old\_old\_fval,\ **kwargs}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ \_not\_\ =\ \textcolor{stringliteral}{"{}not\ "{}}\ \textcolor{keywordflow}{if}\ ret[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ \ \ wolfe2\ line\ search\ was\ "{}}\ +\ \_not\_\ +\ \textcolor{stringliteral}{"{}successful"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00166}00166\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00167}00167\ \ \ \ \ \textcolor{keywordflow}{if}\ ret[0]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classsklearn_1_1utils_1_1optimize_1_1___line_search_error}{\_LineSearchError}}()}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00169}00169\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00170}00170\ \ \ \ \ \textcolor{keywordflow}{return}\ ret}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00171}00171\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00173}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a59c59755f69abaa15306779c43cc98b7}{00173}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a59c59755f69abaa15306779c43cc98b7}{\_cg}}(fhess\_p,\ fgrad,\ maxiter,\ tol,\ xp,\ device,\ verbose=0):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00174}00174\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00175}00175\ \textcolor{stringliteral}{\ \ \ \ Solve\ iteratively\ the\ linear\ system\ 'fhess\_p\ .\ xsupi\ =\ fgrad'}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00176}00176\ \textcolor{stringliteral}{\ \ \ \ with\ a\ conjugate\ gradient\ descent.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00177}00177\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00178}00178\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00179}00179\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00180}00180\ \textcolor{stringliteral}{\ \ \ \ fhess\_p\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00181}00181\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Function\ that\ takes\ the\ gradient\ as\ a\ parameter\ and\ returns\ the}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00182}00182\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ matrix\ product\ of\ the\ Hessian\ and\ gradient.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00183}00183\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00184}00184\ \textcolor{stringliteral}{\ \ \ \ fgrad\ :\ ndarray\ of\ shape\ (n\_features,)\ or\ (n\_features\ +\ 1,)}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00185}00185\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Gradient\ vector.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00186}00186\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00187}00187\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00188}00188\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ CG\ iterations.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00189}00189\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00190}00190\ \textcolor{stringliteral}{\ \ \ \ tol\ :\ float}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00191}00191\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Stopping\ criterion.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00192}00192\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00193}00193\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00194}00194\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00195}00195\ \textcolor{stringliteral}{\ \ \ \ xsupi\ :\ ndarray\ of\ shape\ (n\_features,)\ or\ (n\_features\ +\ 1,)}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00196}00196\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Estimated\ solution.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00197}00197\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00198}00198\ \ \ \ \ eps\ =\ 16\ *\ xp.finfo(fgrad.dtype).eps}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00199}00199\ \ \ \ \ xsupi\ =\ xp.zeros(size(fgrad),\ dtype=fgrad.dtype,\ device=device)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00200}00200\ \ \ \ \ ri\ =\ xp.asarray(fgrad,\ copy=\textcolor{keyword}{True})\ \ \textcolor{comment}{\#\ residual\ =\ fgrad\ -\/\ fhess\_p\ @\ xsupi}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00201}00201\ \ \ \ \ psupi\ =\ -\/ri}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00202}00202\ \ \ \ \ i\ =\ 0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00203}00203\ \ \ \ \ dri0\ =\ ri\ @\ ri}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00204}00204\ \ \ \ \ \textcolor{comment}{\#\ We\ also\ keep\ track\ of\ |p\_i|\string^2.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00205}00205\ \ \ \ \ psupi\_norm2\ =\ dri0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00206}00206\ \ \ \ \ is\_verbose\ =\ verbose\ >=\ 2}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00207}00207\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00208}00208\ \ \ \ \ \textcolor{keywordflow}{while}\ i\ <=\ maxiter:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (norm1\_re\ :=\ xp.sum(xp.abs(ri)))\ <=\ tol:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ Inner\ CG\ solver\ iteration\ \{i\}\ stopped\ with\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ \ \ sum(|residuals|)\ <=\ tol:\ \{norm1\_re\}\ <=\ \{tol\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ Ap\ =\ fhess\_p(psupi)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ check\ curvature}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ curv\ =\ psupi\ @\ Ap}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ 0\ <=\ curv\ <=\ eps\ *\ psupi\_norm2:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ See\ https://arxiv.org/abs/1803.02924,\ Algo\ 1\ Capped\ Conjugate\ Gradient.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ Inner\ CG\ solver\ iteration\ \{i\}\ stopped\ with\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ \ \ tiny\_|p|\ =\ eps\ *\ ||p||\string^2,\ eps\ =\ \{eps\},\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}squared\ L2\ norm\ ||p||\string^2\ =\ \{psupi\_norm2\}\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ \ \ curvature\ <=\ tiny\_|p|:\ \{curv\}\ <=\ \{eps\ *\ psupi\_norm2\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ curv\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ i\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ Inner\ CG\ solver\ iteration\ \{i\}\ stopped\ with\ negative\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}curvature,\ curvature\ =\ \{curv\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ fall\ back\ to\ steepest\ descent\ direction}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xsupi\ +=\ dri0\ /\ curv\ *\ psupi}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ Inner\ CG\ solver\ iteration\ 0\ fell\ back\ to\ steepest\ descent"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ alphai\ =\ dri0\ /\ curv}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ xsupi\ +=\ alphai\ *\ psupi}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ ri\ +=\ alphai\ *\ Ap}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ dri1\ =\ ri\ @\ ri}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ betai\ =\ dri1\ /\ dri0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ psupi\ =\ -\/ri\ +\ betai\ *\ psupi}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ We\ use\ \ |p\_i|\string^2\ =\ |r\_i|\string^2\ +\ beta\_i\string^2\ |p\_\{i-\/1\}|\string^2}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ psupi\_norm2\ =\ dri1\ +\ betai**2\ *\ psupi\_norm2}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ i\ =\ i\ +\ 1}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ dri0\ =\ dri1\ \ \textcolor{comment}{\#\ update\ ri\ @ri\ for\ next\ time.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00254}00254\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose\ \textcolor{keywordflow}{and}\ i\ >\ maxiter:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ print(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ Inner\ CG\ solver\ stopped\ reaching\ maxiter=\{i\ -\/\ 1\}\ with\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}sum(|residuals|)\ =\ \{xp.sum(xp.abs(ri))\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00259}00259\ \ \ \ \ \textcolor{keywordflow}{return}\ xsupi}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00260}00260\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00262}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_aa1c3c6b9e4130661a8558b93d3b11d03}{00262}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_aa1c3c6b9e4130661a8558b93d3b11d03}{\_newton\_cg}}(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00263}00263\ \ \ \ \ grad\_hess,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00264}00264\ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00265}00265\ \ \ \ \ grad,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00266}00266\ \ \ \ \ x0,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00267}00267\ \ \ \ \ args=(),}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00268}00268\ \ \ \ \ tol=1e-\/4,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00269}00269\ \ \ \ \ maxiter=100,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00270}00270\ \ \ \ \ maxinner=200,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00271}00271\ \ \ \ \ line\_search=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00272}00272\ \ \ \ \ warn=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00273}00273\ \ \ \ \ verbose=0,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00274}00274\ ):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00275}00275\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00276}00276\ \textcolor{stringliteral}{\ \ \ \ Minimization\ of\ scalar\ function\ of\ one\ or\ more\ variables\ using\ the}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00277}00277\ \textcolor{stringliteral}{\ \ \ \ Newton-\/CG\ algorithm.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00278}00278\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00281}00281\ \textcolor{stringliteral}{\ \ \ \ grad\_hess\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Should\ return\ the\ gradient\ and\ a\ callable\ returning\ the\ matvec\ product}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00283}00283\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ of\ the\ Hessian.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00284}00284\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00285}00285\ \textcolor{stringliteral}{\ \ \ \ func\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00286}00286\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Should\ return\ the\ value\ of\ the\ function.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00287}00287\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00288}00288\ \textcolor{stringliteral}{\ \ \ \ grad\ :\ callable}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00289}00289\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Should\ return\ the\ function\ value\ and\ the\ gradient.\ This\ is\ used}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00290}00290\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ by\ the\ linesearch\ functions.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00291}00291\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ x0\ :\ array-\/like\ of\ float}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Initial\ guess.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00294}00294\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00295}00295\ \textcolor{stringliteral}{\ \ \ \ args\ :\ tuple,\ default=()}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00296}00296\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Arguments\ passed\ to\ func\_grad\_hess,\ func\ and\ grad.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00297}00297\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00298}00298\ \textcolor{stringliteral}{\ \ \ \ tol\ :\ float,\ default=1e-\/4}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00299}00299\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Stopping\ criterion.\ The\ iteration\ will\ stop\ when}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00300}00300\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \`{}\`{}max\{|g\_i\ |\ i\ =\ 1,\ ...,\ n\}\ <=\ tol\`{}\`{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00301}00301\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ where\ \`{}\`{}g\_i\`{}\`{}\ is\ the\ i-\/th\ component\ of\ the\ gradient.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00302}00302\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00303}00303\ \textcolor{stringliteral}{\ \ \ \ maxiter\ :\ int,\ default=100}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ Newton\ iterations.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00305}00305\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ maxinner\ :\ int,\ default=200}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00307}00307\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Number\ of\ CG\ iterations.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00308}00308\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00309}00309\ \textcolor{stringliteral}{\ \ \ \ line\_search\ :\ bool,\ default=True}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00310}00310\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ to\ use\ a\ line\ search\ or\ not.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00311}00311\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00312}00312\ \textcolor{stringliteral}{\ \ \ \ warn\ :\ bool,\ default=True}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00313}00313\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Whether\ to\ warn\ when\ didn't\ converge.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00314}00314\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00315}00315\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00316}00316\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00317}00317\ \textcolor{stringliteral}{\ \ \ \ xk\ :\ array-\/like\ of\ float}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00318}00318\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Estimated\ minimum.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00319}00319\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00320}00320\ \ \ \ \ xp,\ \_,\ device\ =\ get\_namespace\_and\_device(x0)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00321}00321\ \ \ \ \ x0\ =\ xp.asarray(x0,\ device=device)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00322}00322\ \ \ \ \ \textcolor{keywordflow}{if}\ x0.ndim\ !=\ 1:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ msg\ =\ f\textcolor{stringliteral}{"{}x0\ must\ be\ 1-\/dimensional;\ got\ \{x0.ndim=\}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ ValueError(msg)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00325}00325\ \ \ \ \ xk\ =\ xp.asarray(x0,\ copy=\textcolor{keyword}{True})\ \ \textcolor{comment}{\#\ np.copy(x0)}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00326}00326\ \ \ \ \ k\ =\ 0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00328}00328\ \ \ \ \ \textcolor{keywordflow}{if}\ line\_search:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ old\_fval\ =\ func(x0,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ old\_old\_fval\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00331}00331\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ old\_fval\ =\ 0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00333}00333\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00334}00334\ \ \ \ \ is\_verbose\ =\ verbose\ >\ 0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00336}00336\ \ \ \ \ \textcolor{comment}{\#\ Outer\ loop:\ our\ Newton\ iteration}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00337}00337\ \ \ \ \ \textcolor{keywordflow}{while}\ k\ <\ maxiter:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Compute\ a\ search\ direction\ pk\ by\ applying\ the\ CG\ method\ to}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ del2\ f(xk)\ p\ =\ -\/\ fgrad\ f(xk)\ starting\ from\ 0.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ fgrad,\ fhess\_p\ =\ grad\_hess(xk,\ *args)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00341}00341\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ absgrad\ =\ xp.abs(fgrad)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ max\_absgrad\ =\ xp.max(absgrad)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ check\ =\ max\_absgrad\ <=\ tol}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ print(f\textcolor{stringliteral}{"{}Newton-\/CG\ iter\ =\ \{k\}"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ print(\textcolor{stringliteral}{"{}\ \ Check\ Convergence"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ print(f\textcolor{stringliteral}{"{}\ \ \ \ max\ |gradient|\ <=\ tol:\ \{max\_absgrad\}\ <=\ \{tol\}\ \{check\}"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ check:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ maggrad\ =\ xp.sum(absgrad)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ eta\ =\ min([0.5,\ xp.sqrt(maggrad)])}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ termcond\ =\ eta\ *\ maggrad}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00355}00355\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Inner\ loop:\ solve\ the\ Newton\ update\ by\ conjugate\ gradient,\ to}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ avoid\ inverting\ the\ Hessian}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ xsupi\ =\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a59c59755f69abaa15306779c43cc98b7}{\_cg}}(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ fhess\_p,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ fgrad,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ maxiter=maxinner,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ tol=termcond,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ xp=xp,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ device=device,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ verbose=verbose,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ alphak\ =\ 1.0}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00369}00369\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ line\_search:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alphak,\ fc,\ gc,\ old\_fval,\ old\_old\_fval,\ gfkp1\ =\ \doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_aa9efb37703d10039f04a892d3369ba80}{\_line\_search\_wolfe12}}(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ func,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ grad,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xk,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xsupi,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ fgrad,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ old\_fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ old\_old\_fval,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ xp=xp,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ device=device,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ verbose=verbose,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ args=args,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ \_LineSearchError:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(\textcolor{stringliteral}{"{}Line\ Search\ failed"{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00388}00388\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ xk\ +=\ alphak\ *\ xsupi\ \ \textcolor{comment}{\#\ upcast\ if\ necessary}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ k\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00391}00391\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00392}00392\ \ \ \ \ \textcolor{keywordflow}{if}\ warn\ \textcolor{keywordflow}{and}\ k\ >=\ maxiter:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}newton-\/cg\ failed\ to\ converge\ at\ loss\ =\ \{old\_fval\}.\ Increase\ the"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ number\ of\ iterations."{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ ConvergenceWarning,}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00400}00400\ \ \ \ \ \textcolor{keywordflow}{elif}\ is\_verbose:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ print(f\textcolor{stringliteral}{"{}\ \ Solver\ did\ converge\ at\ loss\ =\ \{old\_fval\}."{}})}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00402}00402\ \ \ \ \ \textcolor{keywordflow}{return}\ xk,\ k}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00403}00403\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00404}00404\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00405}\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a75fc31948729c95d16c64edf3897adb9}{00405}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacesklearn_1_1utils_1_1optimize_a75fc31948729c95d16c64edf3897adb9}{\_check\_optimize\_result}}(solver,\ result,\ max\_iter=None,\ extra\_warning\_msg=None):}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00406}00406\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Check\ the\ OptimizeResult\ for\ successful\ convergence}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00407}00407\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00408}00408\ \textcolor{stringliteral}{\ \ \ \ Parameters}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00409}00409\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00410}00410\ \textcolor{stringliteral}{\ \ \ \ solver\ :\ str}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00411}00411\ \textcolor{stringliteral}{\ \ \ \ \ \ \ Solver\ name.\ Currently\ only\ \`{}lbfgs\`{}\ is\ supported.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00412}00412\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00413}00413\ \textcolor{stringliteral}{\ \ \ \ result\ :\ OptimizeResult}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00414}00414\ \textcolor{stringliteral}{\ \ \ \ \ \ \ Result\ of\ the\ scipy.optimize.minimize\ function.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00415}00415\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00416}00416\ \textcolor{stringliteral}{\ \ \ \ max\_iter\ :\ int,\ default=None}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00417}00417\ \textcolor{stringliteral}{\ \ \ \ \ \ \ Expected\ maximum\ number\ of\ iterations.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00418}00418\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00419}00419\ \textcolor{stringliteral}{\ \ \ \ extra\_warning\_msg\ :\ str,\ default=None}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00420}00420\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Extra\ warning\ message.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00421}00421\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00422}00422\ \textcolor{stringliteral}{\ \ \ \ Returns}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00423}00423\ \textcolor{stringliteral}{\ \ \ \ -\/-\/-\/-\/-\/-\/-\/}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00424}00424\ \textcolor{stringliteral}{\ \ \ \ n\_iter\ :\ int}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00425}00425\ \textcolor{stringliteral}{\ \ \ \ \ \ \ Number\ of\ iterations.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00426}00426\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00427}00427\ \ \ \ \ \textcolor{comment}{\#\ handle\ both\ scipy\ and\ scikit-\/learn\ solver\ names}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00428}00428\ \ \ \ \ \textcolor{keywordflow}{if}\ solver\ ==\ \textcolor{stringliteral}{"{}lbfgs"{}}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ max\_iter\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ scipy\ <=\ 1.0.0,\ nit\ may\ exceed\ maxiter\ for\ lbfgs.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ See\ https://github.com/scipy/scipy/issues/7854}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \ \ \ \ n\_iter\_i\ =\ min(result.nit,\ max\_iter)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ n\_iter\_i\ =\ result.nit}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00435}00435\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ result.status\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ warning\_msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{solver\}\ failed\ to\ converge\ after\ \{n\_iter\_i\}\ iteration(s)\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}(status=\{result.status\}):\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\{result.message\}\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00441}00441\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00442}00442\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Append\ a\ recommendation\ to\ increase\ iterations\ only\ when\ the}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ number\ of\ iterations\ reaches\ the\ maximum\ allowed\ (max\_iter),}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ as\ this\ suggests\ the\ optimization\ may\ have\ been\ prematurely}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ terminated\ due\ to\ the\ iteration\ limit.}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ max\_iter\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ n\_iter\_i\ ==\ max\_iter:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warning\_msg\ +=\ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\(\backslash\)nIncrease\ the\ number\ of\ iterations\ to\ improve\ the\ "{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}convergence\ (max\_iter=\{max\_iter\})."{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \ \ \ \ warning\_msg\ +=\ (}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\(\backslash\)nYou\ might\ also\ want\ to\ scale\ the\ data\ as\ shown\ in:\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ \ \ https://scikit-\/learn.org/stable/modules/"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}preprocessing.html"{}}}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ extra\_warning\_msg\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ warning\_msg\ +=\ \textcolor{stringliteral}{"{}\(\backslash\)n"{}}\ +\ extra\_warning\_msg}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(warning\_msg,\ ConvergenceWarning,\ stacklevel=2)}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00459}00459\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00460}00460\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ NotImplementedError}
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00462}00462\ }
+\DoxyCodeLine{\Hypertarget{sklearn_2utils_2optimize_8py_source_l00463}00463\ \ \ \ \ \textcolor{keywordflow}{return}\ n\_iter\_i}
+
+\end{DoxyCode}

@@ -1,0 +1,925 @@
+\doxysection{\+\_\+expression\+\_\+parsing.\+py}
+\hypertarget{__expression__parsing_8py_source}{}\label{__expression__parsing_8py_source}\index{venv/lib/python3.13/site-\/packages/narwhals/\_expression\_parsing.py@{venv/lib/python3.13/site-\/packages/narwhals/\_expression\_parsing.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00001}00001\ \textcolor{comment}{\#\ Utilities\ for\ expression\ parsing}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00002}00002\ \textcolor{comment}{\#\ Useful\ for\ backends\ which\ don't\ have\ any\ concept\ of\ expressions,\ such}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00003}00003\ \textcolor{comment}{\#\ and\ pandas\ or\ PyArrow.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00004}00004\ \textcolor{comment}{\#\ !\ Any\ change\ to\ this\ module\ will\ trigger\ the\ pyspark\ and\ pyspark-\/connect\ tests\ in\ CI}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00005}00005\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00007}00007\ \textcolor{keyword}{from}\ enum\ \textcolor{keyword}{import}\ Enum,\ auto}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00008}00008\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ TYPE\_CHECKING,\ Any,\ Literal,\ cast}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00009}00009\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1dependencies}{narwhals.dependencies}}\ \textcolor{keyword}{import}\ is\_numpy\_array\_1d}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00011}00011\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1exceptions}{narwhals.exceptions}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00012}00012\ \ \ \ \ InvalidIntoExprError,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00013}00013\ \ \ \ \ InvalidOperationError,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00014}00014\ \ \ \ \ MultiOutputExpressionError,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00015}00015\ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00016}00016\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00017}00017\ \textcolor{keywordflow}{if}\ TYPE\_CHECKING:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00018}00018\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Callable,\ Iterator,\ Sequence}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00019}00019\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00020}00020\ \ \ \ \ \textcolor{keyword}{from}\ typing\_extensions\ \textcolor{keyword}{import}\ Never,\ TypeIs}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00022}00022\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1__compliant}{narwhals.\_compliant}}\ \textcolor{keyword}{import}\ CompliantExpr,\ CompliantFrameT}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00023}00023\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1__compliant_1_1typing}{narwhals.\_compliant.typing}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00024}00024\ \ \ \ \ \ \ \ \ AliasNames,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00026}00026\ \ \ \ \ \ \ \ \ CompliantFrameAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ CompliantNamespaceAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00028}00028\ \ \ \ \ \ \ \ \ EvalNames,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00029}00029\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00030}00030\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1expr}{narwhals.expr}}\ \textcolor{keyword}{import}\ Expr}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00031}00031\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1series}{narwhals.series}}\ \textcolor{keyword}{import}\ Series}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00032}00032\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1typing}{narwhals.typing}}\ \textcolor{keyword}{import}\ IntoExpr,\ NonNestedLiteral,\ \_1DArray}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00034}00034\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00035}00035\ \textcolor{keyword}{def\ }is\_expr(obj:\ Any)\ -\/>\ TypeIs[Expr]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00036}00036\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Check\ whether\ \`{}obj\`{}\ is\ a\ Narwhals\ Expr."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00037}00037\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1expr}{narwhals.expr}}\ \textcolor{keyword}{import}\ Expr}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00039}00039\ \ \ \ \ \textcolor{keywordflow}{return}\ isinstance(obj,\ Expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00040}00040\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00041}00041\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00042}00042\ \textcolor{keyword}{def\ }is\_series(obj:\ Any)\ -\/>\ TypeIs[Series[Any]]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00043}00043\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Check\ whether\ \`{}obj\`{}\ is\ a\ Narwhals\ Expr."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00044}00044\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1series}{narwhals.series}}\ \textcolor{keyword}{import}\ Series}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00046}00046\ \ \ \ \ \textcolor{keywordflow}{return}\ isinstance(obj,\ Series)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00047}00047\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00049}00049\ \textcolor{keyword}{def\ }combine\_evaluate\_output\_names(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00050}00050\ \ \ \ \ *exprs:\ CompliantExpr[CompliantFrameT,\ Any],}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00051}00051\ )\ -\/>\ EvalNames[CompliantFrameT]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00052}00052\ \ \ \ \ \textcolor{comment}{\#\ Follow\ left-\/hand-\/rule\ for\ naming.\ E.g.\ \`{}nw.sum\_horizontal(expr1,\ expr2)`\ takes\ the}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00053}00053\ \ \ \ \ \textcolor{comment}{\#\ first\ name\ of\ \`{}expr1`.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00054}00054\ \ \ \ \ \textcolor{keyword}{def\ }evaluate\_output\_names(df:\ CompliantFrameT)\ -\/>\ Sequence[str]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ exprs[0].\_evaluate\_output\_names(df)[:1]}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00057}00057\ \ \ \ \ \textcolor{keywordflow}{return}\ evaluate\_output\_names}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00060}00060\ \textcolor{keyword}{def\ }combine\_alias\_output\_names(*exprs:\ CompliantExprAny)\ -\/>\ AliasNames\ |\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00061}00061\ \ \ \ \ \textcolor{comment}{\#\ Follow\ left-\/hand-\/rule\ for\ naming.\ E.g.\ \`{}nw.sum\_horizontal(expr1.alias(alias),\ expr2)`\ takes\ the}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00062}00062\ \ \ \ \ \textcolor{comment}{\#\ aliasing\ function\ of\ \`{}expr1`\ and\ apply\ it\ to\ the\ first\ output\ name\ of\ \`{}expr1`.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00063}00063\ \ \ \ \ \textcolor{keywordflow}{if}\ exprs[0].\_alias\_output\_names\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00065}00065\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00066}00066\ \ \ \ \ \textcolor{keyword}{def\ }alias\_output\_names(names:\ Sequence[str])\ -\/>\ Sequence[str]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ exprs[0].\_alias\_output\_names(names)[:1]\ \ \textcolor{comment}{\#\ type:\ ignore[misc]}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00068}00068\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00069}00069\ \ \ \ \ \textcolor{keywordflow}{return}\ alias\_output\_names}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00070}00070\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00071}00071\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00072}00072\ \textcolor{keyword}{def\ }evaluate\_output\_names\_and\_aliases(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00073}00073\ \ \ \ \ expr:\ CompliantExprAny,\ df:\ CompliantFrameAny,\ exclude:\ Sequence[str]}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00074}00074\ )\ -\/>\ tuple[Sequence[str],\ Sequence[str]]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00075}00075\ \ \ \ \ output\_names\ =\ expr.\_evaluate\_output\_names(df)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00076}00076\ \ \ \ \ aliases\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00077}00077\ \ \ \ \ \ \ \ \ alias\_fn(output\_names)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (alias\_fn\ :=\ expr.\_alias\_output\_names)\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00079}00079\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ output\_names}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00080}00080\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00081}00081\ \ \ \ \ \textcolor{keywordflow}{if}\ exclude\ \textcolor{keywordflow}{and}\ expr.\_metadata.expansion\_kind.is\_multi\_unnamed():}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00082}00082\ \ \ \ \ \ \ \ \ output\_names,\ aliases\ =\ zip(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \ \ \ \ *[}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ (x,\ alias)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ x,\ alias\ \textcolor{keywordflow}{in}\ zip(output\_names,\ aliases,\ strict=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ x\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ exclude}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \ \ \ \ ],}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ strict=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00089}00089\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00090}00090\ \ \ \ \ \textcolor{keywordflow}{return}\ output\_names,\ aliases}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00091}00091\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00092}00092\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00093}\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_kind}{00093}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_kind}{ExprKind}}(\doxymbox{\hyperlink{classnarwhals_1_1dtypes_1_1_enum}{Enum}}):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00094}00094\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Describe\ which\ kind\ of\ expression\ we\ are\ dealing\ with."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00095}00095\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00096}00096\ \ \ \ \ LITERAL\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00097}00097\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}e.g.\ \`{}nw.lit(1)\`{}"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00098}00098\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00099}00099\ \ \ \ \ AGGREGATION\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00100}00100\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Reduces\ to\ a\ single\ value,\ not\ affected\ by\ row\ order,\ e.g.\ \`{}nw.col('a').mean()\`{}"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00102}00102\ \ \ \ \ ORDERABLE\_AGGREGATION\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00103}00103\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Reduces\ to\ a\ single\ value,\ affected\ by\ row\ order,\ e.g.\ \`{}nw.col('a').arg\_max()\`{}"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00105}00105\ \ \ \ \ ELEMENTWISE\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00106}00106\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Preserves\ length,\ can\ operate\ without\ context\ for\ surrounding\ rows,\ e.g.\ \`{}nw.col('a').abs()\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00107}00107\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00108}00108\ \ \ \ \ ORDERABLE\_WINDOW\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00109}00109\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Depends\ on\ the\ rows\ around\ it\ and\ on\ their\ order,\ e.g.\ \`{}diff\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00110}00110\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00111}00111\ \ \ \ \ WINDOW\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00112}00112\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Depends\ on\ the\ rows\ around\ it\ and\ possibly\ their\ order,\ e.g.\ \`{}rank\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00113}00113\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00114}00114\ \ \ \ \ FILTRATION\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00115}00115\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Changes\ length,\ not\ affected\ by\ row\ order,\ e.g.\ \`{}drop\_nulls\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00116}00116\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00117}00117\ \ \ \ \ ORDERABLE\_FILTRATION\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00118}00118\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Changes\ length,\ affected\ by\ row\ order,\ e.g.\ \`{}tail\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00119}00119\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00120}00120\ \ \ \ \ OVER\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00121}00121\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ calling\ \`{}.over\`{}\ on\ expression."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00122}00122\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00123}00123\ \ \ \ \ COL\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00124}00124\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ calling\ \`{}nw.col\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00126}00126\ \ \ \ \ NTH\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00127}00127\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ calling\ \`{}nw.nth\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00128}00128\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00129}00129\ \ \ \ \ EXCLUDE\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00130}00130\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ calling\ \`{}nw.exclude\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00131}00131\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00132}00132\ \ \ \ \ ALL\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00133}00133\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ calling\ \`{}nw.all\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00134}00134\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00135}00135\ \ \ \ \ SELECTOR\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00136}00136\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ creating\ an\ expression\ with\ a\ selector."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00138}00138\ \ \ \ \ WHEN\_THEN\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00139}00139\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ \`{}when/then\ expression\`{},\ possibly\ followed\ by\ \`{}otherwise\`{}."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00140}00140\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00141}00141\ \ \ \ \ SERIES\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00142}00142\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Results\ from\ converting\ a\ Series\ to\ Expr."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00144}00144\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00145}00145\ \ \ \ \ \textcolor{keyword}{def\ }is\_orderable(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Any\ operation\ which\ may\ be\ affected\ by\ \`{}order\_by`,\ such\ as\ \`{}cum\_sum`,}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}diff`,\ \`{}rank`,\ \`{}arg\_max`,\ ...}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self\ \textcolor{keywordflow}{in}\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ORDERABLE\_WINDOW,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.WINDOW,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ORDERABLE\_AGGREGATION,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ORDERABLE\_FILTRATION,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00155}00155\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00156}00156\ \ \ \ \ \textcolor{keyword}{def\ }is\_elementwise(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Any\ operation\ which\ can\ operate\ on\ each\ row\ independently}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ of\ the\ rows\ around\ it,\ e.g.\ \`{}abs(),\ \_\_add\_\_,\ sum\_horizontal,\ ...`}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self\ \textcolor{keywordflow}{in}\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ALL,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00161}00161\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.COL,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ELEMENTWISE,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00163}00163\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.EXCLUDE,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00164}00164\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.LITERAL,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.NTH,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.SELECTOR,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.SERIES,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.WHEN\_THEN,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00170}00170\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00171}00171\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00172}00172\ \ \ \ \ \textcolor{keyword}{def\ }preserves\_length(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_kind_acc8f8ba90ce766d1460197bd34609820}{is\_elementwise}}\ \textcolor{keywordflow}{or}\ self\ \textcolor{keywordflow}{in}\ \{ExprKind.WINDOW,\ ExprKind.ORDERABLE\_WINDOW\}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00174}00174\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00175}00175\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00176}00176\ \ \ \ \ \textcolor{keyword}{def\ }is\_scalar\_like(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00177}00177\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self\ \textcolor{keywordflow}{in}\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00178}00178\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.AGGREGATION,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.LITERAL,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \ \ \ \ ExprKind.ORDERABLE\_AGGREGATION,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00183}00183\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00184}00184\ \textcolor{keyword}{def\ }is\_scalar\_like(obj:\ CompliantExprAny)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00185}00185\ \ \ \ \ \textcolor{keywordflow}{return}\ obj.\_metadata.is\_scalar\_like}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00186}00186\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00187}00187\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00188}\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expansion_kind}{00188}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expansion_kind}{ExpansionKind}}(\doxymbox{\hyperlink{classnarwhals_1_1dtypes_1_1_enum}{Enum}}):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00189}00189\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Describe\ what\ kind\ of\ expansion\ the\ expression\ performs."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00191}00191\ \ \ \ \ SINGLE\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00192}00192\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}e.g.\ \`{}nw.col('a'),\ nw.sum\_horizontal(nw.all())\`{}"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00193}00193\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00194}00194\ \ \ \ \ MULTI\_NAMED\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00195}00195\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}e.g.\ \`{}nw.col('a',\ 'b')\`{}"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00196}00196\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00197}00197\ \ \ \ \ MULTI\_UNNAMED\ =\ auto()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00198}00198\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}e.g.\ \`{}nw.all()\`{},\ nw.nth(0,\ 1)"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00200}00200\ \ \ \ \ \textcolor{keyword}{def\ }is\_multi\_unnamed(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self\ \textcolor{keywordflow}{is}\ ExpansionKind.MULTI\_UNNAMED}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00202}00202\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00203}00203\ \ \ \ \ \textcolor{keyword}{def\ }is\_multi\_output(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self\ \textcolor{keywordflow}{in}\ \{ExpansionKind.MULTI\_NAMED,\ ExpansionKind.MULTI\_UNNAMED\}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00205}00205\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00206}00206\ \ \ \ \ \textcolor{keyword}{def\ }\_\_and\_\_(self,\ other:\ ExpansionKind)\ -\/>\ Literal[ExpansionKind.MULTI\_UNNAMED]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self\ \textcolor{keywordflow}{is}\ ExpansionKind.MULTI\_UNNAMED\ \textcolor{keywordflow}{and}\ other\ \textcolor{keywordflow}{is}\ ExpansionKind.MULTI\_UNNAMED:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ nw.selectors.all()\ -\/\ nw.selectors.numeric().}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ ExpansionKind.MULTI\_UNNAMED}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Don't\ attempt\ anything\ more\ complex,\ keep\ it\ simple\ and\ raise\ in\ the\ face\ of\ ambiguity.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ msg\ =\ f\textcolor{stringliteral}{"{}Unsupported\ ExpansionKind\ combination,\ got\ \{self\}\ and\ \{other\},\ please\ report\ a\ bug."{}}\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ AssertionError(msg)\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00213}00213\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00215}\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node}{00215}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node}{ExprNode}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00216}00216\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}An\ operation\ to\ create\ or\ modify\ an\ expression.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00217}00217\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00219}00219\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kind:\ ExprKind\ of\ operation.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00220}00220\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ name:\ Name\ of\ function,\ as\ defined\ in\ the\ compliant\ protocols.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00221}00221\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ exprs:\ Expressifiable\ arguments\ to\ function.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00222}00222\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ str\_as\_lit:\ Whether\ to\ interpret\ strings\ as\ literals\ when\ they}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00223}00223\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ are\ present\ in\ \`{}exprs\`{}.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00224}00224\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ allow\_multi\_output:\ Whether\ to\ allow\ any\ of\ \`{}exprs\`{}\ to\ be\ multi-\/output.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00225}00225\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ kwargs:\ Other\ (non-\/expressifiable)\ arguments\ to\ function.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00226}00226\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00227}00227\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00228}00228\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ kind:\ ExprKind,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ name:\ str,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ /,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00234}00234\ \ \ \ \ \ \ \ \ exprs:\ Sequence[IntoExpr\ |\ NonNestedLiteral]\ =\ (),}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ str\_as\_lit:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ allow\_multi\_output:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ **kwargs:\ Any,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00238}00238\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ab843efd25614ba2118aa5280ad86fe37}{kind}}:\ ExprKind\ =\ kind}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa60e32dc5c68b00fe9ac5a0df82eb5c5}{name}}:\ str\ =\ name}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}:\ Sequence[IntoExpr\ |\ NonNestedLiteral]\ =\ exprs}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a90b6c11a808ed9fb7ef0f0d53097ad37}{kwargs}}:\ dict[str,\ Any]\ =\ kwargs}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aaa3e0d3f9cd663b445a42768ff7c0b1d}{str\_as\_lit}}:\ bool\ =\ str\_as\_lit}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa45cfec23db9a238187739bcefeb348f}{allow\_multi\_output}}:\ bool\ =\ allow\_multi\_output}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00245}00245\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Cached\ methods.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}:\ bool\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}:\ bool\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00250}00250\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa60e32dc5c68b00fe9ac5a0df82eb5c5}{name}}\ ==\ \textcolor{stringliteral}{"{}col"{}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ names\ =\ \textcolor{stringliteral}{"{},\ "{}}.join(str(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a90b6c11a808ed9fb7ef0f0d53097ad37}{kwargs}}[\textcolor{stringliteral}{"{}names"{}}])}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}col(\{names\})"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ arg\_str\ =\ []}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ expr\_repr\ =\ \textcolor{stringliteral}{"{},\ "{}}.join(str(x)\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ kwargs\_repr\ =\ \textcolor{stringliteral}{"{},\ "{}}.join(f\textcolor{stringliteral}{"{}\{key\}=\{value\}"{}}\ \textcolor{keywordflow}{for}\ key,\ value\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a90b6c11a808ed9fb7ef0f0d53097ad37}{kwargs}}.items())}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ arg\_str.append(expr\_repr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a90b6c11a808ed9fb7ef0f0d53097ad37}{kwargs}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ arg\_str.append(kwargs\_repr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ f\textcolor{stringliteral}{"{}\{self.name\}(\{',\ '.join(arg\_str)\})"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00263}00263\ \ \ \ \ \textcolor{keyword}{def\ }as\_dict(self)\ -\/>\ dict[str,\ Any]:\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Just\ for\ debugging.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}kind"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ab843efd25614ba2118aa5280ad86fe37}{kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa60e32dc5c68b00fe9ac5a0df82eb5c5}{name}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exprs"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00269}00269\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}kwargs"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a90b6c11a808ed9fb7ef0f0d53097ad37}{kwargs}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}str\_as\_lit"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aaa3e0d3f9cd663b445a42768ff7c0b1d}{str\_as\_lit}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}allow\_multi\_output"{}}:\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa45cfec23db9a238187739bcefeb348f}{allow\_multi\_output}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00272}00272\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00273}00273\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00274}00274\ \ \ \ \ \textcolor{keyword}{def\ }\_with\_kwargs(self,\ **kwargs:\ Any)\ -\/>\ ExprNode:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\_\_class\_\_(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00276}00276\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ab843efd25614ba2118aa5280ad86fe37}{kind}},\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aa60e32dc5c68b00fe9ac5a0df82eb5c5}{name}},\ exprs=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}},\ str\_as\_lit=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_aaa3e0d3f9cd663b445a42768ff7c0b1d}{str\_as\_lit}},\ **kwargs}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00278}00278\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00279}00279\ \ \ \ \ \textcolor{keyword}{def\ }\_push\_down\_over\_node\_in\_place(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ self,\ over\_node:\ ExprNode,\ over\_node\_without\_order\_by:\ ExprNode}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00281}00281\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ exprs:\ list[IntoExpr\ |\ NonNestedLiteral]\ =\ []}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ please\ keep\ this\ as\ a\ for-\/loop\ (rather\ than\ a\ list-\/comprehension)}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ that\ pytest-\/cov\ highlights\ any\ uncovered\ branches.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ over\_node\_order\_by\ =\ over\_node.kwargs[\textcolor{stringliteral}{"{}order\_by"{}}]}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ over\_node\_partition\_by\ =\ over\_node.kwargs[\textcolor{stringliteral}{"{}partition\_by"{}}]}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ expr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_expr(expr):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exprs.append(expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ over\_node\_order\_by\ \textcolor{keywordflow}{and}\ any(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ expr\_node.is\_orderable()\ \textcolor{keywordflow}{for}\ expr\_node\ \textcolor{keywordflow}{in}\ expr.\_nodes}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exprs.append(expr.\_with\_over\_node(over\_node))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ over\_node\_partition\_by\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ all(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ expr\_node.is\_elementwise()\ \textcolor{keywordflow}{for}\ expr\_node\ \textcolor{keywordflow}{in}\ expr.\_nodes}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exprs.append(expr.\_with\_over\_node(over\_node\_without\_order\_by))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there's\ no\ \`{}partition\_by`,\ then\ \`{}over\_node\_without\_order\_by`\ is\ a\ no-\/op.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ exprs.append(expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}\ =\ exprs}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00302}00302\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00303}00303\ \ \ \ \ \textcolor{keyword}{def\ }is\_orderable(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ don't\ combine\ these\ if/then\ statements\ so\ that\ pytest-\/cov\ shows\ if}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00306}00306\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ anything\ is\ uncovered.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ab843efd25614ba2118aa5280ad86fe37}{kind}}.is\_orderable:\ \ \textcolor{comment}{\#\ noqa:\ SIM114}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ any(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ any(node.is\_orderable()\ \textcolor{keywordflow}{for}\ node\ \textcolor{keywordflow}{in}\ expr.\_nodes)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ expr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_expr(expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_a0f7924ff5f49445c7eec91162def6227}{\_is\_orderable\_cached}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00318}00318\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00319}00319\ \ \ \ \ \textcolor{keyword}{def\ }is\_elementwise(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note:\ don't\ combine\ these\ if/then\ statements\ so\ that\ pytest-\/cov\ shows\ if}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ anything\ is\ uncovered.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ab843efd25614ba2118aa5280ad86fe37}{kind}}.is\_elementwise:\ \ \textcolor{comment}{\#\ noqa:\ SIM114}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ any(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ any(\textcolor{keywordflow}{not}\ node.is\_elementwise()\ \textcolor{keywordflow}{for}\ node\ \textcolor{keywordflow}{in}\ expr.\_nodes)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ expr\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_af5dfb247c6f3fc997452724371aff87c}{exprs}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_expr(expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_node_ad4c8f61531ca4bf8c1606df115d48634}{\_is\_elementwise\_cached}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00334}00334\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00335}00335\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00336}\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{00336}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00337}00337\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Expression\ metadata.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00338}00338\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00339}00339\ \textcolor{stringliteral}{\ \ \ \ Parameters:}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00340}00340\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ expansion\_kind:\ What\ kind\ of\ expansion\ the\ expression\ performs.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00341}00341\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ has\_windows:\ Whether\ it\ already\ contains\ window\ functions.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00342}00342\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\_elementwise:\ Whether\ it\ can\ operate\ row-\/by-\/row\ without\ context}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00343}00343\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ of\ the\ other\ rows\ around\ it.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00344}00344\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\_literal:\ Whether\ it\ is\ just\ a\ literal\ wrapped\ in\ an\ expression.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00345}00345\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ is\_scalar\_like:\ Whether\ it\ is\ a\ literal\ or\ an\ aggregation.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00346}00346\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ n\_orderable\_ops:\ The\ number\ of\ order-\/dependent\ operations.\ In\ the}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00347}00347\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ lazy\ case,\ this\ number\ must\ be\ \`{}0\`{}\ by\ the\ time\ the\ expression}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00348}00348\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ is\ evaluated.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00349}00349\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ preserves\_length:\ Whether\ the\ expression\ preserves\ the\ input\ length.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00350}00350\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ current\_node:\ The\ current\ ExprNode\ in\ the\ linked\ list.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00351}00351\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ prev:\ Reference\ to\ the\ previous\ ExprMetadata\ in\ the\ linked\ list\ (None\ for\ root).}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00352}00352\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00353}00353\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00354}00354\ \ \ \ \ \_\_slots\_\_\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}current\_node"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}expansion\_kind"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}has\_windows"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\_elementwise"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\_literal"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}is\_scalar\_like"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}n\_orderable\_ops"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}preserves\_length"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}prev"{}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00364}00364\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00365}00365\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00366}00366\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ expansion\_kind:\ ExpansionKind,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ has\_windows:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ n\_orderable\_ops:\ int\ =\ 0,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ preserves\_length:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ is\_elementwise:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ is\_scalar\_like:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ is\_literal:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ current\_node:\ ExprNode,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ prev:\ ExprMetadata\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00378}00378\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_literal:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ is\_scalar\_like\ \ \textcolor{comment}{\#\ noqa:\ S101\ \ \#\ debug\ assertion}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}}:\ ExpansionKind\ =\ expansion\_kind}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}}:\ bool\ =\ has\_windows}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}}:\ int\ =\ n\_orderable\_ops}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af10ae0a5142367693d67765a0de9dda6}{is\_elementwise}}:\ bool\ =\ is\_elementwise}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a86aaeca872d2886d50da6f5f25f0925a}{preserves\_length}}:\ bool\ =\ preserves\_length}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:\ bool\ =\ is\_scalar\_like}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a4db4d318d78b4b8972bb555632f710ac}{is\_literal}}:\ bool\ =\ is\_literal}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a00e5ce89ec09f2eaa16403ed9d483e39}{current\_node}}:\ ExprNode\ =\ current\_node}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ac6ac2701446f82f6f6bc056a876a17c5}{prev}}:\ ExprMetadata\ |\ \textcolor{keywordtype}{None}\ =\ prev}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00390}00390\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00391}00391\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_subclass\_\_(cls,\ /,\ *args:\ Any,\ **kwds:\ Any)\ -\/>\ Never:\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ msg\ =\ f\textcolor{stringliteral}{"{}Cannot\ subclass\ \{cls.\_\_name\_\_!r\}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ TypeError(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00394}00394\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00395}00395\ \ \ \ \ \textcolor{keyword}{def\ }\_\_repr\_\_(self)\ -\/>\ str:\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ nodes\ =\ tuple(reversed(tuple(self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a076d4b53d9b7cf349c6b44af70f9aafc}{iter\_nodes\_reversed}}())))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00398}00398\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}ExprMetadata(\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ expansion\_kind:\ \{self.expansion\_kind\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00400}00400\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ has\_windows:\ \{self.has\_windows\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ n\_orderable\_ops:\ \{self.n\_orderable\_ops\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ is\_elementwise:\ \{self.is\_elementwise\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00403}00403\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ preserves\_length:\ \{self.preserves\_length\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ is\_scalar\_like:\ \{self.is\_scalar\_like\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ is\_literal:\ \{self.is\_literal\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00406}00406\ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}\ \ nodes:\ \{nodes\},\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00407}00407\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{})"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00408}00408\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00409}00409\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00410}\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a076d4b53d9b7cf349c6b44af70f9aafc}{00410}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a076d4b53d9b7cf349c6b44af70f9aafc}{iter\_nodes\_reversed}}(self)\ -\/>\ Iterator[ExprNode]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Iterate\ through\ all\ nodes\ from\ current\ to\ root."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ current:\ ExprMetadata\ |\ \textcolor{keywordtype}{None}\ =\ self}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{while}\ current\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ current.current\_node}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ current\ =\ current.prev}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00416}00416\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00417}00417\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00418}00418\ \ \ \ \ \textcolor{keyword}{def\ }from\_node(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ cls,\ node:\ ExprNode,\ *compliant\_exprs:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00420}00420\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ KIND\_TO\_METADATA\_CONSTRUCTOR[node.kind](node,\ *compliant\_exprs)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00422}00422\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00423}00423\ \ \ \ \ \textcolor{keyword}{def\ }with\_node(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ node:\ ExprNode,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ compliant\_expr:\ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ *compliant\_expr\_args:\ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00428}00428\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ KIND\_TO\_METADATA\_UPDATER[node.kind](}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ self,\ node,\ compliant\_expr,\ *compliant\_expr\_args}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00432}00432\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00433}00433\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00434}00434\ \ \ \ \ \textcolor{keyword}{def\ }from\_aggregation(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ cls,\ node:\ ExprNode,\ *compliant\_exprs:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00436}00436\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ combine\_metadata(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \ \ \ \ *compliant\_exprs,\ to\_single\_output=\textcolor{keyword}{True},\ current\_node=node,\ prev=\textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00440}00440\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00441}00441\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00442}00442\ \ \ \ \ \textcolor{keyword}{def\ }from\_literal(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cls(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \ \ \ \ ExpansionKind.SINGLE,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00445}00445\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00446}00446\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \ \ \ \ prev=\textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00452}00452\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00453}00453\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00454}00454\ \ \ \ \ \textcolor{keyword}{def\ }from\_series(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cls(ExpansionKind.SINGLE,\ current\_node=node,\ prev=\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00456}00456\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00457}00457\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00458}00458\ \ \ \ \ \textcolor{keyword}{def\ }from\_col(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ \`{}nw.col('a')`,\ \`{}nw.nth(0)`}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ cls(ExpansionKind.SINGLE,\ current\_node=node,\ prev=\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(node.kwargs[\textcolor{stringliteral}{"{}names"{}}])\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ cls.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a646919af9c6767e214839af849653bed}{from\_selector\_multi\_named}}(node)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00465}00465\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00466}00466\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00467}00467\ \ \ \ \ \textcolor{keyword}{def\ }from\_nth(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ cls(ExpansionKind.SINGLE,\ current\_node=node,\ prev=\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(node.kwargs[\textcolor{stringliteral}{"{}indices"{}}])\ ==\ 1}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ cls.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a646919af9c6767e214839af849653bed}{from\_selector\_multi\_named}}(node)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00472}00472\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00473}00473\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00474}00474\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00475}00475\ \ \ \ \ \textcolor{keyword}{def\ }from\_selector\_multi\_named(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00476}00476\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ \`{}nw.col('a',\ 'b')`}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00477}00477\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cls(ExpansionKind.MULTI\_NAMED,\ current\_node=node,\ prev=\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00478}00478\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00479}00479\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00480}00480\ \ \ \ \ \textcolor{keyword}{def\ }from\_selector\_multi\_unnamed(cls,\ node:\ ExprNode)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00481}00481\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ e.g.\ \`{}nw.all()`}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cls(ExpansionKind.MULTI\_UNNAMED,\ current\_node=node,\ prev=\textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00483}00483\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00484}00484\ \ \ \ \ \textcolor{preprocessor}{@classmethod}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00485}00485\ \ \ \ \ \textcolor{keyword}{def\ }from\_elementwise(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00486}00486\ \ \ \ \ \ \ \ \ cls,\ node:\ ExprNode,\ *compliant\_exprs:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00487}00487\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ combine\_metadata(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \ \ \ \ *compliant\_exprs,\ to\_single\_output=\textcolor{keyword}{True},\ current\_node=node,\ prev=\textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00491}00491\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00492}00492\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00493}00493\ \ \ \ \ \textcolor{keyword}{def\ }is\_filtration(self)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a86aaeca872d2886d50da6f5f25f0925a}{preserves\_length}}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00495}00495\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00496}00496\ \ \ \ \ \textcolor{keyword}{def\ }with\_aggregation(self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00497}00497\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00498}00498\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ aggregations\ to\ scalar-\/like\ expressions."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00503}00503\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00504}00504\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00505}00505\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00511}00511\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00512}00512\ \ \ \ \ \textcolor{keyword}{def\ }with\_orderable\_aggregation(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00514}00514\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Deprecated,\ used\ only\ in\ stable.v1.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ aggregations\ to\ scalar-\/like\ expressions."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}}\ +\ 1,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00530}00530\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00531}00531\ \ \ \ \ \textcolor{keyword}{def\ }with\_elementwise(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ node:\ ExprNode,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ compliant\_expr:\ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ *compliant\_expr\_args:\ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00536}00536\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ combine\_metadata(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ compliant\_expr,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ *compliant\_expr\_args,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ to\_single\_output=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00541}00541\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00542}00542\ \ \ \ \ \ \ \ \ \ \ \ \ prev=compliant\_expr.\_metadata,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00543}00543\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00544}00544\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00545}00545\ \ \ \ \ \textcolor{keyword}{def\ }with\_window(self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00546}00546\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Window\ function\ which\ may\ (but\ doesn't\ have\ to)\ be\ used\ with\ \`{}over(order\_by=...)`.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00547}00547\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ window\ (e.g.\ \`{}rank`)\ to\ scalar-\/like\ expression."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00549}00549\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00550}00550\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00551}00551\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00552}00552\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00553}00553\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ function\ isn't\ order-\/dependent\ (but,\ users\ can\ still\ use\ \`{}order\_by`\ if\ they\ wish!),}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ we\ don't\ increment\ \`{}n\_orderable\_ops`.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00555}00555\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00556}00556\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a86aaeca872d2886d50da6f5f25f0925a}{preserves\_length}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00557}00557\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00561}00561\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00563}00563\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00564}00564\ \ \ \ \ \textcolor{keyword}{def\ }with\_orderable\_window(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00566}00566\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Window\ function\ which\ must\ be\ used\ with\ \`{}over(order\_by=...)`.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00568}00568\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ orderable\ window\ (e.g.\ \`{}diff`,\ \`{}shift`)\ to\ scalar-\/like\ expression."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00573}00573\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00574}00574\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}}\ +\ 1,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a86aaeca872d2886d50da6f5f25f0925a}{preserves\_length}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00576}00576\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00577}00577\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00579}00579\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00580}00580\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00582}00582\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00583}00583\ \ \ \ \ \textcolor{keyword}{def\ }with\_ordered\_over(self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00584}00584\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00585}00585\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Cannot\ nest\ \`{}over`\ statements."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00586}00586\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00587}00587\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af10ae0a5142367693d67765a0de9dda6}{is\_elementwise}}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a185b19b017614301451c4078bceefed7}{is\_filtration}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00588}00588\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00589}00589\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cannot\ use\ \`{}over`\ on\ expressions\ which\ are\ elementwise\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00590}00590\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}(e.g.\ \`{}abs`)\ or\ which\ change\ length\ (e.g.\ \`{}drop\_nulls`)."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00591}00591\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00592}00592\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00593}00593\ \ \ \ \ \ \ \ \ n\_orderable\_ops\ =\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00594}00594\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00595}00595\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ n\_orderable\_ops}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00596}00596\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ next(self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ad24b6f13aec9af92fcf391e5ee31c46a}{op\_nodes\_reversed}}()).kind\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ ExprKind.WINDOW}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00597}00597\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cannot\ use\ \`{}order\_by`\ in\ \`{}over`\ on\ expression\ which\ isn't\ orderable.\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}If\ your\ expression\ is\ orderable,\ then\ make\ sure\ that\ \`{}over(order\_by=...)`\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00601}00601\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}comes\ immediately\ after\ the\ order-\/dependent\ expression.\(\backslash\)n\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00602}00602\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Hint:\ instead\ of\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00603}00603\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ -\/\ \`{}(nw.col('price').diff()\ +\ 1).over(order\_by='date')`\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00604}00604\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}write:\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00605}00605\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}\ \ +\ \`{}nw.col('price').diff().over(order\_by='date')\ +\ 1`\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ next(self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ad24b6f13aec9af92fcf391e5ee31c46a}{op\_nodes\_reversed}}()).kind.is\_orderable\ \textcolor{keywordflow}{and}\ n\_orderable\_ops\ >\ 0:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00609}00609\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops\ -\/=\ 1}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00613}00613\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=n\_orderable\_ops,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00614}00614\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00615}00615\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00616}00616\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00617}00617\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00618}00618\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00619}00619\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00620}00620\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00621}00621\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00622}00622\ \ \ \ \ \textcolor{keyword}{def\ }with\_partitioned\_over(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00623}00623\ \ \ \ \ \ \ \ \ self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00624}00624\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00625}00625\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00626}00626\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Cannot\ nest\ \`{}over`\ statements."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00627}00627\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00628}00628\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af10ae0a5142367693d67765a0de9dda6}{is\_elementwise}}\ \textcolor{keywordflow}{or}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a185b19b017614301451c4078bceefed7}{is\_filtration}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00629}00629\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00630}00630\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cannot\ use\ \`{}over`\ on\ expressions\ which\ are\ elementwise\(\backslash\)n"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00631}00631\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}(e.g.\ \`{}abs`)\ or\ which\ change\ length\ (e.g.\ \`{}drop\_nulls`)."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00632}00632\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00633}00633\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00634}00634\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00635}00635\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00636}00636\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00637}00637\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00638}00638\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00639}00639\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00640}00640\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00641}00641\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00642}00642\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00643}00643\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00644}00644\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00645}00645\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00646}00646\ \ \ \ \ \textcolor{keyword}{def\ }with\_over(self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny)\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00647}00647\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ node.kwargs[\textcolor{stringliteral}{"{}order\_by"{}}]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00648}00648\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af7b4ca33e5f4213c4846ed296d700139}{with\_ordered\_over}}(node,\ \_ce)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00649}00649\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ node.kwargs[\textcolor{stringliteral}{"{}partition\_by"{}}]:\ \ \textcolor{comment}{\#\ pragma:\ no\ cover}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00650}00650\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}At\ least\ one\ of\ \`{}partition\_by`\ or\ \`{}order\_by`\ must\ be\ specified."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00651}00651\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00652}00652\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a54cf80eb740c5fd13213b3cc88d8399f}{with\_partitioned\_over}}(node,\ \_ce)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00653}00653\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00654}00654\ \ \ \ \ \textcolor{keyword}{def\ }with\_filtration(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00655}00655\ \ \ \ \ \ \ \ \ self,\ node:\ ExprNode,\ *compliant\_exprs:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00656}00656\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00657}00657\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00658}00658\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ filtration\ (e.g.\ \`{}drop\_nulls`)\ to\ scalar-\/like\ expression."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00659}00659\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00660}00660\ \ \ \ \ \ \ \ \ result\_has\_windows\ =\ any(x.\_metadata.has\_windows\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ compliant\_exprs)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00661}00661\ \ \ \ \ \ \ \ \ result\_n\_orderable\_ops\ =\ sum(x.\_metadata.n\_orderable\_ops\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ compliant\_exprs)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00662}00662\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00663}00663\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00664}00664\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=result\_has\_windows,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00665}00665\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=result\_n\_orderable\_ops,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00666}00666\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00667}00667\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00668}00668\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00669}00669\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00670}00670\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00671}00671\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00672}00672\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00673}00673\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00674}00674\ \ \ \ \ \textcolor{keyword}{def\ }with\_orderable\_filtration(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00675}00675\ \ \ \ \ \ \ \ \ self,\ node:\ ExprNode,\ \_ce:\ CompliantExprAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00676}00676\ \ \ \ \ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00677}00677\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_ae46a52e815221cdd556e5f1015e452d3}{is\_scalar\_like}}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00678}00678\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Can't\ apply\ filtration\ (e.g.\ \`{}drop\_nulls`)\ to\ scalar-\/like\ expression."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00679}00679\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00680}00680\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00681}00681\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5466cbe2b83b69939ddf56e611ca528f}{expansion\_kind}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00682}00682\ \ \ \ \ \ \ \ \ \ \ \ \ has\_windows=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a5de68089f8bf0588ceb596792d096eb4}{has\_windows}},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00683}00683\ \ \ \ \ \ \ \ \ \ \ \ \ n\_orderable\_ops=self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_af8522314f1eb252bd0f7534cb7ad75a4}{n\_orderable\_ops}}\ +\ 1,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00684}00684\ \ \ \ \ \ \ \ \ \ \ \ \ preserves\_length=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00685}00685\ \ \ \ \ \ \ \ \ \ \ \ \ is\_elementwise=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00686}00686\ \ \ \ \ \ \ \ \ \ \ \ \ is\_scalar\_like=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00687}00687\ \ \ \ \ \ \ \ \ \ \ \ \ is\_literal=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00688}00688\ \ \ \ \ \ \ \ \ \ \ \ \ current\_node=node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00689}00689\ \ \ \ \ \ \ \ \ \ \ \ \ prev=self,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00690}00690\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00691}00691\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00692}00692\ \ \ \ \ \textcolor{keyword}{def\ }op\_nodes\_reversed(self)\ -\/>\ Iterator[ExprNode]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00693}00693\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ node\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata_a076d4b53d9b7cf349c6b44af70f9aafc}{iter\_nodes\_reversed}}():}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00694}00694\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ node.name.startswith((\textcolor{stringliteral}{"{}name."{}},\ \textcolor{stringliteral}{"{}alias"{}})):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00695}00695\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Skip\ nodes\ which\ only\ do\ aliasing.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00696}00696\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{continue}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00697}00697\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ node}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00698}00698\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00699}00699\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00700}00700\ KIND\_TO\_METADATA\_CONSTRUCTOR:\ dict[ExprKind,\ Callable[[ExprNode],\ ExprMetadata]]\ =\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00701}00701\ \ \ \ \ ExprKind.AGGREGATION:\ ExprMetadata.from\_aggregation,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00702}00702\ \ \ \ \ ExprKind.ALL:\ ExprMetadata.from\_selector\_multi\_unnamed,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00703}00703\ \ \ \ \ ExprKind.ELEMENTWISE:\ ExprMetadata.from\_elementwise,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00704}00704\ \ \ \ \ ExprKind.EXCLUDE:\ ExprMetadata.from\_selector\_multi\_unnamed,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00705}00705\ \ \ \ \ ExprKind.SERIES:\ ExprMetadata.from\_series,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00706}00706\ \ \ \ \ ExprKind.COL:\ ExprMetadata.from\_col,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00707}00707\ \ \ \ \ ExprKind.LITERAL:\ ExprMetadata.from\_literal,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00708}00708\ \ \ \ \ ExprKind.NTH:\ ExprMetadata.from\_nth,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00709}00709\ \ \ \ \ ExprKind.SELECTOR:\ ExprMetadata.from\_selector\_multi\_unnamed,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00710}00710\ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00711}00711\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00712}00712\ KIND\_TO\_METADATA\_UPDATER:\ dict[ExprKind,\ Callable[...,\ ExprMetadata]]\ =\ \{}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00713}00713\ \ \ \ \ ExprKind.AGGREGATION:\ ExprMetadata.with\_aggregation,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00714}00714\ \ \ \ \ ExprKind.ELEMENTWISE:\ ExprMetadata.with\_elementwise,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00715}00715\ \ \ \ \ ExprKind.FILTRATION:\ ExprMetadata.with\_filtration,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00716}00716\ \ \ \ \ ExprKind.ORDERABLE\_AGGREGATION:\ ExprMetadata.with\_orderable\_aggregation,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00717}00717\ \ \ \ \ ExprKind.ORDERABLE\_FILTRATION:\ ExprMetadata.with\_orderable\_filtration,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00718}00718\ \ \ \ \ ExprKind.OVER:\ ExprMetadata.with\_over,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00719}00719\ \ \ \ \ ExprKind.ORDERABLE\_WINDOW:\ ExprMetadata.with\_orderable\_window,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00720}00720\ \ \ \ \ ExprKind.WINDOW:\ ExprMetadata.with\_window,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00721}00721\ \}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00722}00722\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00723}00723\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00724}00724\ \textcolor{keyword}{def\ }combine\_metadata(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00725}00725\ \ \ \ \ *compliant\_exprs:\ CompliantExprAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00726}00726\ \ \ \ \ to\_single\_output:\ bool,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00727}00727\ \ \ \ \ current\_node:\ ExprNode,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00728}00728\ \ \ \ \ prev:\ ExprMetadata\ |\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00729}00729\ )\ -\/>\ ExprMetadata:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00730}00730\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Combine\ metadata\ from\ \`{}args\`{}.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00731}00731\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00732}00732\ \textcolor{stringliteral}{\ \ \ \ Arguments:}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00733}00733\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ compliant\_exprs:\ Expression\ arguments.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00734}00734\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ to\_single\_output:\ Whether\ the\ result\ is\ always\ single-\/output,\ regardless}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00735}00735\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ of\ the\ inputs\ (e.g.\ \`{}nw.sum\_horizontal\`{}).}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00736}00736\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ current\_node:\ The\ current\ node\ being\ added.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00737}00737\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ prev:\ ExprMetadata\ of\ previous\ node.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00738}00738\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00739}00739\ \ \ \ \ n\_filtrations\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00740}00740\ \ \ \ \ n\_scalar\_like\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00741}00741\ \ \ \ \ result\_expansion\_kind\ =\ ExpansionKind.SINGLE}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00742}00742\ \ \ \ \ result\_has\_windows\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00743}00743\ \ \ \ \ result\_n\_orderable\_ops\ =\ 0}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00744}00744\ \ \ \ \ \textcolor{comment}{\#\ result\ is\ elementwise\ if\ all\ inputs\ are\ elementwise,\ and\ if\ current\ operation\ is\ elementwise}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00745}00745\ \ \ \ \ result\_is\_elementwise\ =\ current\_node.kind.is\_elementwise}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00746}00746\ \ \ \ \ \textcolor{comment}{\#\ result\ is\ literal\ if\ all\ inputs\ are\ literal}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00747}00747\ \ \ \ \ result\_is\_literal\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00748}00748\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00749}00749\ \ \ \ \ \textcolor{keywordflow}{for}\ i,\ ce\ \textcolor{keywordflow}{in}\ enumerate(compliant\_exprs):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00750}00750\ \ \ \ \ \ \ \ \ metadata\ =\ ce.\_metadata}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00751}00751\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ metadata\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \ \textcolor{comment}{\#\ noqa:\ S101}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00752}00752\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ metadata.expansion\_kind.is\_multi\_output():}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00753}00753\ \ \ \ \ \ \ \ \ \ \ \ \ expansion\_kind\ =\ metadata.expansion\_kind}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00754}00754\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ to\_single\_output:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00755}00755\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\_expansion\_kind\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00756}00756\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ result\_expansion\_kind\ \&\ expansion\_kind\ \textcolor{keywordflow}{if}\ i\ >\ 0\ \textcolor{keywordflow}{else}\ expansion\_kind}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00757}00757\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00758}00758\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00759}00759\ \ \ \ \ \ \ \ \ result\_has\_windows\ |=\ metadata.has\_windows}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00760}00760\ \ \ \ \ \ \ \ \ result\_n\_orderable\_ops\ +=\ metadata.n\_orderable\_ops}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00761}00761\ \ \ \ \ \ \ \ \ result\_is\_elementwise\ \&=\ metadata.is\_elementwise}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00762}00762\ \ \ \ \ \ \ \ \ result\_is\_literal\ \&=\ metadata.is\_literal}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00763}00763\ \ \ \ \ \ \ \ \ n\_filtrations\ +=\ int(metadata.is\_filtration)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00764}00764\ \ \ \ \ \ \ \ \ n\_scalar\_like\ +=\ int(metadata.is\_scalar\_like)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00765}00765\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00766}00766\ \ \ \ \ \textcolor{comment}{\#\ result\ is\ scalar-\/like\ if\ all\ inputs\ are\ scalar-\/like,\ or\ if\ current\ operation\ is\ an\ aggregation}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00767}00767\ \ \ \ \ result\_is\_scalar\_like\ =\ current\_node.kind.is\_scalar\_like\ \textcolor{keywordflow}{or}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00768}00768\ \ \ \ \ \ \ \ \ n\_scalar\_like\ ==\ len(compliant\_exprs)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00769}00769\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00770}00770\ \ \ \ \ \textcolor{comment}{\#\ result\ preserves\ length\ if:}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00771}00771\ \ \ \ \ \textcolor{comment}{\#\ -\/\ the\ current\ operation\ preserves\ length}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00772}00772\ \ \ \ \ \textcolor{comment}{\#\ -\/\ there\ are\ no\ filtrations}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00773}00773\ \ \ \ \ \textcolor{comment}{\#\ -\/\ the\ result\ is\ not\ scalar-\/like}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00774}00774\ \ \ \ \ result\_preserves\_length\ =\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00775}00775\ \ \ \ \ \ \ \ \ current\_node.kind.preserves\_length}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00776}00776\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ n\_filtrations\ ==\ 0}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00777}00777\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ result\_is\_scalar\_like}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00778}00778\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00779}00779\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00780}00780\ \ \ \ \ \textcolor{keywordflow}{if}\ n\_filtrations\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00781}00781\ \ \ \ \ \ \ \ \ (n\_filtrations\ >\ 1)\ \textcolor{keywordflow}{or}\ (n\_filtrations\ +\ n\_scalar\_like\ <\ len(compliant\_exprs))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00782}00782\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00783}00783\ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Length-\/changing\ expressions\ can\ only\ be\ used\ in\ isolation,\ or\ followed\ by\ an\ aggregation"{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00784}00784\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00785}00785\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00786}00786\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classnarwhals_1_1__expression__parsing_1_1_expr_metadata}{ExprMetadata}}(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00787}00787\ \ \ \ \ \ \ \ \ result\_expansion\_kind,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00788}00788\ \ \ \ \ \ \ \ \ has\_windows=result\_has\_windows,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00789}00789\ \ \ \ \ \ \ \ \ n\_orderable\_ops=result\_n\_orderable\_ops,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00790}00790\ \ \ \ \ \ \ \ \ preserves\_length=result\_preserves\_length,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00791}00791\ \ \ \ \ \ \ \ \ is\_elementwise=result\_is\_elementwise,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00792}00792\ \ \ \ \ \ \ \ \ is\_scalar\_like=result\_is\_scalar\_like,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00793}00793\ \ \ \ \ \ \ \ \ is\_literal=result\_is\_literal,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00794}00794\ \ \ \ \ \ \ \ \ current\_node=current\_node,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00795}00795\ \ \ \ \ \ \ \ \ prev=prev,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00796}00796\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00797}00797\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00798}00798\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00799}00799\ \textcolor{keyword}{def\ }check\_expressions\_preserve\_length(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00800}00800\ \ \ \ \ *args:\ CompliantExprAny,\ function\_name:\ str}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00801}00801\ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00802}00802\ \ \ \ \ \textcolor{comment}{\#\ Raise\ if\ any\ argument\ in\ \`{}args`\ isn't\ length-\/preserving.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00803}00803\ \ \ \ \ \textcolor{comment}{\#\ For\ Series\ input,\ we\ don't\ raise\ (yet),\ we\ let\ such\ checks\ happen\ later,}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00804}00804\ \ \ \ \ \textcolor{comment}{\#\ as\ this\ function\ works\ lazily\ and\ so\ can't\ evaluate\ lengths.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00805}00805\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00806}00806\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ all(x.\_metadata.preserves\_length\ \textcolor{keywordflow}{for}\ x\ \textcolor{keywordflow}{in}\ args):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00807}00807\ \ \ \ \ \ \ \ \ msg\ =\ f\textcolor{stringliteral}{"{}Expressions\ which\ aggregate\ or\ change\ length\ cannot\ be\ passed\ to\ '\{function\_name\}'."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00808}00808\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_invalid_operation_error}{InvalidOperationError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00809}00809\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00810}00810\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00811}00811\ \textcolor{keyword}{def\ }\_parse\_into\_expr(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00812}00812\ \ \ \ \ arg:\ IntoExpr\ |\ NonNestedLiteral\ |\ \_1DArray,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00813}00813\ \ \ \ \ *,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00814}00814\ \ \ \ \ str\_as\_lit:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00815}00815\ \ \ \ \ backend:\ Any\ =\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00816}00816\ \ \ \ \ allow\_literal:\ bool\ =\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00817}00817\ )\ -\/>\ Expr:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00818}00818\ \ \ \ \ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacenarwhals_1_1functions}{narwhals.functions}}\ \textcolor{keyword}{import}\ col,\ lit,\ new\_series}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00819}00819\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00820}00820\ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(arg,\ str)\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ str\_as\_lit:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00821}00821\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ col(arg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00822}00822\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_numpy\_array\_1d(arg):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00823}00823\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ new\_series(\textcolor{stringliteral}{"{}"{}},\ arg,\ backend=backend).\_to\_expr()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00824}00824\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_series(arg):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00825}00825\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ arg.\_to\_expr()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00826}00826\ \ \ \ \ \textcolor{keywordflow}{if}\ is\_expr(arg):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00827}00827\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ arg}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00828}00828\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ allow\_literal:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00829}00829\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ InvalidIntoExprError.from\_invalid\_type(type(arg))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00830}00830\ \ \ \ \ \textcolor{keywordflow}{return}\ lit(arg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00831}00831\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00832}00832\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00833}00833\ \textcolor{keyword}{def\ }evaluate\_into\_exprs(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00834}00834\ \ \ \ \ *exprs:\ IntoExpr\ |\ NonNestedLiteral\ |\ \_1DArray,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00835}00835\ \ \ \ \ ns:\ CompliantNamespaceAny,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00836}00836\ \ \ \ \ str\_as\_lit:\ bool,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00837}00837\ \ \ \ \ allow\_multi\_output:\ bool,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00838}00838\ )\ -\/>\ Iterator[CompliantExprAny]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00839}00839\ \ \ \ \ \textcolor{keywordflow}{for}\ expr\ \textcolor{keywordflow}{in}\ exprs:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00840}00840\ \ \ \ \ \ \ \ \ ret\ =\ \_parse\_into\_expr(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00841}00841\ \ \ \ \ \ \ \ \ \ \ \ \ expr,\ str\_as\_lit=str\_as\_lit,\ backend=ns.\_implementation}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00842}00842\ \ \ \ \ \ \ \ \ ).\_to\_compliant\_expr(ns)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00843}00843\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ allow\_multi\_output\ \textcolor{keywordflow}{and}\ ret.\_metadata.expansion\_kind.is\_multi\_output():}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00844}00844\ \ \ \ \ \ \ \ \ \ \ \ \ msg\ =\ \textcolor{stringliteral}{"{}Multi-\/output\ expressions\ are\ not\ allowed\ in\ this\ context."{}}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00845}00845\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classnarwhals_1_1exceptions_1_1_multi_output_expression_error}{MultiOutputExpressionError}}(msg)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00846}00846\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ ret}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00847}00847\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00848}00848\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00849}00849\ \textcolor{keyword}{def\ }maybe\_broadcast\_ces(*compliant\_exprs:\ CompliantExprAny)\ -\/>\ list[CompliantExprAny]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00850}00850\ \ \ \ \ broadcast\ =\ any(\textcolor{keywordflow}{not}\ is\_scalar\_like(ce)\ \textcolor{keywordflow}{for}\ ce\ \textcolor{keywordflow}{in}\ compliant\_exprs)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00851}00851\ \ \ \ \ results:\ list[CompliantExprAny]\ =\ []}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00852}00852\ \ \ \ \ \textcolor{keywordflow}{for}\ compliant\_expr\ \textcolor{keywordflow}{in}\ compliant\_exprs:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00853}00853\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ broadcast\ \textcolor{keywordflow}{and}\ is\_scalar\_like(compliant\_expr):}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00854}00854\ \ \ \ \ \ \ \ \ \ \ \ \ \_compliant\_expr:\ CompliantExprAny\ =\ compliant\_expr.broadcast()}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00855}00855\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Make\ sure\ to\ preserve\ metadata.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00856}00856\ \ \ \ \ \ \ \ \ \ \ \ \ \_compliant\_expr.\_opt\_metadata\ =\ compliant\_expr.\_metadata}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00857}00857\ \ \ \ \ \ \ \ \ \ \ \ \ results.append(\_compliant\_expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00858}00858\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00859}00859\ \ \ \ \ \ \ \ \ \ \ \ \ results.append(compliant\_expr)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00860}00860\ \ \ \ \ \textcolor{keywordflow}{return}\ results}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00861}00861\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00862}00862\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00863}00863\ \textcolor{keyword}{def\ }evaluate\_root\_node(node:\ ExprNode,\ ns:\ CompliantNamespaceAny)\ -\/>\ CompliantExprAny:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00864}00864\ \ \ \ \ \textcolor{keywordflow}{if}\ node.name\ \textcolor{keywordflow}{in}\ \{\textcolor{stringliteral}{"{}col"{}},\ \textcolor{stringliteral}{"{}exclude"{}}\}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00865}00865\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ There's\ too\ much\ potential\ for\ Sequence[str]\ vs\ str\ bugs,\ so\ we\ pass\ down}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00866}00866\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}names`\ positionally\ rather\ than\ as\ a\ sequence\ of\ strings.}}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00867}00867\ \ \ \ \ \ \ \ \ ce\ =\ getattr(ns,\ node.name)(*node.kwargs[\textcolor{stringliteral}{"{}names"{}}])}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00868}00868\ \ \ \ \ \ \ \ \ ces\ =\ []}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00869}00869\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00870}00870\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}."{}}\ \textcolor{keywordflow}{in}\ node.name:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00871}00871\ \ \ \ \ \ \ \ \ \ \ \ \ module,\ method\ =\ node.name.split(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00872}00872\ \ \ \ \ \ \ \ \ \ \ \ \ func\ =\ getattr(getattr(ns,\ module),\ method)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00873}00873\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00874}00874\ \ \ \ \ \ \ \ \ \ \ \ \ func\ =\ getattr(ns,\ node.name)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00875}00875\ \ \ \ \ \ \ \ \ ces\ =\ maybe\_broadcast\_ces(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00876}00876\ \ \ \ \ \ \ \ \ \ \ \ \ *evaluate\_into\_exprs(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00877}00877\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ *node.exprs,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00878}00878\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ns=ns,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00879}00879\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ str\_as\_lit=node.str\_as\_lit,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00880}00880\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ allow\_multi\_output=node.allow\_multi\_output,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00881}00881\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00882}00882\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00883}00883\ \ \ \ \ \ \ \ \ ce\ =\ cast(\textcolor{stringliteral}{"{}CompliantExprAny"{}},\ func(*ces,\ **node.kwargs))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00884}00884\ \ \ \ \ md\ =\ ExprMetadata.from\_node(node,\ *ces)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00885}00885\ \ \ \ \ ce.\_opt\_metadata\ =\ md}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00886}00886\ \ \ \ \ \textcolor{keywordflow}{return}\ ce}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00887}00887\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00888}00888\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00889}00889\ \textcolor{keyword}{def\ }evaluate\_node(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00890}00890\ \ \ \ \ compliant\_expr:\ CompliantExprAny,\ node:\ ExprNode,\ ns:\ CompliantNamespaceAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00891}00891\ )\ -\/>\ CompliantExprAny:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00892}00892\ \ \ \ \ md:\ ExprMetadata\ =\ compliant\_expr.\_metadata}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00893}00893\ \ \ \ \ compliant\_expr,\ *compliant\_expr\_args\ =\ maybe\_broadcast\_ces(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00894}00894\ \ \ \ \ \ \ \ \ compliant\_expr,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00895}00895\ \ \ \ \ \ \ \ \ *evaluate\_into\_exprs(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00896}00896\ \ \ \ \ \ \ \ \ \ \ \ \ *node.exprs,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00897}00897\ \ \ \ \ \ \ \ \ \ \ \ \ ns=ns,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00898}00898\ \ \ \ \ \ \ \ \ \ \ \ \ str\_as\_lit=node.str\_as\_lit,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00899}00899\ \ \ \ \ \ \ \ \ \ \ \ \ allow\_multi\_output=node.allow\_multi\_output,}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00900}00900\ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00901}00901\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00902}00902\ \ \ \ \ md\ =\ md.with\_node(node,\ compliant\_expr,\ *compliant\_expr\_args)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00903}00903\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}."{}}\ \textcolor{keywordflow}{in}\ node.name:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00904}00904\ \ \ \ \ \ \ \ \ accessor,\ method\ =\ node.name.split(\textcolor{stringliteral}{"{}."{}})}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00905}00905\ \ \ \ \ \ \ \ \ func\ =\ getattr(getattr(compliant\_expr,\ accessor),\ method)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00906}00906\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00907}00907\ \ \ \ \ \ \ \ \ func\ =\ getattr(compliant\_expr,\ node.name)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00908}00908\ \ \ \ \ ret\ =\ cast(\textcolor{stringliteral}{"{}CompliantExprAny"{}},\ func(*compliant\_expr\_args,\ **node.kwargs))}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00909}00909\ \ \ \ \ ret.\_opt\_metadata\ =\ md}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00910}00910\ \ \ \ \ \textcolor{keywordflow}{return}\ ret}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00911}00911\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00912}00912\ }
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00913}00913\ \textcolor{keyword}{def\ }evaluate\_nodes(}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00914}00914\ \ \ \ \ nodes:\ Sequence[ExprNode],\ ns:\ CompliantNamespaceAny}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00915}00915\ )\ -\/>\ CompliantExprAny:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00916}00916\ \ \ \ \ ce\ =\ evaluate\_root\_node(nodes[0],\ ns)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00917}00917\ \ \ \ \ \textcolor{keywordflow}{for}\ node\ \textcolor{keywordflow}{in}\ nodes[1:]:}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00918}00918\ \ \ \ \ \ \ \ \ ce\ =\ evaluate\_node(ce,\ node,\ ns)}
+\DoxyCodeLine{\Hypertarget{__expression__parsing_8py_source_l00919}00919\ \ \ \ \ \textcolor{keywordflow}{return}\ ce}
+
+\end{DoxyCode}

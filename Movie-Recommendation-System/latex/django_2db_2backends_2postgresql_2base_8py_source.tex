@@ -1,0 +1,618 @@
+\doxysection{base.\+py}
+\hypertarget{django_2db_2backends_2postgresql_2base_8py_source}{}\label{django_2db_2backends_2postgresql_2base_8py_source}\index{venv/lib/python3.13/site-\/packages/django/db/backends/postgresql/base.py@{venv/lib/python3.13/site-\/packages/django/db/backends/postgresql/base.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00001}\doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1postgresql_1_1base}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00002}00002\ \textcolor{stringliteral}{PostgreSQL\ database\ backend\ for\ Django.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00003}00003\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00004}00004\ \textcolor{stringliteral}{Requires\ psycopg2\ >=\ 2.9.9\ or\ psycopg\ >=\ 3.1.12}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00005}00005\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00006}00006\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00007}00007\ \textcolor{keyword}{import}\ asyncio}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00008}00008\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00009}00009\ \textcolor{keyword}{import}\ warnings}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00010}00010\ \textcolor{keyword}{from}\ contextlib\ \textcolor{keyword}{import}\ contextmanager}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00011}00011\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00012}00012\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00013}00013\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1exceptions}{django.core.exceptions}}\ \textcolor{keyword}{import}\ ImproperlyConfigured}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00014}00014\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ DatabaseError\ \textcolor{keyword}{as}\ WrappedDatabaseError}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00015}00015\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db}{django.db}}\ \textcolor{keyword}{import}\ connections}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1base_1_1base}{django.db.backends.base.base}}\ \textcolor{keyword}{import}\ NO\_DB\_ALIAS,\ BaseDatabaseWrapper}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00017}00017\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1db_1_1backends_1_1utils}{django.db.backends.utils}}\ \textcolor{keyword}{import}\ CursorDebugWrapper\ \textcolor{keyword}{as}\ BaseCursorDebugWrapper}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00018}00018\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1asyncio}{django.utils.asyncio}}\ \textcolor{keyword}{import}\ async\_unsafe}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00019}00019\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1functional}{django.utils.functional}}\ \textcolor{keyword}{import}\ cached\_property}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00020}00020\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1safestring}{django.utils.safestring}}\ \textcolor{keyword}{import}\ SafeString}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00021}00021\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1version}{django.utils.version}}\ \textcolor{keyword}{import}\ get\_version\_tuple}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00022}00022\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00023}00023\ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00024}00024\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00025}00025\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ psycopg\ \textcolor{keyword}{as}\ Database}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00026}00026\ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00027}00027\ \ \ \ \ \ \ \ \ \textcolor{keyword}{import}\ psycopg2\ \textcolor{keyword}{as}\ Database}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00028}00028\ \textcolor{keywordflow}{except}\ ImportError:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00029}00029\ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(\textcolor{stringliteral}{"{}Error\ loading\ psycopg2\ or\ psycopg\ module"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00031}00031\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00032}00032\ \textcolor{keyword}{def\ }psycopg\_version():}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00033}00033\ \ \ \ \ version\ =\ Database.\_\_version\_\_.split(\textcolor{stringliteral}{"{}\ "{}},\ 1)[0]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00034}00034\ \ \ \ \ \textcolor{keywordflow}{return}\ get\_version\_tuple(version)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00035}00035\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00036}00036\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00037}00037\ \textcolor{keywordflow}{if}\ psycopg\_version()\ <\ (2,\ 9,\ 9):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00038}00038\ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00039}00039\ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}psycopg2\ version\ 2.9.9\ or\ newer\ is\ required;\ you\ have\ \{Database.\_\_version\_\_\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00040}00040\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00041}00041\ \textcolor{keywordflow}{if}\ (3,)\ <=\ psycopg\_version()\ <\ (3,\ 1,\ 12):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00042}00042\ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00043}00043\ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}psycopg\ version\ 3.1.12\ or\ newer\ is\ required;\ you\ have\ \{Database.\_\_version\_\_\}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00044}00044\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00047}00047\ \textcolor{keyword}{from}\ .psycopg\_any\ \textcolor{keyword}{import}\ IsolationLevel,\ is\_psycopg3\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00048}00048\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00049}00049\ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00050}00050\ \ \ \ \ \textcolor{keyword}{from}\ psycopg\ \textcolor{keyword}{import}\ adapters,\ sql}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00051}00051\ \ \ \ \ \textcolor{keyword}{from}\ psycopg.pq\ \textcolor{keyword}{import}\ Format}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00052}00052\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00053}00053\ \ \ \ \ \textcolor{keyword}{from}\ .psycopg\_any\ \textcolor{keyword}{import}\ get\_adapters\_template,\ register\_tzloader}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00054}00054\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00055}00055\ \ \ \ \ TIMESTAMPTZ\_OID\ =\ adapters.types[\textcolor{stringliteral}{"{}timestamptz"{}}].oid}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00056}00056\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00057}00057\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00058}00058\ \ \ \ \ \textcolor{keyword}{import}\ psycopg2.extensions}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00059}00059\ \ \ \ \ \textcolor{keyword}{import}\ psycopg2.extras}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00060}00060\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00061}00061\ \ \ \ \ psycopg2.extensions.register\_adapter(SafeString,\ psycopg2.extensions.QuotedString)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00062}00062\ \ \ \ \ psycopg2.extras.register\_uuid()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00063}00063\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00064}00064\ \ \ \ \ \textcolor{comment}{\#\ Register\ support\ for\ inet[]\ manually\ so\ we\ don't\ have\ to\ handle\ the}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00065}00065\ \ \ \ \ \textcolor{comment}{\#\ Inet()\ object\ on\ load\ all\ the\ time.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00066}00066\ \ \ \ \ INETARRAY\_OID\ =\ 1041}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00067}00067\ \ \ \ \ INETARRAY\ =\ psycopg2.extensions.new\_array\_type(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ (INETARRAY\_OID,),}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}INETARRAY"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ psycopg2.extensions.UNICODE,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00071}00071\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00072}00072\ \ \ \ \ psycopg2.extensions.register\_type(INETARRAY)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00073}00073\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00074}00074\ \textcolor{comment}{\#\ Some\ of\ these\ import\ psycopg,\ so\ import\ them\ after\ checking\ if\ it's}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00075}00075\ \textcolor{comment}{\#\ installed.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00076}00076\ \textcolor{keyword}{from}\ .client\ \textcolor{keyword}{import}\ DatabaseClient\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00077}00077\ \textcolor{keyword}{from}\ .creation\ \textcolor{keyword}{import}\ DatabaseCreation\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00078}00078\ \textcolor{keyword}{from}\ .features\ \textcolor{keyword}{import}\ DatabaseFeatures\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00079}00079\ \textcolor{keyword}{from}\ .introspection\ \textcolor{keyword}{import}\ DatabaseIntrospection\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00080}00080\ \textcolor{keyword}{from}\ .operations\ \textcolor{keyword}{import}\ DatabaseOperations\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00081}00081\ \textcolor{keyword}{from}\ .schema\ \textcolor{keyword}{import}\ DatabaseSchemaEditor\ \ \textcolor{comment}{\#\ NOQA\ isort:skip}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00082}00082\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00083}00083\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00084}00084\ \textcolor{keyword}{def\ }\_get\_varchar\_column(data):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00085}00085\ \ \ \ \ \textcolor{keywordflow}{if}\ data[\textcolor{stringliteral}{"{}max\_length"{}}]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}varchar"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00087}00087\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}varchar(\%(max\_length)s)"{}}\ \%\ data}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00088}00088\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00090}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{00090}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{DatabaseWrapper}}(\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper}{BaseDatabaseWrapper}}):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00091}00091\ \ \ \ \ vendor\ =\ \textcolor{stringliteral}{"{}postgresql"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00092}00092\ \ \ \ \ display\_name\ =\ \textcolor{stringliteral}{"{}PostgreSQL"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00093}00093\ \ \ \ \ \textcolor{comment}{\#\ This\ dictionary\ maps\ Field\ objects\ to\ their\ associated\ PostgreSQL\ column}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00094}00094\ \ \ \ \ \textcolor{comment}{\#\ types,\ as\ strings.\ Column-\/type\ strings\ can\ contain\ format\ strings;}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00095}00095\ \ \ \ \ \textcolor{comment}{\#\ they'll\ be\ interpolated\ against\ the\ values\ of\ Field.\_\_dict\_\_\ before\ being}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00096}00096\ \ \ \ \ \textcolor{comment}{\#\ output.\ If\ a\ column\ type\ is\ set\ to\ None,\ it\ won't\ be\ included\ in\ the}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00097}00097\ \ \ \ \ \textcolor{comment}{\#\ output.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00098}00098\ \ \ \ \ data\_types\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00099}00099\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}AutoField"{}}:\ \textcolor{stringliteral}{"{}integer"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00100}00100\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BigAutoField"{}}:\ \textcolor{stringliteral}{"{}bigint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BinaryField"{}}:\ \textcolor{stringliteral}{"{}bytea"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00102}00102\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BooleanField"{}}:\ \textcolor{stringliteral}{"{}boolean"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}CharField"{}}:\ \_get\_varchar\_column,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00104}00104\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DateField"{}}:\ \textcolor{stringliteral}{"{}date"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00105}00105\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DateTimeField"{}}:\ \textcolor{stringliteral}{"{}timestamp\ with\ time\ zone"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00106}00106\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DecimalField"{}}:\ \textcolor{stringliteral}{"{}numeric(\%(max\_digits)s,\ \%(decimal\_places)s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00107}00107\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}DurationField"{}}:\ \textcolor{stringliteral}{"{}interval"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00108}00108\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}FileField"{}}:\ \textcolor{stringliteral}{"{}varchar(\%(max\_length)s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}FilePathField"{}}:\ \textcolor{stringliteral}{"{}varchar(\%(max\_length)s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00110}00110\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}FloatField"{}}:\ \textcolor{stringliteral}{"{}double\ precision"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}IntegerField"{}}:\ \textcolor{stringliteral}{"{}integer"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00112}00112\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BigIntegerField"{}}:\ \textcolor{stringliteral}{"{}bigint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00113}00113\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}IPAddressField"{}}:\ \textcolor{stringliteral}{"{}inet"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}GenericIPAddressField"{}}:\ \textcolor{stringliteral}{"{}inet"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}JSONField"{}}:\ \textcolor{stringliteral}{"{}jsonb"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveBigIntegerField"{}}:\ \textcolor{stringliteral}{"{}bigint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveIntegerField"{}}:\ \textcolor{stringliteral}{"{}integer"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00118}00118\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveSmallIntegerField"{}}:\ \textcolor{stringliteral}{"{}smallint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SlugField"{}}:\ \textcolor{stringliteral}{"{}varchar(\%(max\_length)s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00120}00120\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SmallAutoField"{}}:\ \textcolor{stringliteral}{"{}smallint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SmallIntegerField"{}}:\ \textcolor{stringliteral}{"{}smallint"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}TextField"{}}:\ \textcolor{stringliteral}{"{}text"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}TimeField"{}}:\ \textcolor{stringliteral}{"{}time"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00124}00124\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}UUIDField"{}}:\ \textcolor{stringliteral}{"{}uuid"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00125}00125\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00126}00126\ \ \ \ \ data\_type\_check\_constraints\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00127}00127\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveBigIntegerField"{}}:\ \textcolor{stringliteral}{'"{}\%(column)s"{}\ >=\ 0'},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00128}00128\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveIntegerField"{}}:\ \textcolor{stringliteral}{'"{}\%(column)s"{}\ >=\ 0'},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PositiveSmallIntegerField"{}}:\ \textcolor{stringliteral}{'"{}\%(column)s"{}\ >=\ 0'},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00130}00130\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00131}00131\ \ \ \ \ data\_types\_suffix\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}AutoField"{}}:\ \textcolor{stringliteral}{"{}GENERATED\ BY\ DEFAULT\ AS\ IDENTITY"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}BigAutoField"{}}:\ \textcolor{stringliteral}{"{}GENERATED\ BY\ DEFAULT\ AS\ IDENTITY"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}SmallAutoField"{}}:\ \textcolor{stringliteral}{"{}GENERATED\ BY\ DEFAULT\ AS\ IDENTITY"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00135}00135\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00136}00136\ \ \ \ \ operators\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exact"{}}:\ \textcolor{stringliteral}{"{}=\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iexact"{}}:\ \textcolor{stringliteral}{"{}=\ UPPER(\%s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}contains"{}}:\ \textcolor{stringliteral}{"{}LIKE\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}icontains"{}}:\ \textcolor{stringliteral}{"{}LIKE\ UPPER(\%s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}regex"{}}:\ \textcolor{stringliteral}{"{}\string~\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iregex"{}}:\ \textcolor{stringliteral}{"{}\string~*\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}gt"{}}:\ \textcolor{stringliteral}{"{}>\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}gte"{}}:\ \textcolor{stringliteral}{"{}>=\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}lt"{}}:\ \textcolor{stringliteral}{"{}<\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}lte"{}}:\ \textcolor{stringliteral}{"{}<=\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}startswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}endswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}istartswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ UPPER(\%s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iendswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ UPPER(\%s)"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00151}00151\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00153}00153\ \ \ \ \ \textcolor{comment}{\#\ The\ patterns\ below\ are\ used\ to\ generate\ SQL\ pattern\ lookup\ clauses\ when}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00154}00154\ \ \ \ \ \textcolor{comment}{\#\ the\ right-\/hand\ side\ of\ the\ lookup\ isn't\ a\ raw\ string\ (it\ might\ be\ an}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00155}00155\ \ \ \ \ \textcolor{comment}{\#\ expression\ or\ the\ result\ of\ a\ bilateral\ transformation).\ In\ those\ cases,}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00156}00156\ \ \ \ \ \textcolor{comment}{\#\ special\ characters\ for\ LIKE\ operators\ (e.g.\ \(\backslash\),\ *,\ \_)\ should\ be\ escaped\ on}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00157}00157\ \ \ \ \ \textcolor{comment}{\#\ database\ side.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00158}00158\ \ \ \ \ \textcolor{comment}{\#}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00159}00159\ \ \ \ \ \textcolor{comment}{\#\ Note:\ we\ use\ str.format()\ here\ for\ readability\ as\ '\%'\ is\ used\ as\ a}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00160}00160\ \ \ \ \ \textcolor{comment}{\#\ wildcard\ for\ the\ LIKE\ operator.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00161}00161\ \ \ \ \ pattern\_esc\ =\ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00162}00162\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{r"{}REPLACE(REPLACE(REPLACE(\{\},\ E'\(\backslash\)\(\backslash\)',\ E'\(\backslash\)\(\backslash\)\(\backslash\)\(\backslash\)'),\ E'\%\%',\ E'\(\backslash\)\(\backslash\)\%\%'),\ E'\_',\ E'\(\backslash\)\(\backslash\)\_')"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00163}00163\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00164}00164\ \ \ \ \ pattern\_ops\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00165}00165\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}contains"{}}:\ \textcolor{stringliteral}{"{}LIKE\ '\%\%'\ ||\ \{\}\ ||\ '\%\%'"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00166}00166\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}icontains"{}}:\ \textcolor{stringliteral}{"{}LIKE\ '\%\%'\ ||\ UPPER(\{\})\ ||\ '\%\%'"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}startswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ \{\}\ ||\ '\%\%'"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00168}00168\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}istartswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ UPPER(\{\})\ ||\ '\%\%'"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}endswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ '\%\%'\ ||\ \{\}"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}iendswith"{}}:\ \textcolor{stringliteral}{"{}LIKE\ '\%\%'\ ||\ UPPER(\{\})"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00171}00171\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00172}00172\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00173}00173\ \ \ \ \ Database\ =\ Database}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00174}00174\ \ \ \ \ SchemaEditorClass\ =\ DatabaseSchemaEditor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00175}00175\ \ \ \ \ \textcolor{comment}{\#\ Classes\ instantiated\ in\ \_\_init\_\_().}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00176}00176\ \ \ \ \ client\_class\ =\ DatabaseClient}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00177}00177\ \ \ \ \ creation\_class\ =\ DatabaseCreation}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00178}00178\ \ \ \ \ features\_class\ =\ DatabaseFeatures}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00179}00179\ \ \ \ \ introspection\_class\ =\ DatabaseIntrospection}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00180}00180\ \ \ \ \ ops\_class\ =\ DatabaseOperations}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00181}00181\ \ \ \ \ \textcolor{comment}{\#\ PostgreSQL\ backend-\/specific\ attributes.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00182}00182\ \ \ \ \ \_named\_cursor\_idx\ =\ 0}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00183}00183\ \ \ \ \ \_connection\_pools\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00185}00185\ \ \ \ \ \textcolor{preprocessor}{@property}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00186}00186\ \ \ \ \ \textcolor{keyword}{def\ }pool(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ pool\_options\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}[\textcolor{stringliteral}{"{}OPTIONS"{}}].get(\textcolor{stringliteral}{"{}pool"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}}\ ==\ NO\_DB\_ALIAS\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ pool\_options:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00190}00190\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}}\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5c232e63b43abc9302e80a950f42ace4}{\_connection\_pools}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00192}00192\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}.get(\textcolor{stringliteral}{"{}CONN\_MAX\_AGE"{}},\ 0)\ !=\ 0:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00193}00193\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00194}00194\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Pooling\ doesn't\ support\ persistent\ connections."{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ default\ options.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pool\_options\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ pool\_options\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{from}\ psycopg\_pool\ \textcolor{keyword}{import}\ ConnectionPool}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ImportError\ \textcolor{keyword}{as}\ err:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Error\ loading\ psycopg\_pool\ module.\(\backslash\)nDid\ you\ install\ psycopg[pool]?"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )\ \textcolor{keyword}{from}\ err}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00206}00206\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \ \ \ \ connect\_kwargs\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a2bf47c4de591ae4ce72e01f54ef903c3}{get\_connection\_params}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00208}00208\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ we\ run\ in\ autocommit,\ Django\ properly\ sets\ it\ later\ on.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \ \ \ \ connect\_kwargs[\textcolor{stringliteral}{"{}autocommit"{}}]\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \ \ \ \ enable\_checks\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}[\textcolor{stringliteral}{"{}CONN\_HEALTH\_CHECKS"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ pool\ =\ ConnectionPool(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ kwargs=connect\_kwargs,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ open=\textcolor{keyword}{False},\ \ \textcolor{comment}{\#\ Do\ not\ open\ the\ pool\ during\ startup.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ configure=self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a7c149c8cbf9d794a9d9bef8a8ca35b5e}{\_configure\_connection}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ check=ConnectionPool.check\_connection\ \textcolor{keywordflow}{if}\ enable\_checks\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00216}00216\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **pool\_options,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ setdefault()\ ensures\ that\ multiple\ threads\ don't\ set\ this\ in}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ parallel.\ Since\ we\ do\ not\ open\ the\ pool\ during\ it's\ init\ above,}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ this\ means\ that\ at\ worst\ during\ startup\ multiple\ threads\ generate}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ pool\ objects\ and\ the\ first\ to\ set\ it\ wins.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5c232e63b43abc9302e80a950f42ace4}{\_connection\_pools}}.setdefault(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}},\ pool)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00223}00223\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5c232e63b43abc9302e80a950f42ace4}{\_connection\_pools}}[self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00225}00225\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00226}00226\ \ \ \ \ \textcolor{keyword}{def\ }close\_pool(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a01214a9b91408274fbc34cb062baf2bc}{close}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \ \ \ \ del\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5c232e63b43abc9302e80a950f42ace4}{\_connection\_pools}}[self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00230}00230\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00231}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a1b60d18f09a6e903641e5af2334ab94f}{00231}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a1b60d18f09a6e903641e5af2334ab94f}{get\_database\_version}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00233}00233\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ a\ tuple\ of\ the\ database's\ version.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00234}00234\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ E.g.\ for\ pg\_version\ 120004,\ return\ (12,\ 4).}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00235}00235\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00236}00236\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ divmod(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a047671571505a570ddb9ab952d9b1997}{pg\_version}},\ 10000)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00237}00237\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00238}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a2bcb61671245c25ceaff57cec68185e0}{00238}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a2bcb61671245c25ceaff57cec68185e0}{get\_connection\_params}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ settings\_dict\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ None\ may\ be\ used\ to\ connect\ to\ the\ default\ 'postgres'\ db}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]\ ==\ \textcolor{stringliteral}{"{}"{}}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ settings\_dict[\textcolor{stringliteral}{"{}OPTIONS"{}}].get(\textcolor{stringliteral}{"{}service"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}settings.DATABASES\ is\ improperly\ configured.\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Please\ supply\ the\ NAME\ or\ OPTIONS['service']\ value."{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]\ \textcolor{keywordflow}{or}\ \textcolor{stringliteral}{"{}"{}})\ >\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_af8dc879cdb72396497dd6d62e5c42a94}{ops}}.max\_name\_length():}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}The\ database\ name\ '\%s'\ (\%d\ characters)\ is\ longer\ than\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}PostgreSQL's\ limit\ of\ \%d\ characters.\ Supply\ a\ shorter\ NAME\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}in\ settings.DATABASES."{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00251}00251\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}],}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ len(settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]),}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_af8dc879cdb72396497dd6d62e5c42a94}{ops}}.max\_name\_length(),}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params\ =\ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}dbname"{}}:\ settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}],}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **settings\_dict[\textcolor{stringliteral}{"{}OPTIONS"{}}],}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00262}00262\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00263}00263\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Connect\ to\ the\ default\ 'postgres'\ db.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \ \ \ \ settings\_dict[\textcolor{stringliteral}{"{}OPTIONS"{}}].pop(\textcolor{stringliteral}{"{}service"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00265}00265\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params\ =\ \{\textcolor{stringliteral}{"{}dbname"{}}:\ \textcolor{stringliteral}{"{}postgres"{}},\ **settings\_dict[\textcolor{stringliteral}{"{}OPTIONS"{}}]\}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00266}00266\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00267}00267\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params\ =\ \{**settings\_dict[\textcolor{stringliteral}{"{}OPTIONS"{}}]\}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00268}00268\ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}client\_encoding"{}}]\ =\ \textcolor{stringliteral}{"{}UTF8"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00269}00269\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00270}00270\ \ \ \ \ \ \ \ \ conn\_params.pop(\textcolor{stringliteral}{"{}assume\_role"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00271}00271\ \ \ \ \ \ \ \ \ conn\_params.pop(\textcolor{stringliteral}{"{}isolation\_level"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00272}00272\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ pool\_options\ =\ conn\_params.pop(\textcolor{stringliteral}{"{}pool"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ pool\_options\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(\textcolor{stringliteral}{"{}Database\ pooling\ requires\ psycopg\ >=\ 3"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00277}00277\ \ \ \ \ \ \ \ \ server\_side\_binding\ =\ conn\_params.pop(\textcolor{stringliteral}{"{}server\_side\_binding"{}},\ \textcolor{keywordtype}{None})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00278}00278\ \ \ \ \ \ \ \ \ conn\_params.setdefault(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00279}00279\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}cursor\_factory"{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00280}00280\ \ \ \ \ \ \ \ \ \ \ \ \ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00281}00281\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ServerBindingCursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3\ \textcolor{keywordflow}{and}\ server\_side\_binding\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00283}00283\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}\ Cursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ \ \ \ \ ),}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00285}00285\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}USER"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00287}00287\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}user"{}}]\ =\ settings\_dict[\textcolor{stringliteral}{"{}USER"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}PASSWORD"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00289}00289\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}password"{}}]\ =\ settings\_dict[\textcolor{stringliteral}{"{}PASSWORD"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}HOST"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00291}00291\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}host"{}}]\ =\ settings\_dict[\textcolor{stringliteral}{"{}HOST"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ settings\_dict[\textcolor{stringliteral}{"{}PORT"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00293}00293\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}port"{}}]\ =\ settings\_dict[\textcolor{stringliteral}{"{}PORT"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00295}00295\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}context"{}}]\ =\ get\_adapters\_template(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ settings.USE\_TZ,\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{timezone}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00297}00297\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00298}00298\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Disable\ prepared\ statements\ by\ default\ to\ keep\ connection\ poolers}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00299}00299\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ working.\ Can\ be\ reenabled\ via\ OPTIONS\ in\ the\ settings\ dict.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00300}00300\ \ \ \ \ \ \ \ \ \ \ \ \ conn\_params[\textcolor{stringliteral}{"{}prepare\_threshold"{}}]\ =\ conn\_params.pop(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00301}00301\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}prepare\_threshold"{}},\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00302}00302\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00303}00303\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ conn\_params}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00304}00304\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00305}00305\ \ \ \ \ \textcolor{preprocessor}{@async\_unsafe}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00306}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a36725c1cd739f8aeb3e26cfd5ce7f574}{00306}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a36725c1cd739f8aeb3e26cfd5ce7f574}{get\_new\_connection}}(self,\ conn\_params):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ self.isolation\_level\ must\ be\ set:}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ after\ connecting\ to\ the\ database\ in\ order\ to\ obtain\ the\ database's}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00309}00309\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ default\ when\ no\ value\ is\ explicitly\ specified\ in\ options.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00310}00310\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ -\/\ before\ calling\ \_set\_autocommit()\ because\ if\ autocommit\ is\ on,\ that}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \ \ will\ set\ connection.isolation\_level\ to\ ISOLATION\_LEVEL\_AUTOCOMMIT.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00312}00312\ \ \ \ \ \ \ \ \ options\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}[\textcolor{stringliteral}{"{}OPTIONS"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ set\_isolation\_level\ =\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00314}00314\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00315}00315\ \ \ \ \ \ \ \ \ \ \ \ \ isolation\_level\_value\ =\ options[\textcolor{stringliteral}{"{}isolation\_level"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ KeyError:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_af06a1524ada18bde50d8fe58b6b7e025}{isolation\_level}}\ =\ IsolationLevel.READ\_COMMITTED}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ isolation\ level\ to\ the\ value\ from\ OPTIONS.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00321}00321\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_af06a1524ada18bde50d8fe58b6b7e025}{isolation\_level}}\ =\ \doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1psycopg__any_1_1_isolation_level}{IsolationLevel}}(isolation\_level\_value)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00322}00322\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ set\_isolation\_level\ =\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ ValueError:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00324}00324\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classdjango_1_1core_1_1exceptions_1_1_improperly_configured}{ImproperlyConfigured}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}Invalid\ transaction\ isolation\ level\ \{isolation\_level\_value\}\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00326}00326\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ f\textcolor{stringliteral}{"{}specified.\ Use\ one\ of\ the\ psycopg.IsolationLevel\ values."{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ nothing\ else\ has\ opened\ the\ pool,\ open\ it\ now.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}.open()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}.getconn()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ connection\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a6ea3c74998015db5cdc13b54bf60b96f}{Database}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a7b64171260c3bf790ed1f563fe48ec35}{connect}}(**conn\_params)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ set\_isolation\_level:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ connection.isolation\_level\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_af06a1524ada18bde50d8fe58b6b7e025}{isolation\_level}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Register\ dummy\ loads()\ to\ avoid\ a\ round\ trip\ from\ psycopg2's}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ decode\ to\ json.dumps()\ to\ json.loads(),\ when\ using\ a\ custom}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ decoder\ in\ JSONField.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ psycopg2.extras.register\_default\_jsonb(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn\_or\_curs=connection,\ loads=\textcolor{keyword}{lambda}\ x:\ x}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ connection}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00344}00344\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00345}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5e128f3e67017e5ac3bfd1b646557317}{00345}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a5e128f3e67017e5ac3bfd1b646557317}{ensure\_timezone}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Close\ the\ pool\ so\ new\ connections\ pick\ up\ the\ correct\ timezone.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a28ddd0f28ea9f57ce47ce8f09f493960}{close\_pool}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a9d9b3c04377a06a47c1f982b711521d0}{\_configure\_timezone}}(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00351}00351\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00352}00352\ \ \ \ \ \textcolor{keyword}{def\ }\_configure\_timezone(self,\ connection):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ conn\_timezone\_name\ =\ connection.info.parameter\_status(\textcolor{stringliteral}{"{}TimeZone"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ timezone\_name\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a9822a573ff4d3c576b91615db004f77f}{timezone\_name}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ timezone\_name\ \textcolor{keywordflow}{and}\ conn\_timezone\_name\ !=\ timezone\_name:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.cursor()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_af8dc879cdb72396497dd6d62e5c42a94}{ops}}.set\_time\_zone\_sql(),\ [timezone\_name])}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00360}00360\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00361}00361\ \ \ \ \ \textcolor{keyword}{def\ }\_configure\_role(self,\ connection):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ new\_role\ :=\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}[\textcolor{stringliteral}{"{}OPTIONS"{}}].get(\textcolor{stringliteral}{"{}assume\_role"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ connection.cursor()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ sql\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_af8dc879cdb72396497dd6d62e5c42a94}{ops}}.compose\_sql(\textcolor{stringliteral}{"{}SET\ ROLE\ \%s"{}},\ [new\_role])}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(sql)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00368}00368\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00369}00369\ \ \ \ \ \textcolor{keyword}{def\ }\_configure\_connection(self,\ connection):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ This\ function\ is\ called\ from\ init\_connection\_state\ and\ from\ the}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ psycopg\ pool\ itself\ after\ a\ connection\ is\ opened.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00372}00372\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Commit\ after\ setting\ the\ time\ zone.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ commit\_tz\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a9d9b3c04377a06a47c1f982b711521d0}{\_configure\_timezone}}(connection)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Set\ the\ role\ on\ the\ connection.\ This\ is\ useful\ if\ the\ credential\ used}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ to\ login\ is\ not\ the\ same\ as\ the\ role\ that\ owns\ database\ resources.\ As}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ can\ be\ the\ case\ when\ using\ temporary\ or\ ephemeral\ credentials.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ commit\_role\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_acf5726843aea87ff37d05a1f48a804d5}{\_configure\_role}}(connection)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00379}00379\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ commit\_role\ \textcolor{keywordflow}{or}\ commit\_tz}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00381}00381\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00382}00382\ \ \ \ \ \textcolor{keyword}{def\ }\_close(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ \`{}wrap\_database\_errors`\ only\ works\ for\ \`{}putconn`\ as\ long\ as\ there}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ is\ no\ \`{}reset`\ function\ set\ in\ the\ pool\ because\ it\ is\ deferred}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ into\ a\ thread\ and\ not\ directly\ executed.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_afc9e378abbca4dc10209a4fe33fa6be8}{wrap\_database\_errors}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Ensure\ the\ correct\ pool\ is\ returned.\ This\ is\ a\ workaround}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ tests\ so\ a\ pool\ can\ be\ changed\ on\ setting\ changes}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ (e.g.\ USE\_TZ,\ TIME\_ZONE).}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\_pool.putconn(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Connection\ can\ no\ longer\ be\ used.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00394}00394\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00396}00396\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a01214a9b91408274fbc34cb062baf2bc}{close}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00397}00397\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00398}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a0f6575b463895b89bb6fc158beacb3cd}{00398}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a0f6575b463895b89bb6fc158beacb3cd}{init\_connection\_state}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00399}00399\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a0f6575b463895b89bb6fc158beacb3cd}{init\_connection\_state}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00400}00400\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00401}00401\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00402}00402\ \ \ \ \ \ \ \ \ \ \ \ \ commit\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a7c149c8cbf9d794a9d9bef8a8ca35b5e}{\_configure\_connection}}(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00403}00403\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00404}00404\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ commit\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a14ba5f293351b1dddd42f0d5dea1b1bb}{get\_autocommit}}():}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00405}00405\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a27411d5fdc6c7490a11324a33c83df2d}{commit}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00406}00406\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00407}00407\ \ \ \ \ \textcolor{preprocessor}{@async\_unsafe}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00408}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a0097c2f901cc5ac98af1b51b05eafec1}{00408}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a0097c2f901cc5ac98af1b51b05eafec1}{create\_cursor}}(self,\ name=None):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00409}00409\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ name:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00410}00410\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3\ \textcolor{keywordflow}{and}\ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00411}00411\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}}[\textcolor{stringliteral}{"{}OPTIONS"{}}].get(\textcolor{stringliteral}{"{}server\_side\_binding"{}})\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00412}00412\ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00413}00413\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ psycopg\ >=\ 3\ forces\ the\ usage\ of\ server-\/side\ bindings\ for}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ named\ cursors\ so\ a\ specialized\ class\ that\ implements}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00415}00415\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ server-\/side\ cursors\ while\ performing\ client-\/side\ bindings}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ must\ be\ used\ if\ \`{}server\_side\_binding`\ is\ disabled\ (default).}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00417}00417\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor\ =\ \doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_server_side_cursor}{ServerSideCursor}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00418}00418\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name=name,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00420}00420\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ scrollable=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ withhold=self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.autocommit,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ In\ autocommit\ mode,\ the\ cursor\ will\ be\ used\ outside\ of\ a}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ transaction,\ hence\ use\ a\ holdable\ cursor.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a36460fef236d97a41d6ed05f035509f8}{cursor}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name,\ scrollable=\textcolor{keyword}{False},\ withhold=self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.autocommit}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ cursor\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a36460fef236d97a41d6ed05f035509f8}{cursor}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00431}00431\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Register\ the\ cursor\ timezone\ only\ if\ the\ connection\ disagrees,\ to}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00434}00434\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ avoid\ copying\ the\ adapter\ map.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \ \ \ \ tzloader\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.adapters.get\_loader(TIMESTAMPTZ\_OID,\ Format.TEXT)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{timezone}}\ !=\ tzloader.timezone:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ register\_tzloader(self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{timezone}},\ cursor)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00439}00439\ \ \ \ \ \ \ \ \ \ \ \ \ cursor.tzinfo\_factory\ =\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_ab16fd9dabeb7d56eced062b461fb902d}{tzinfo\_factory}}\ \textcolor{keywordflow}{if}\ settings.USE\_TZ\ \textcolor{keywordflow}{else}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00440}00440\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ cursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00441}00441\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00442}00442\ \ \ \ \ \textcolor{keyword}{def\ }tzinfo\_factory(self,\ offset):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00443}00443\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper}{timezone}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00444}00444\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00445}00445\ \ \ \ \ \textcolor{preprocessor}{@async\_unsafe}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00446}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a6e39b30795df495f7813a3d4186b6a79}{00446}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a6e39b30795df495f7813a3d4186b6a79}{chunked\_cursor}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00447}00447\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_af69202a7c454f332f3145b9d874b89d7}{\_named\_cursor\_idx}}\ +=\ 1}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00448}00448\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Get\ the\ current\ async\ task}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00449}00449\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ right\ now\ this\ is\ behind\ @async\_unsafe,\ so\ this\ is}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00450}00450\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ unreachable,\ but\ in\ future\ we'll\ start\ loosening\ this\ restriction.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00451}00451\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ For\ now,\ it's\ here\ so\ that\ every\ use\ of\ "{}threading"{}\ is}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00452}00452\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ also\ async-\/compatible.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00453}00453\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00454}00454\ \ \ \ \ \ \ \ \ \ \ \ \ current\_task\ =\ asyncio.current\_task()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00455}00455\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ RuntimeError:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00456}00456\ \ \ \ \ \ \ \ \ \ \ \ \ current\_task\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00457}00457\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Current\ task\ can\ be\ none\ even\ if\ the\ current\_task\ call\ didn't\ error}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00458}00458\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ current\_task:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00459}00459\ \ \ \ \ \ \ \ \ \ \ \ \ task\_ident\ =\ str(id(current\_task))}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00460}00460\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00461}00461\ \ \ \ \ \ \ \ \ \ \ \ \ task\_ident\ =\ \textcolor{stringliteral}{"{}sync"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00462}00462\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ that\ and\ the\ thread\ ident\ to\ get\ a\ unique\ name}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00463}00463\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a4ab6e7f33d17ad7228f40516ace60c5f}{\_cursor}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00464}00464\ \ \ \ \ \ \ \ \ \ \ \ \ name=\textcolor{stringliteral}{"{}\_django\_curs\_\%d\_\%s\_\%d"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00465}00465\ \ \ \ \ \ \ \ \ \ \ \ \ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00466}00466\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Avoid\ reusing\ name\ in\ other\ threads\ /\ tasks}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00467}00467\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ threading.current\_thread().ident,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00468}00468\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ task\_ident,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00469}00469\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_af69202a7c454f332f3145b9d874b89d7}{\_named\_cursor\_idx}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00470}00470\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00471}00471\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00472}00472\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00473}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_aff8db90c8513b85fafbdb91aa0817353}{00473}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_aff8db90c8513b85fafbdb91aa0817353}{\_set\_autocommit}}(self,\ autocommit):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00474}00474\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_afc9e378abbca4dc10209a4fe33fa6be8}{wrap\_database\_errors}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00475}00475\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.autocommit\ =\ autocommit}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00476}00476\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00477}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_ac656b7a0cfc42836aa4e196a53616c41}{00477}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_ac656b7a0cfc42836aa4e196a53616c41}{check\_constraints}}(self,\ table\_names=None):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00478}00478\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00479}00479\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Check\ constraints\ by\ setting\ them\ to\ immediate.\ Return\ them\ to\ deferred}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00480}00480\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ afterward.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00481}00481\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00482}00482\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a36460fef236d97a41d6ed05f035509f8}{cursor}}()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00483}00483\ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(\textcolor{stringliteral}{"{}SET\ CONSTRAINTS\ ALL\ IMMEDIATE"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00484}00484\ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(\textcolor{stringliteral}{"{}SET\ CONSTRAINTS\ ALL\ DEFERRED"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00485}00485\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00486}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a39631e74b86b70b2a44ad8fe633bc28b}{00486}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a39631e74b86b70b2a44ad8fe633bc28b}{is\_usable}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00487}00487\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00488}00488\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00489}00489\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00490}00490\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Use\ a\ psycopg\ cursor\ directly,\ bypassing\ Django's\ utilities.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00491}00491\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a36460fef236d97a41d6ed05f035509f8}{cursor}}()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00492}00492\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cursor.execute(\textcolor{stringliteral}{"{}SELECT\ 1"{}})}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00493}00493\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Database.Error:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00494}00494\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00495}00495\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00496}00496\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00497}00497\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00498}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a189105a2e8918059bba4af0ef2f66b42}{00498}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a189105a2e8918059bba4af0ef2f66b42}{close\_if\_health\_check\_failed}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00499}00499\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a393f30d4a4e155dbf72b433c4c6d2664}{pool}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00500}00500\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ pool\ only\ returns\ healthy\ connections.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00501}00501\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00502}00502\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a189105a2e8918059bba4af0ef2f66b42}{close\_if\_health\_check\_failed}}()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00503}00503\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00504}00504\ \ \ \ \ \textcolor{preprocessor}{@contextmanager}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00505}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a3642495b921e37ea64fdd8d12342c076}{00505}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a3642495b921e37ea64fdd8d12342c076}{\_nodb\_cursor}}(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00506}00506\ \ \ \ \ \ \ \ \ cursor\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00507}00507\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00508}00508\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ super().\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_a3642495b921e37ea64fdd8d12342c076}{\_nodb\_cursor}}()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00509}00509\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ cursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00510}00510\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ (Database.DatabaseError,\ WrappedDatabaseError):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00511}00511\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ cursor\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00512}00512\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00513}00513\ \ \ \ \ \ \ \ \ \ \ \ \ warnings.warn(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00514}00514\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Normally\ Django\ will\ use\ a\ connection\ to\ the\ 'postgres'\ database\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00515}00515\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}to\ avoid\ running\ initialization\ queries\ against\ the\ production\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00516}00516\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}database\ when\ it's\ not\ needed\ (for\ example,\ when\ running\ tests).\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00517}00517\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Django\ was\ unable\ to\ create\ a\ connection\ to\ the\ 'postgres'\ database\ "{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00518}00518\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}and\ will\ use\ the\ first\ PostgreSQL\ database\ instead."{}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00519}00519\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ RuntimeWarning,}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00520}00520\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00521}00521\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ connection\ \textcolor{keywordflow}{in}\ connections.all():}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00522}00522\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00523}00523\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ connection.vendor\ ==\ \textcolor{stringliteral}{"{}postgresql"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00524}00524\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ connection.settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}]\ !=\ \textcolor{stringliteral}{"{}postgres"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00525}00525\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00526}00526\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn\ =\ self.\_\_class\_\_(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00527}00527\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00528}00528\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ **self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a413cffe92c13dce1ca6da7de9c36fbba}{settings\_dict}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00529}00529\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}NAME"{}}:\ connection.settings\_dict[\textcolor{stringliteral}{"{}NAME"{}}],}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00530}00530\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00531}00531\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ alias=self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a41b41f8d147807a8ffd05e50f27da7c9}{alias}},}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00532}00532\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00533}00533\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00534}00534\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ conn.cursor()\ \textcolor{keyword}{as}\ cursor:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00535}00535\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ cursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00536}00536\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00537}00537\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ conn.close()}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00538}00538\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{break}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00539}00539\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00540}00540\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00541}00541\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00542}00542\ \ \ \ \ \textcolor{preprocessor}{@cached\_property}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00543}00543\ \ \ \ \ \textcolor{keyword}{def\ }pg\_version(self):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00544}00544\ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a605fd92d7af39b1b987426a269121b0c}{temporary\_connection}}():}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00545}00545\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1base_1_1base_1_1_base_database_wrapper_a0361e6b4d512d77d4ba3fbfaddb4de2e}{connection}}.info.server\_version}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00546}00546\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00547}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_ae0d1940e907f36fec7b657522514bc8f}{00547}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_database_wrapper_ae0d1940e907f36fec7b657522514bc8f}{make\_debug\_cursor}}(self,\ cursor):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00548}00548\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_debug_wrapper}{CursorDebugWrapper}}(cursor,\ self)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00549}00549\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00550}00550\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00551}00551\ \textcolor{keywordflow}{if}\ is\_psycopg3:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00552}00552\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00553}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_mixin}{00553}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_mixin}{CursorMixin}}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00554}00554\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00555}00555\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ subclass\ of\ psycopg\ cursor\ implementing\ callproc.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00556}00556\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00557}00557\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00558}00558\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }callproc(self,\ name,\ args=None):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00559}00559\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ isinstance(name,\ sql.Identifier):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00560}00560\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ name\ =\ sql.Identifier(name)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00561}00561\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00562}00562\ \ \ \ \ \ \ \ \ \ \ \ \ qparts\ =\ [sql.SQL(\textcolor{stringliteral}{"{}SELECT\ *\ FROM\ "{}}),\ name,\ sql.SQL(\textcolor{stringliteral}{"{}("{}})]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00563}00563\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ args:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00564}00564\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ item\ \textcolor{keywordflow}{in}\ args:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00565}00565\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ qparts.append(sql.Literal(item))}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00566}00566\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ qparts.append(sql.SQL(\textcolor{stringliteral}{"{},"{}}))}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00567}00567\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ del\ qparts[-\/1]}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00568}00568\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00569}00569\ \ \ \ \ \ \ \ \ \ \ \ \ qparts.append(sql.SQL(\textcolor{stringliteral}{"{})"{}}))}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00570}00570\ \ \ \ \ \ \ \ \ \ \ \ \ stmt\ =\ sql.Composed(qparts)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00571}00571\ \ \ \ \ \ \ \ \ \ \ \ \ self.execute(stmt)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00572}00572\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ args}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00573}00573\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00574}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_server_binding_cursor}{00574}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_server_binding_cursor}{ServerBindingCursor}}(\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_mixin}{CursorMixin}},\ Database.Cursor):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00575}00575\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00576}00576\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00577}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor}{00577}}\ \ \ \ \ \textcolor{keyword}{class\ }Cursor(CursorMixin,\ Database.ClientCursor):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00578}00578\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00579}00579\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00580}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_server_side_cursor}{00580}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_server_side_cursor}{ServerSideCursor}}(}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00581}00581\ \ \ \ \ \ \ \ \ CursorMixin,\ Database.client\_cursor.ClientCursorMixin,\ Database.ServerCursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00582}00582\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00583}00583\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00584}00584\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ psycopg\ >=\ 3\ forces\ the\ usage\ of\ server-\/side\ bindings\ when\ using\ named}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00585}00585\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ cursors\ but\ the\ ORM\ doesn't\ yet\ support\ the\ systematic\ generation\ of}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00586}00586\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ prepareable\ SQL\ (\#20516).}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00587}00587\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00588}00588\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ClientCursorMixin\ forces\ the\ usage\ of\ client-\/side\ bindings\ while}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00589}00589\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ ServerCursor\ implements\ the\ logic\ required\ to\ declare\ and\ scroll}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00590}00590\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ through\ named\ cursors.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00591}00591\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00592}00592\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Mixing\ ClientCursorMixin\ in\ wouldn't\ be\ necessary\ if\ Cursor\ allowed\ to}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00593}00593\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ specify\ how\ parameters\ should\ be\ bound\ instead,\ which\ ServerCursor}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00594}00594\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ would\ inherit,\ but\ that's\ not\ the\ case.}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00595}00595\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00596}00596\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00597}\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_debug_wrapper}{00597}}\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_debug_wrapper}{CursorDebugWrapper}}(BaseCursorDebugWrapper):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00598}00598\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }copy(self,\ statement):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00599}00599\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.debug\_sql(statement):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00600}00600\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.cursor.copy(statement)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00601}00601\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00602}00602\ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00603}00603\ \ \ \ \ Cursor\ =\ psycopg2.extensions.cursor}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00604}00604\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00605}00605\ \ \ \ \ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classdjango_1_1db_1_1backends_1_1postgresql_1_1base_1_1_cursor_debug_wrapper}{CursorDebugWrapper}}(BaseCursorDebugWrapper):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00606}00606\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }copy\_expert(self,\ sql,\ file,\ *args):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00607}00607\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.debug\_sql(sql):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00608}00608\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.cursor.copy\_expert(sql,\ file,\ *args)}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00609}00609\ }
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00610}00610\ \ \ \ \ \ \ \ \ \textcolor{keyword}{def\ }copy\_to(self,\ file,\ table,\ *args,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00611}00611\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{with}\ self.debug\_sql(sql=\textcolor{stringliteral}{"{}COPY\ \%s\ TO\ STDOUT"{}}\ \%\ table):}
+\DoxyCodeLine{\Hypertarget{django_2db_2backends_2postgresql_2base_8py_source_l00612}00612\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ self.cursor.copy\_to(file,\ table,\ *args,\ **kwargs)}
+
+\end{DoxyCode}

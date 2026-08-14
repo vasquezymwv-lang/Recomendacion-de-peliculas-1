@@ -1,0 +1,402 @@
+\doxysection{logging.\+py}
+\hypertarget{pip_2__internal_2utils_2logging_8py_source}{}\label{pip_2__internal_2utils_2logging_8py_source}\index{venv/lib/python3.13/site-\/packages/pip/\_internal/utils/logging.py@{venv/lib/python3.13/site-\/packages/pip/\_internal/utils/logging.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00001}00001\ \textcolor{keyword}{from}\ \_\_future\_\_\ \textcolor{keyword}{import}\ annotations}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00002}00002\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00003}00003\ \textcolor{keyword}{import}\ contextlib}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00004}00004\ \textcolor{keyword}{import}\ errno}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00005}00005\ \textcolor{keyword}{import}\ logging}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00006}00006\ \textcolor{keyword}{import}\ \doxymbox{\hyperlink{namespacelogging_1_1handlers}{logging.handlers}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00007}00007\ \textcolor{keyword}{import}\ os}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00008}00008\ \textcolor{keyword}{import}\ sys}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00009}00009\ \textcolor{keyword}{import}\ threading}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00010}00010\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacecollections_1_1abc}{collections.abc}}\ \textcolor{keyword}{import}\ Generator}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00011}00011\ \textcolor{keyword}{from}\ dataclasses\ \textcolor{keyword}{import}\ dataclass}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00012}00012\ \textcolor{keyword}{from}\ io\ \textcolor{keyword}{import}\ StringIO,\ TextIOWrapper}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00013}00013\ \textcolor{keyword}{from}\ logging\ \textcolor{keyword}{import}\ Filter}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00014}00014\ \textcolor{keyword}{from}\ typing\ \textcolor{keyword}{import}\ Any,\ ClassVar}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00015}00015\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00016}00016\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich_1_1console}{pip.\_vendor.rich.console}}\ \textcolor{keyword}{import}\ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00017}00017\ \ \ \ \ Console,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00018}00018\ \ \ \ \ ConsoleOptions,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00019}00019\ \ \ \ \ ConsoleRenderable,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00020}00020\ \ \ \ \ RenderableType,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00021}00021\ \ \ \ \ RenderResult,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00022}00022\ \ \ \ \ RichCast,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00023}00023\ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich_1_1highlighter}{pip.\_vendor.rich.highlighter}}\ \textcolor{keyword}{import}\ NullHighlighter}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich_1_1logging}{pip.\_vendor.rich.logging}}\ \textcolor{keyword}{import}\ RichHandler}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich_1_1segment}{pip.\_vendor.rich.segment}}\ \textcolor{keyword}{import}\ Segment}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__vendor_1_1rich_1_1style}{pip.\_vendor.rich.style}}\ \textcolor{keyword}{import}\ Style}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00028}00028\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1__log}{pip.\_internal.utils.\_log}}\ \textcolor{keyword}{import}\ VERBOSE,\ getLogger}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00030}00030\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1compat}{pip.\_internal.utils.compat}}\ \textcolor{keyword}{import}\ WINDOWS}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00031}00031\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1deprecation}{pip.\_internal.utils.deprecation}}\ \textcolor{keyword}{import}\ DEPRECATION\_MSG\_PREFIX}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00032}00032\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacepip_1_1__internal_1_1utils_1_1misc}{pip.\_internal.utils.misc}}\ \textcolor{keyword}{import}\ StreamWrapper,\ ensure\_dir}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00034}00034\ \_log\_state\ =\ threading.local()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00035}00035\ \_stdout\_console\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00036}00036\ \_stderr\_console\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00037}00037\ subprocess\_logger\ =\ getLogger(\textcolor{stringliteral}{"{}pip.subprocessor"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00038}00038\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00039}00039\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00040}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_broken_stdout_logging_error}{00040}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_broken_stdout_logging_error}{BrokenStdoutLoggingError}}(Exception):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00041}00041\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ Raised\ if\ BrokenPipeError\ occurs\ for\ the\ stdout\ stream\ while\ logging.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00044}00044\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00045}00045\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00046}00046\ \textcolor{keyword}{def\ }\_is\_broken\_pipe\_error(exc\_class:\ type[BaseException],\ exc:\ BaseException)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00047}00047\ \ \ \ \ \textcolor{keywordflow}{if}\ exc\_class\ \textcolor{keywordflow}{is}\ BrokenPipeError:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00049}00049\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00050}00050\ \ \ \ \ \textcolor{comment}{\#\ On\ Windows,\ a\ broken\ pipe\ can\ show\ up\ as\ EINVAL\ rather\ than\ EPIPE:}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00051}00051\ \ \ \ \ \textcolor{comment}{\#\ https://bugs.python.org/issue19612}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00052}00052\ \ \ \ \ \textcolor{comment}{\#\ https://bugs.python.org/issue30418}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00053}00053\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ WINDOWS:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00054}00054\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00055}00055\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00056}00056\ \ \ \ \ \textcolor{keywordflow}{return}\ isinstance(exc,\ OSError)\ \textcolor{keywordflow}{and}\ exc.errno\ \textcolor{keywordflow}{in}\ (errno.EINVAL,\ errno.EPIPE)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00057}00057\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00058}00058\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00059}00059\ \textcolor{preprocessor}{@contextlib.contextmanager}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00060}00060\ \textcolor{keyword}{def\ }capture\_logging()\ -\/>\ Generator[StringIO,\ None,\ None]:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00061}00061\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Capture\ all\ pip\ logs\ in\ a\ buffer\ temporarily."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00062}00062\ \ \ \ \ \textcolor{comment}{\#\ Patching\ sys.std(out|err)\ directly\ is\ not\ viable\ as\ the\ caller}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00063}00063\ \ \ \ \ \textcolor{comment}{\#\ may\ want\ to\ emit\ non-\/logging\ output\ (e.g.\ a\ rich\ spinner).\ To}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00064}00064\ \ \ \ \ \textcolor{comment}{\#\ avoid\ capturing\ that,\ temporarily\ patch\ the\ root\ logging\ handlers}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00065}00065\ \ \ \ \ \textcolor{comment}{\#\ to\ use\ new\ rich\ consoles\ that\ write\ to\ a\ StringIO.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00066}00066\ \ \ \ \ handlers\ =\ \{\}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00067}00067\ \ \ \ \ \textcolor{keywordflow}{for}\ handler\ \textcolor{keywordflow}{in}\ logging.getLogger().handlers:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(handler,\ RichPipStreamHandler):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00069}00069\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Also\ store\ the\ handler's\ original\ console\ so\ it\ can\ be}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00070}00070\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ restored\ on\ context\ exit.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00071}00071\ \ \ \ \ \ \ \ \ \ \ \ \ handlers[handler]\ =\ handler.console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00072}00072\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00073}00073\ \ \ \ \ fake\_stream\ =\ StreamWrapper.from\_stream(sys.stdout)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00074}00074\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ handlers:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00075}00075\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ fake\_stream}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00076}00076\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00077}00077\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00078}00078\ \ \ \ \ \textcolor{comment}{\#\ HACK:\ grab\ no\_color\ attribute\ from\ a\ random\ handler\ console\ since}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00079}00079\ \ \ \ \ \textcolor{comment}{\#\ it's\ a\ global\ option\ anyway.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00080}00080\ \ \ \ \ no\_color\ =\ next(iter(handlers.values())).no\_color}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00081}00081\ \ \ \ \ fake\_console\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console}{PipConsole}}(file=fake\_stream,\ no\_color=no\_color,\ soft\_wrap=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00082}00082\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ handler\ \textcolor{keywordflow}{in}\ handlers:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \ \ \ \ handler.console\ =\ fake\_console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ fake\_stream}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00086}00086\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ handler,\ original\_console\ \textcolor{keywordflow}{in}\ handlers.items():}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ handler.console\ =\ original\_console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00090}00090\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00091}00091\ \textcolor{preprocessor}{@contextlib.contextmanager}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00092}00092\ \textcolor{keyword}{def\ }indent\_log(num:\ int\ =\ 2)\ -\/>\ Generator[\textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None},\ \textcolor{keywordtype}{None}]:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00093}00093\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00094}00094\ \textcolor{stringliteral}{\ \ \ \ A\ context\ manager\ which\ will\ cause\ the\ log\ output\ to\ be\ indented\ for\ any}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00095}00095\ \textcolor{stringliteral}{\ \ \ \ log\ messages\ emitted\ inside\ it.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00096}00096\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00097}00097\ \ \ \ \ \textcolor{comment}{\#\ For\ thread-\/safety}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00098}00098\ \ \ \ \ \_log\_state.indentation\ =\ get\_indentation()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00099}00099\ \ \ \ \ \_log\_state.indentation\ +=\ num}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00100}00100\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00101}00101\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00102}00102\ \ \ \ \ \textcolor{keywordflow}{finally}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00103}00103\ \ \ \ \ \ \ \ \ \_log\_state.indentation\ -\/=\ num}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00104}00104\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00105}00105\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00106}00106\ \textcolor{keyword}{def\ }get\_indentation()\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00107}00107\ \ \ \ \ \textcolor{keywordflow}{return}\ getattr(\_log\_state,\ \textcolor{stringliteral}{"{}indentation"{}},\ 0)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00108}00108\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00109}00109\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00110}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter}{00110}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter}{IndentingFormatter}}(logging.Formatter):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00111}00111\ \ \ \ \ default\_time\_format\ =\ \textcolor{stringliteral}{"{}\%Y-\/\%m-\/\%dT\%H:\%M:\%S"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00112}00112\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00113}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a65e1dd6339914a038037a0ad4541d9b9}{00113}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a65e1dd6339914a038037a0ad4541d9b9}{\_\_init\_\_}}(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ self,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00115}00115\ \ \ \ \ \ \ \ \ *args:\ Any,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ add\_timestamp:\ bool\ =\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00117}00117\ \ \ \ \ \ \ \ \ **kwargs:\ Any,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00118}00118\ \ \ \ \ )\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00119}00119\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00120}00120\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ A\ logging.Formatter\ that\ obeys\ the\ indent\_log()\ context\ manager.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00121}00121\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00122}00122\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ :param\ add\_timestamp:\ A\ bool\ indicating\ output\ lines\ should\ be\ prefixed}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00123}00123\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ \ \ \ \ with\ their\ record's\ timestamp.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00124}00124\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00125}00125\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_aed8747c14da43b94d392434bf73c4228}{add\_timestamp}}\ =\ add\_timestamp}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00126}00126\ \ \ \ \ \ \ \ \ super().\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a65e1dd6339914a038037a0ad4541d9b9}{\_\_init\_\_}}(*args,\ **kwargs)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00127}00127\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00128}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_af4e804c5ebf6fdd402d5df0e107fa43c}{00128}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_af4e804c5ebf6fdd402d5df0e107fa43c}{get\_message\_start}}(self,\ formatted:\ str,\ levelno:\ int)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00129}00129\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00130}00130\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Return\ the\ start\ of\ the\ formatted\ log\ message\ (not\ counting\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00131}00131\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ prefix\ to\ add\ to\ each\ line).}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00132}00132\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ levelno\ <\ logging.WARNING:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00134}00134\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00135}00135\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ formatted.startswith(DEPRECATION\_MSG\_PREFIX):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00136}00136\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Then\ the\ message\ already\ has\ a\ prefix.\ \ We\ don't\ want\ it\ to}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00137}00137\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ look\ like\ "{}WARNING:\ DEPRECATION:\ ...."{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00138}00138\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00139}00139\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ levelno\ <\ logging.ERROR:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00140}00140\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}WARNING:\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00141}00141\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}ERROR:\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00143}00143\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00144}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a940113926ebf6558a27f2f54905d8d4c}{00144}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a940113926ebf6558a27f2f54905d8d4c}{format}}(self,\ record:\ logging.LogRecord)\ -\/>\ str:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00146}00146\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ Calls\ the\ standard\ formatter,\ but\ will\ indent\ all\ of\ the\ log\ message}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00147}00147\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ lines\ by\ our\ current\ indentation\ level.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00148}00148\ \textcolor{stringliteral}{\ \ \ \ \ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ formatted\ =\ super().\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_a940113926ebf6558a27f2f54905d8d4c}{format}}(record)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ message\_start\ =\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_af4e804c5ebf6fdd402d5df0e107fa43c}{get\_message\_start}}(formatted,\ record.levelno)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ formatted\ =\ message\_start\ +\ formatted}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00152}00152\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ prefix\ =\ \textcolor{stringliteral}{"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00154}00154\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indenting_formatter_aed8747c14da43b94d392434bf73c4228}{add\_timestamp}}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \ \ \ \ prefix\ =\ f\textcolor{stringliteral}{"{}\{self.formatTime(record)\}\ "{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ prefix\ +=\ \textcolor{stringliteral}{"{}\ "{}}\ *\ get\_indentation()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ formatted\ =\ \textcolor{stringliteral}{"{}"{}}.join([prefix\ +\ line\ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ formatted.splitlines(\textcolor{keyword}{True})])}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ formatted}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00159}00159\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00160}00160\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00161}00161\ \textcolor{preprocessor}{@dataclass}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00162}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indented_renderable}{00162}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indented_renderable}{IndentedRenderable}}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00163}00163\ \ \ \ \ renderable:\ RenderableType}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00164}00164\ \ \ \ \ indent:\ int}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00165}00165\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00166}00166\ \ \ \ \ \textcolor{keyword}{def\ }\_\_rich\_console\_\_(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ self,\ console:\ Console,\ options:\ ConsoleOptions}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00168}00168\ \ \ \ \ )\ -\/>\ RenderResult:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00169}00169\ \ \ \ \ \ \ \ \ segments\ =\ console.render(self.renderable,\ options)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00170}00170\ \ \ \ \ \ \ \ \ lines\ =\ Segment.split\_lines(segments)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00171}00171\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ line\ \textcolor{keywordflow}{in}\ lines:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00172}00172\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1segment_1_1_segment}{Segment}}(\textcolor{stringliteral}{"{}\ "{}}\ *\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indented_renderable_afbe6054c004593e6d8ce14996c5ff970}{indent}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \textcolor{keyword}{from}\ line}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00174}00174\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{yield}\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1segment_1_1_segment}{Segment}}(\textcolor{stringliteral}{"{}\(\backslash\)n"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00175}00175\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00176}00176\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00177}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console}{00177}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console}{PipConsole}}(\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1console_1_1_console}{Console}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00178}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console_aa9fd911001da7f43152081bb8b3eace6}{00178}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console_aa9fd911001da7f43152081bb8b3eace6}{on\_broken\_pipe}}(self)\ -\/>\ None:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00179}00179\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Reraise\ the\ original\ exception,\ rich\ 13.8.0+\ exits\ by\ default}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00180}00180\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ instead,\ preventing\ our\ handler\ from\ firing.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00181}00181\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ BrokenPipeError()\ \textcolor{keyword}{from}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00182}00182\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00183}00183\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00184}00184\ \textcolor{keyword}{def\ }get\_console(*,\ stderr:\ bool\ =\ \textcolor{keyword}{False})\ -\/>\ Console:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00185}00185\ \ \ \ \ \textcolor{keywordflow}{if}\ stderr:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00186}00186\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \_stderr\_console\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None},\ \textcolor{stringliteral}{"{}stderr\ rich\ console\ is\ missing!"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_stderr\_console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00188}00188\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ \_stdout\_console\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None},\ \textcolor{stringliteral}{"{}stdout\ rich\ console\ is\ missing!"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00190}00190\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_stdout\_console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00191}00191\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00193}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler}{00193}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler}{RichPipStreamHandler}}(\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1logging_1_1_rich_handler}{RichHandler}}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00194}00194\ \ \ \ \ KEYWORDS:\ ClassVar[list[str]\ |\ \textcolor{keywordtype}{None}]\ =\ []}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00195}00195\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00196}00196\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ console:\ Console)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ super().\_\_init\_\_(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ console=console,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00199}00199\ \ \ \ \ \ \ \ \ \ \ \ \ show\_time=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00200}00200\ \ \ \ \ \ \ \ \ \ \ \ \ show\_level=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00201}00201\ \ \ \ \ \ \ \ \ \ \ \ \ show\_path=\textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \ \ \ \ highlighter=\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1highlighter_1_1_null_highlighter}{NullHighlighter}}(),}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00204}00204\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00205}00205\ \ \ \ \ \textcolor{comment}{\#\ Our\ custom\ override\ on\ Rich's\ logger,\ to\ make\ things\ work\ as\ we\ need\ them\ to.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00206}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ad9f05ef5ca9f8e35a17f0786341ede5e}{00206}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ad9f05ef5ca9f8e35a17f0786341ede5e}{emit}}(self,\ record:\ logging.LogRecord)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ style:\ Style\ |\ \textcolor{keywordtype}{None}\ =\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00209}00209\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ we\ are\ given\ a\ diagnostic\ error\ to\ present,\ present\ it\ with\ indentation.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00210}00210\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ getattr(record,\ \textcolor{stringliteral}{"{}rich"{}},\ \textcolor{keyword}{False}):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00211}00211\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ isinstance(record.args,\ tuple)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00212}00212\ \ \ \ \ \ \ \ \ \ \ \ \ (rich\_renderable,)\ =\ record.args}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00213}00213\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{assert}\ isinstance(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00214}00214\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rich\_renderable,\ (ConsoleRenderable,\ RichCast,\ str)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00215}00215\ \ \ \ \ \ \ \ \ \ \ \ \ ),\ f\textcolor{stringliteral}{"{}\{rich\_renderable\}\ is\ not\ rich-\/console-\/renderable"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00216}00216\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00217}00217\ \ \ \ \ \ \ \ \ \ \ \ \ renderable:\ RenderableType\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_indented_renderable}{IndentedRenderable}}(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00218}00218\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ rich\_renderable,\ indent=get\_indentation()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00219}00219\ \ \ \ \ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \ \ \ \ message\ =\ self.format(record)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00222}00222\ \ \ \ \ \ \ \ \ \ \ \ \ renderable\ =\ self.\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1logging_1_1_rich_handler_a9107db7a8c42f02d46e5b88f309d38c6}{render\_message}}(record,\ message)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ record.levelno\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ record.levelno\ >=\ logging.ERROR:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style\ =\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1style_1_1_style}{Style}}(color=\textcolor{stringliteral}{"{}red"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{elif}\ record.levelno\ >=\ logging.WARNING:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00227}00227\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ style\ =\ \doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1style_1_1_style}{Style}}(color=\textcolor{stringliteral}{"{}yellow"{}})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00228}00228\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00230}00230\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1logging_1_1_rich_handler_acc9f730302f191f9c8247a7b97ebcdb8}{console}}.print(renderable,\ overflow=\textcolor{stringliteral}{"{}ignore"{}},\ crop=\textcolor{keyword}{False},\ style=style)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{except}\ Exception:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ab40f5bae382aeef3ebb751ffd05da36e}{handleError}}(record)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00233}00233\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00234}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ab40f5bae382aeef3ebb751ffd05da36e}{00234}}\ \ \ \ \ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ab40f5bae382aeef3ebb751ffd05da36e}{handleError}}(self,\ record:\ logging.LogRecord)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00235}00235\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Called\ when\ logging\ is\ unable\ to\ log\ some\ output."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00236}00236\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00237}00237\ \ \ \ \ \ \ \ \ exc\_class,\ exc\ =\ sys.exc\_info()[:2]}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00238}00238\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ a\ broken\ pipe\ occurred\ while\ calling\ write()\ or\ flush()\ on\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00239}00239\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ stdout\ stream\ in\ logging's\ Handler.emit(),\ then\ raise\ our\ special}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00240}00240\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ exception\ so\ we\ can\ handle\ it\ in\ main()\ instead\ of\ logging\ the}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00241}00241\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ broken\ pipe\ error\ and\ continuing.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00242}00242\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00243}00243\ \ \ \ \ \ \ \ \ \ \ \ \ exc\_class}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00244}00244\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ exc}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00245}00245\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ self.\doxymbox{\hyperlink{classpip_1_1__vendor_1_1rich_1_1logging_1_1_rich_handler_acc9f730302f191f9c8247a7b97ebcdb8}{console}}.file\ \textcolor{keywordflow}{is}\ sys.stdout}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00246}00246\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \_is\_broken\_pipe\_error(exc\_class,\ exc)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00247}00247\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00248}00248\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{raise}\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_broken_stdout_logging_error}{BrokenStdoutLoggingError}}()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00249}00249\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_rich_pip_stream_handler_ab40f5bae382aeef3ebb751ffd05da36e}{handleError}}(record)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00251}00251\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00252}00252\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00253}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_better_rotating_file_handler}{00253}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_better_rotating_file_handler}{BetterRotatingFileHandler}}(logging.handlers.RotatingFileHandler):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00254}00254\ \ \ \ \ \textcolor{keyword}{def\ }\_open(self)\ -\/>\ TextIOWrapper:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00255}00255\ \ \ \ \ \ \ \ \ ensure\_dir(os.path.dirname(self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_better_rotating_file_handler_a719b63e82cd7441844405088ed178f4b}{baseFilename}}))}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ super().\_open()}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00257}00257\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00258}00258\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00259}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_max_level_filter}{00259}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_max_level_filter}{MaxLevelFilter}}(Filter):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00260}00260\ \ \ \ \ \textcolor{keyword}{def\ }\_\_init\_\_(self,\ level:\ int)\ -\/>\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00261}00261\ \ \ \ \ \ \ \ \ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_max_level_filter_a552565a895c5261d511f1055eed2131f}{level}}\ =\ level}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00263}00263\ \ \ \ \ \textcolor{keyword}{def\ }filter(self,\ record:\ logging.LogRecord)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00264}00264\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ record.levelno\ <\ self.\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_max_level_filter_a552565a895c5261d511f1055eed2131f}{level}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00265}00265\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00266}00266\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00267}\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_exclude_logger_filter}{00267}}\ \textcolor{keyword}{class\ }\doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_exclude_logger_filter}{ExcludeLoggerFilter}}(Filter):}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00268}00268\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00269}00269\ \textcolor{stringliteral}{\ \ \ \ A\ logging\ Filter\ that\ excludes\ records\ from\ a\ logger\ (or\ its\ children).}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00270}00270\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00271}00271\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00272}00272\ \ \ \ \ \textcolor{keyword}{def\ }filter(self,\ record:\ logging.LogRecord)\ -\/>\ bool:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00273}00273\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ base\ Filter\ class\ allows\ only\ records\ from\ a\ logger\ (or\ its}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00274}00274\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ children).}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00275}00275\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ super().filter(record)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00276}00276\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00277}00277\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00278}00278\ \textcolor{keyword}{def\ }setup\_logging(verbosity:\ int,\ no\_color:\ bool,\ user\_log\_file:\ str\ |\ \textcolor{keywordtype}{None})\ -\/>\ int:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00279}00279\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Configures\ and\ sets\ up\ all\ of\ the\ logging}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00280}00280\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00281}00281\ \textcolor{stringliteral}{\ \ \ \ Returns\ the\ requested\ logging\ level,\ as\ its\ integer\ value.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00282}00282\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00283}00283\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00284}00284\ \ \ \ \ \textcolor{comment}{\#\ Determine\ the\ level\ to\ be\ logging\ at.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00285}00285\ \ \ \ \ \textcolor{keywordflow}{if}\ verbosity\ >=\ 2:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ level\_number\ =\ logging.DEBUG}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00287}00287\ \ \ \ \ \textcolor{keywordflow}{elif}\ verbosity\ ==\ 1:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00288}00288\ \ \ \ \ \ \ \ \ level\_number\ =\ VERBOSE}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00289}00289\ \ \ \ \ \textcolor{keywordflow}{elif}\ verbosity\ ==\ -\/1:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00290}00290\ \ \ \ \ \ \ \ \ level\_number\ =\ logging.WARNING}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00291}00291\ \ \ \ \ \textcolor{keywordflow}{elif}\ verbosity\ ==\ -\/2:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00292}00292\ \ \ \ \ \ \ \ \ level\_number\ =\ logging.ERROR}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00293}00293\ \ \ \ \ \textcolor{keywordflow}{elif}\ verbosity\ <=\ -\/3:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00294}00294\ \ \ \ \ \ \ \ \ level\_number\ =\ logging.CRITICAL}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00295}00295\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ level\_number\ =\ logging.INFO}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00297}00297\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00298}00298\ \ \ \ \ level\ =\ logging.getLevelName(level\_number)}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00300}00300\ \ \ \ \ \textcolor{comment}{\#\ The\ "{}root"{}\ logger\ should\ match\ the\ "{}console"{}\ level\ *unless*\ we\ also\ need}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00301}00301\ \ \ \ \ \textcolor{comment}{\#\ to\ log\ to\ a\ user\ log\ file.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00302}00302\ \ \ \ \ include\_user\_log\ =\ user\_log\_file\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00303}00303\ \ \ \ \ \textcolor{keywordflow}{if}\ include\_user\_log:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00304}00304\ \ \ \ \ \ \ \ \ additional\_log\_file\ =\ user\_log\_file}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00305}00305\ \ \ \ \ \ \ \ \ root\_level\ =\ \textcolor{stringliteral}{"{}DEBUG"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00306}00306\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00307}00307\ \ \ \ \ \ \ \ \ additional\_log\_file\ =\ \textcolor{stringliteral}{"{}/dev/null"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00308}00308\ \ \ \ \ \ \ \ \ root\_level\ =\ level}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00309}00309\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00310}00310\ \ \ \ \ \textcolor{comment}{\#\ Disable\ any\ logging\ besides\ WARNING\ unless\ we\ have\ DEBUG\ level\ logging}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00311}00311\ \ \ \ \ \textcolor{comment}{\#\ enabled\ for\ vendored\ libraries.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00312}00312\ \ \ \ \ vendored\_log\_level\ =\ \textcolor{stringliteral}{"{}WARNING"{}}\ \textcolor{keywordflow}{if}\ level\ \textcolor{keywordflow}{in}\ [\textcolor{stringliteral}{"{}INFO"{}},\ \textcolor{stringliteral}{"{}ERROR"{}}]\ \textcolor{keywordflow}{else}\ \textcolor{stringliteral}{"{}DEBUG"{}}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00313}00313\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00314}00314\ \ \ \ \ \textcolor{comment}{\#\ Shorthands\ for\ clarity}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00315}00315\ \ \ \ \ handler\_classes\ =\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00316}00316\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}stream"{}}:\ \textcolor{stringliteral}{"{}pip.\_internal.utils.logging.RichPipStreamHandler"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}file"{}}:\ \textcolor{stringliteral}{"{}pip.\_internal.utils.logging.BetterRotatingFileHandler"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00318}00318\ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00319}00319\ \ \ \ \ handlers\ =\ [\textcolor{stringliteral}{"{}console"{}},\ \textcolor{stringliteral}{"{}console\_errors"{}},\ \textcolor{stringliteral}{"{}console\_subprocess"{}}]\ +\ (}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00320}00320\ \ \ \ \ \ \ \ \ [\textcolor{stringliteral}{"{}user\_log"{}}]\ \textcolor{keywordflow}{if}\ include\_user\_log\ \textcolor{keywordflow}{else}\ []}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00321}00321\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00322}00322\ \ \ \ \ \textcolor{keyword}{global}\ \_stdout\_console,\ stderr\_console}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00323}00323\ \ \ \ \ \_stdout\_console\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console}{PipConsole}}(file=sys.stdout,\ no\_color=no\_color,\ soft\_wrap=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00324}00324\ \ \ \ \ \_stderr\_console\ =\ \doxymbox{\hyperlink{classpip_1_1__internal_1_1utils_1_1logging_1_1_pip_console}{PipConsole}}(file=sys.stderr,\ no\_color=no\_color,\ soft\_wrap=\textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00325}00325\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00326}00326\ \ \ \ \ logging.config.dictConfig(}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00327}00327\ \ \ \ \ \ \ \ \ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00328}00328\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}version"{}}:\ 1,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00329}00329\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}disable\_existing\_loggers"{}}:\ \textcolor{keyword}{False},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00330}00330\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filters"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00331}00331\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exclude\_warnings"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00332}00332\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}()"{}}:\ \textcolor{stringliteral}{"{}pip.\_internal.utils.logging.MaxLevelFilter"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ logging.WARNING,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00334}00334\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00335}00335\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}restrict\_to\_subprocess"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00336}00336\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}()"{}}:\ \textcolor{stringliteral}{"{}logging.Filter"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00337}00337\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ subprocess\_logger.name,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00338}00338\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00339}00339\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}exclude\_subprocess"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00340}00340\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}()"{}}:\ \textcolor{stringliteral}{"{}pip.\_internal.utils.logging.ExcludeLoggerFilter"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00341}00341\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}name"{}}:\ subprocess\_logger.name,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}formatters"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}indent"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00346}00346\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}()"{}}:\ IndentingFormatter,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}format"{}}:\ \textcolor{stringliteral}{"{}\%(message)s"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00348}00348\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00349}00349\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}indent\_with\_timestamp"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00350}00350\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}()"{}}:\ IndentingFormatter,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00351}00351\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}format"{}}:\ \textcolor{stringliteral}{"{}\%(message)s"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00352}00352\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}add\_timestamp"{}}:\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00353}00353\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00354}00354\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}handlers"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ level,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00358}00358\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}class"{}}:\ handler\_classes[\textcolor{stringliteral}{"{}stream"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00359}00359\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console"{}}:\ \_stdout\_console,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filters"{}}:\ [\textcolor{stringliteral}{"{}exclude\_subprocess"{}},\ \textcolor{stringliteral}{"{}exclude\_warnings"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}formatter"{}}:\ \textcolor{stringliteral}{"{}indent"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console\_errors"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00364}00364\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ \textcolor{stringliteral}{"{}WARNING"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00365}00365\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}class"{}}:\ handler\_classes[\textcolor{stringliteral}{"{}stream"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00366}00366\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console"{}}:\ \_stderr\_console,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00367}00367\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filters"{}}:\ [\textcolor{stringliteral}{"{}exclude\_subprocess"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00368}00368\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}formatter"{}}:\ \textcolor{stringliteral}{"{}indent"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00369}00369\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00370}00370\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ handler\ responsible\ for\ logging\ to\ the\ console\ messages}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00371}00371\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ from\ the\ "{}subprocessor"{}\ logger.}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console\_subprocess"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ level,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00374}00374\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}class"{}}:\ handler\_classes[\textcolor{stringliteral}{"{}stream"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00375}00375\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}console"{}}:\ \_stderr\_console,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00376}00376\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filters"{}}:\ [\textcolor{stringliteral}{"{}restrict\_to\_subprocess"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00377}00377\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}formatter"{}}:\ \textcolor{stringliteral}{"{}indent"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00378}00378\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00379}00379\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}user\_log"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00380}00380\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ \textcolor{stringliteral}{"{}DEBUG"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00381}00381\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}class"{}}:\ handler\_classes[\textcolor{stringliteral}{"{}file"{}}],}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00382}00382\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}filename"{}}:\ additional\_log\_file,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00383}00383\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}encoding"{}}:\ \textcolor{stringliteral}{"{}utf-\/8"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00384}00384\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}delay"{}}:\ \textcolor{keyword}{True},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00385}00385\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}formatter"{}}:\ \textcolor{stringliteral}{"{}indent\_with\_timestamp"{}},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00386}00386\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00387}00387\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00388}00388\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}root"{}}:\ \{}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}level"{}}:\ root\_level,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00390}00390\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}handlers"{}}:\ handlers,}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00391}00391\ \ \ \ \ \ \ \ \ \ \ \ \ \},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}loggers"{}}:\ \{\textcolor{stringliteral}{"{}pip.\_vendor"{}}:\ \{\textcolor{stringliteral}{"{}level"{}}:\ vendored\_log\_level\}\},}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00393}00393\ \ \ \ \ \ \ \ \ \}}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00394}00394\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00395}00395\ }
+\DoxyCodeLine{\Hypertarget{pip_2__internal_2utils_2logging_8py_source_l00396}00396\ \ \ \ \ \textcolor{keywordflow}{return}\ level\_number}
+
+\end{DoxyCode}

@@ -1,0 +1,451 @@
+\doxysection{cache.\+py}
+\hypertarget{django_2utils_2cache_8py_source}{}\label{django_2utils_2cache_8py_source}\index{venv/lib/python3.13/site-\/packages/django/utils/cache.py@{venv/lib/python3.13/site-\/packages/django/utils/cache.py}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00001}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache}{00001}}\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00002}00002\ \textcolor{stringliteral}{This\ module\ contains\ helper\ functions\ for\ controlling\ caching.\ It\ does\ so\ by}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00003}00003\ \textcolor{stringliteral}{managing\ the\ "{}Vary"{}\ header\ of\ responses.\ It\ includes\ functions\ to\ patch\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00004}00004\ \textcolor{stringliteral}{header\ of\ response\ objects\ directly\ and\ decorators\ that\ change\ functions\ to\ do}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00005}00005\ \textcolor{stringliteral}{that\ header-\/patching\ themselves.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00006}00006\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00007}00007\ \textcolor{stringliteral}{For\ information\ on\ the\ Vary\ header,\ see\ RFC\ 9110\ Section\ 12.5.5.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00008}00008\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00009}00009\ \textcolor{stringliteral}{Essentially,\ the\ "{}Vary"{}\ HTTP\ header\ defines\ which\ headers\ a\ cache\ should\ take}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00010}00010\ \textcolor{stringliteral}{into\ account\ when\ building\ its\ cache\ key.\ Requests\ with\ the\ same\ path\ but}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00011}00011\ \textcolor{stringliteral}{different\ header\ content\ for\ headers\ named\ in\ "{}Vary"{}\ need\ to\ get\ different}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00012}00012\ \textcolor{stringliteral}{cache\ keys\ to\ prevent\ delivery\ of\ wrong\ content.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00013}00013\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00014}00014\ \textcolor{stringliteral}{An\ example:\ i18n\ middleware\ would\ need\ to\ distinguish\ caches\ by\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00015}00015\ \textcolor{stringliteral}{"{}Accept-\/language"{}\ header.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00016}00016\ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00017}00017\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00018}00018\ \textcolor{keyword}{import}\ time}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00019}00019\ \textcolor{keyword}{from}\ collections\ \textcolor{keyword}{import}\ defaultdict}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00020}00020\ \textcolor{keyword}{from}\ hashlib\ \textcolor{keyword}{import}\ md5}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00021}00021\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00022}00022\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1conf}{django.conf}}\ \textcolor{keyword}{import}\ settings}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00023}00023\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1core_1_1cache}{django.core.cache}}\ \textcolor{keyword}{import}\ caches}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00024}00024\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1http}{django.http}}\ \textcolor{keyword}{import}\ HttpResponse,\ HttpResponseNotModified}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00025}00025\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1http}{django.utils.http}}\ \textcolor{keyword}{import}\ http\_date,\ parse\_etags,\ parse\_http\_date\_safe,\ quote\_etag}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00026}00026\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1log}{django.utils.log}}\ \textcolor{keyword}{import}\ log\_response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00027}00027\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1regex__helper}{django.utils.regex\_helper}}\ \textcolor{keyword}{import}\ \_lazy\_re\_compile}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00028}00028\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1timezone}{django.utils.timezone}}\ \textcolor{keyword}{import}\ get\_current\_timezone\_name}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00029}00029\ \textcolor{keyword}{from}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1translation}{django.utils.translation}}\ \textcolor{keyword}{import}\ get\_language}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00030}00030\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00031}00031\ cc\_delim\_re\ =\ \_lazy\_re\_compile(\textcolor{stringliteral}{r"{}\(\backslash\)s*,\(\backslash\)s*"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00032}00032\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00033}00033\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00034}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9ea63958b13665831adc9c654883cbd2}{00034}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9ea63958b13665831adc9c654883cbd2}{patch\_cache\_control}}(response,\ **kwargs):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00035}00035\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00036}00036\ \textcolor{stringliteral}{\ \ \ \ Patch\ the\ Cache-\/Control\ header\ by\ adding\ all\ keyword\ arguments\ to\ it.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00037}00037\ \textcolor{stringliteral}{\ \ \ \ The\ transformation\ is\ as\ follows:}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00038}00038\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00039}00039\ \textcolor{stringliteral}{\ \ \ \ *\ All\ keyword\ parameter\ names\ are\ turned\ to\ lowercase,\ and\ underscores}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00040}00040\ \textcolor{stringliteral}{\ \ \ \ \ \ are\ converted\ to\ hyphens.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00041}00041\ \textcolor{stringliteral}{\ \ \ \ *\ If\ the\ value\ of\ a\ parameter\ is\ True\ (exactly\ True,\ not\ just\ a}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00042}00042\ \textcolor{stringliteral}{\ \ \ \ \ \ true\ value),\ only\ the\ parameter\ name\ is\ added\ to\ the\ header.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00043}00043\ \textcolor{stringliteral}{\ \ \ \ *\ All\ other\ parameters\ are\ added\ with\ their\ value,\ after\ applying}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00044}00044\ \textcolor{stringliteral}{\ \ \ \ \ \ str()\ to\ it.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00045}00045\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00046}00046\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00047}00047\ \ \ \ \ \textcolor{keyword}{def\ }dictitem(s):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00048}00048\ \ \ \ \ \ \ \ \ t\ =\ s.split(\textcolor{stringliteral}{"{}="{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00049}00049\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ len(t)\ >\ 1:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00050}00050\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (t[0].lower(),\ t[1])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00051}00051\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00052}00052\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ (t[0].lower(),\ \textcolor{keyword}{True})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00053}00053\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00054}00054\ \ \ \ \ \textcolor{keyword}{def\ }dictvalue(*t):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00055}00055\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ t[1]\ \textcolor{keywordflow}{is}\ \textcolor{keyword}{True}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00056}00056\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ t[0]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00057}00057\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00058}00058\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{stringliteral}{"{}\%s=\%s"{}}\ \%\ (t[0],\ t[1])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00059}00059\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00060}00060\ \ \ \ \ cc\ =\ defaultdict(set)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00061}00061\ \ \ \ \ \textcolor{keywordflow}{if}\ response.get(\textcolor{stringliteral}{"{}Cache-\/Control"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00062}00062\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ field\ \textcolor{keywordflow}{in}\ cc\_delim\_re.split(response.headers[\textcolor{stringliteral}{"{}Cache-\/Control"{}}]):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00063}00063\ \ \ \ \ \ \ \ \ \ \ \ \ directive,\ value\ =\ dictitem(field)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00064}00064\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ directive\ ==\ \textcolor{stringliteral}{"{}no-\/cache"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00065}00065\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ no-\/cache\ supports\ multiple\ field\ names.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00066}00066\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cc[directive].add(value)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00067}00067\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00068}00068\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ cc[directive]\ =\ value}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00069}00069\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00070}00070\ \ \ \ \ \textcolor{comment}{\#\ If\ there's\ already\ a\ max-\/age\ header\ but\ we're\ being\ asked\ to\ set\ a\ new}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00071}00071\ \ \ \ \ \textcolor{comment}{\#\ max-\/age,\ use\ the\ minimum\ of\ the\ two\ ages.\ In\ practice\ this\ happens\ when}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00072}00072\ \ \ \ \ \textcolor{comment}{\#\ a\ decorator\ and\ a\ piece\ of\ middleware\ both\ operate\ on\ a\ given\ view.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00073}00073\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}max-\/age"{}}\ \textcolor{keywordflow}{in}\ cc\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}max\_age"{}}\ \textcolor{keywordflow}{in}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00074}00074\ \ \ \ \ \ \ \ \ kwargs[\textcolor{stringliteral}{"{}max\_age"{}}]\ =\ min(int(cc[\textcolor{stringliteral}{"{}max-\/age"{}}]),\ kwargs[\textcolor{stringliteral}{"{}max\_age"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00075}00075\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00076}00076\ \ \ \ \ \textcolor{comment}{\#\ Allow\ overriding\ private\ caching\ and\ vice\ versa}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00077}00077\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}private"{}}\ \textcolor{keywordflow}{in}\ cc\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}public"{}}\ \textcolor{keywordflow}{in}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00078}00078\ \ \ \ \ \ \ \ \ del\ cc[\textcolor{stringliteral}{"{}private"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00079}00079\ \ \ \ \ \textcolor{keywordflow}{elif}\ \textcolor{stringliteral}{"{}public"{}}\ \textcolor{keywordflow}{in}\ cc\ \textcolor{keywordflow}{and}\ \textcolor{stringliteral}{"{}private"{}}\ \textcolor{keywordflow}{in}\ kwargs:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00080}00080\ \ \ \ \ \ \ \ \ del\ cc[\textcolor{stringliteral}{"{}public"{}}]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00081}00081\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00082}00082\ \ \ \ \ \textcolor{keywordflow}{for}\ k,\ v\ \textcolor{keywordflow}{in}\ kwargs.items():}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00083}00083\ \ \ \ \ \ \ \ \ directive\ =\ k.replace(\textcolor{stringliteral}{"{}\_"{}},\ \textcolor{stringliteral}{"{}-\/"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00084}00084\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ directive\ ==\ \textcolor{stringliteral}{"{}no-\/cache"{}}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00085}00085\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ no-\/cache\ supports\ multiple\ field\ names.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00086}00086\ \ \ \ \ \ \ \ \ \ \ \ \ cc[directive].add(v)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00087}00087\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00088}00088\ \ \ \ \ \ \ \ \ \ \ \ \ cc[directive]\ =\ v}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00089}00089\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00090}00090\ \ \ \ \ directives\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00091}00091\ \ \ \ \ \textcolor{keywordflow}{for}\ directive,\ values\ \textcolor{keywordflow}{in}\ cc.items():}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00092}00092\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ isinstance(values,\ set):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00093}00093\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keyword}{True}\ \textcolor{keywordflow}{in}\ values:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00094}00094\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ True\ takes\ precedence.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00095}00095\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ values\ =\ \{\textcolor{keyword}{True}\}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00096}00096\ \ \ \ \ \ \ \ \ \ \ \ \ directives.extend([dictvalue(directive,\ value)\ \textcolor{keywordflow}{for}\ value\ \textcolor{keywordflow}{in}\ values])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00097}00097\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00098}00098\ \ \ \ \ \ \ \ \ \ \ \ \ directives.append(dictvalue(directive,\ values))}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00099}00099\ \ \ \ \ cc\ =\ \textcolor{stringliteral}{"{},\ "{}}.join(directives)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00100}00100\ \ \ \ \ response.headers[\textcolor{stringliteral}{"{}Cache-\/Control"{}}]\ =\ cc}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00101}00101\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00102}00102\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00103}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_ad707ec2a45246364573c34ed33a18a7f}{00103}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_ad707ec2a45246364573c34ed33a18a7f}{get\_max\_age}}(response):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00104}00104\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00105}00105\ \textcolor{stringliteral}{\ \ \ \ Return\ the\ max-\/age\ from\ the\ response\ Cache-\/Control\ header\ as\ an\ integer,}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00106}00106\ \textcolor{stringliteral}{\ \ \ \ or\ None\ if\ it\ wasn't\ found\ or\ wasn't\ an\ integer.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00107}00107\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00108}00108\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ response.has\_header(\textcolor{stringliteral}{"{}Cache-\/Control"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00109}00109\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00110}00110\ \ \ \ \ cc\ =\ dict(}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00111}00111\ \ \ \ \ \ \ \ \ \_to\_tuple(el)\ \textcolor{keywordflow}{for}\ el\ \textcolor{keywordflow}{in}\ cc\_delim\_re.split(response.headers[\textcolor{stringliteral}{"{}Cache-\/Control"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00112}00112\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00113}00113\ \ \ \ \ \textcolor{keywordflow}{try}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00114}00114\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ int(cc[\textcolor{stringliteral}{"{}max-\/age"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00115}00115\ \ \ \ \ \textcolor{keywordflow}{except}\ (ValueError,\ TypeError,\ KeyError):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00116}00116\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{pass}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00117}00117\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00118}00118\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00119}00119\ \textcolor{keyword}{def\ }set\_response\_etag(response):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00120}00120\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ response.streaming\ \textcolor{keywordflow}{and}\ response.content:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00121}00121\ \ \ \ \ \ \ \ \ response.headers[\textcolor{stringliteral}{"{}ETag"{}}]\ =\ quote\_etag(}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00122}00122\ \ \ \ \ \ \ \ \ \ \ \ \ md5(response.content,\ usedforsecurity=\textcolor{keyword}{False}).hexdigest(),}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00123}00123\ \ \ \ \ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00124}00124\ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00125}00125\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00126}00126\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00127}00127\ \textcolor{keyword}{def\ }\_precondition\_failed(request):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00128}00128\ \ \ \ \ response\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1response_1_1_http_response}{HttpResponse}}(status=412)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00129}00129\ \ \ \ \ log\_response(}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00130}00130\ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Precondition\ Failed:\ \%s"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00131}00131\ \ \ \ \ \ \ \ \ request.path,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00132}00132\ \ \ \ \ \ \ \ \ response=response,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00133}00133\ \ \ \ \ \ \ \ \ request=request,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00134}00134\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00135}00135\ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00136}00136\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00137}00137\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00138}00138\ \textcolor{keyword}{def\ }\_not\_modified(request,\ response=None):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00139}00139\ \ \ \ \ new\_response\ =\ \doxymbox{\hyperlink{classdjango_1_1http_1_1response_1_1_http_response_not_modified}{HttpResponseNotModified}}()}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00140}00140\ \ \ \ \ \textcolor{keywordflow}{if}\ response:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00141}00141\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Preserve\ the\ headers\ required\ by\ RFC\ 9110\ Section\ 15.4.5,\ as\ well\ as}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00142}00142\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Last-\/Modified.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00143}00143\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ header\ \textcolor{keywordflow}{in}\ (}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00144}00144\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Cache-\/Control"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00145}00145\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Content-\/Location"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00146}00146\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Date"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00147}00147\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}ETag"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00148}00148\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Expires"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00149}00149\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Last-\/Modified"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00150}00150\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{stringliteral}{"{}Vary"{}},}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00151}00151\ \ \ \ \ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00152}00152\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ header\ \textcolor{keywordflow}{in}\ response:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00153}00153\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ new\_response.headers[header]\ =\ response.headers[header]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00154}00154\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00155}00155\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Preserve\ cookies\ as\ per\ the\ cookie\ specification:\ "{}If\ a\ proxy\ server}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00156}00156\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ receives\ a\ response\ which\ contains\ a\ Set-\/cookie\ header,\ it\ should}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00157}00157\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ propagate\ the\ Set-\/cookie\ header\ to\ the\ client,\ regardless\ of\ whether}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00158}00158\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ the\ response\ was\ 304\ (Not\ Modified)\ or\ 200\ (OK).}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00159}00159\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ https://curl.haxx.se/rfc/cookie\_spec.html}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00160}00160\ \ \ \ \ \ \ \ \ new\_response.cookies\ =\ response.cookies}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00161}00161\ \ \ \ \ \textcolor{keywordflow}{return}\ new\_response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00162}00162\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00163}00163\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00164}00164\ \textcolor{keyword}{def\ }get\_conditional\_response(request,\ etag=None,\ last\_modified=None,\ response=None):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00165}00165\ \ \ \ \ \textcolor{comment}{\#\ Only\ return\ conditional\ responses\ on\ successful\ requests.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00166}00166\ \ \ \ \ \textcolor{keywordflow}{if}\ response\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ (200\ <=\ response.status\_code\ <\ 300):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00167}00167\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00168}00168\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00169}00169\ \ \ \ \ \textcolor{comment}{\#\ Get\ HTTP\ request\ headers.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00170}00170\ \ \ \ \ if\_match\_etags\ =\ parse\_etags(request.META.get(\textcolor{stringliteral}{"{}HTTP\_IF\_MATCH"{}},\ \textcolor{stringliteral}{"{}"{}}))}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00171}00171\ \ \ \ \ if\_unmodified\_since\ =\ request.META.get(\textcolor{stringliteral}{"{}HTTP\_IF\_UNMODIFIED\_SINCE"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00172}00172\ \ \ \ \ if\_unmodified\_since\ =\ if\_unmodified\_since\ \textcolor{keywordflow}{and}\ parse\_http\_date\_safe(}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00173}00173\ \ \ \ \ \ \ \ \ if\_unmodified\_since}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00174}00174\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00175}00175\ \ \ \ \ if\_none\_match\_etags\ =\ parse\_etags(request.META.get(\textcolor{stringliteral}{"{}HTTP\_IF\_NONE\_MATCH"{}},\ \textcolor{stringliteral}{"{}"{}}))}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00176}00176\ \ \ \ \ if\_modified\_since\ =\ request.META.get(\textcolor{stringliteral}{"{}HTTP\_IF\_MODIFIED\_SINCE"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00177}00177\ \ \ \ \ if\_modified\_since\ =\ if\_modified\_since\ \textcolor{keywordflow}{and}\ parse\_http\_date\_safe(if\_modified\_since)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00178}00178\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00179}00179\ \ \ \ \ \textcolor{comment}{\#\ Evaluation\ of\ request\ preconditions\ below\ follows\ RFC\ 9110\ Section}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00180}00180\ \ \ \ \ \textcolor{comment}{\#\ 13.2.2.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00181}00181\ \ \ \ \ \textcolor{comment}{\#\ Step\ 1:\ Test\ the\ If-\/Match\ precondition.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00182}00182\ \ \ \ \ \textcolor{keywordflow}{if}\ if\_match\_etags\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a7ee1dfe3e194c87671acacd0a7e39933}{\_if\_match\_passes}}(etag,\ if\_match\_etags):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00183}00183\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_precondition\_failed(request)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00184}00184\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00185}00185\ \ \ \ \ \textcolor{comment}{\#\ Step\ 2:\ Test\ the\ If-\/Unmodified-\/Since\ precondition.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00186}00186\ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00187}00187\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ if\_match\_etags}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00188}00188\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ if\_unmodified\_since}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00189}00189\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a6f9fdf40f3da8bf63d5e14e010094dfe}{\_if\_unmodified\_since\_passes}}(last\_modified,\ if\_unmodified\_since)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00190}00190\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00191}00191\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_precondition\_failed(request)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00192}00192\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00193}00193\ \ \ \ \ \textcolor{comment}{\#\ Step\ 3:\ Test\ the\ If-\/None-\/Match\ precondition.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00194}00194\ \ \ \ \ \textcolor{keywordflow}{if}\ if\_none\_match\_etags\ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a4dc2a1c28f7f6efa95c4f5d9e88a4ea4}{\_if\_none\_match\_passes}}(etag,\ if\_none\_match\_etags):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00195}00195\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ request.method\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}GET"{}},\ \textcolor{stringliteral}{"{}HEAD"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00196}00196\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_not\_modified(request,\ response)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00197}00197\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00198}00198\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_precondition\_failed(request)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00199}00199\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00200}00200\ \ \ \ \ \textcolor{comment}{\#\ Step\ 4:\ Test\ the\ If-\/Modified-\/Since\ precondition.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00201}00201\ \ \ \ \ \textcolor{keywordflow}{if}\ (}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00202}00202\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{not}\ if\_none\_match\_etags}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00203}00203\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ if\_modified\_since}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00204}00204\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ \textcolor{keywordflow}{not}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_ae5f1f2f92b3ef24e89c525384f865f24}{\_if\_modified\_since\_passes}}(last\_modified,\ if\_modified\_since)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00205}00205\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{and}\ request.method\ \textcolor{keywordflow}{in}\ (\textcolor{stringliteral}{"{}GET"{}},\ \textcolor{stringliteral}{"{}HEAD"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00206}00206\ \ \ \ \ ):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00207}00207\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \_not\_modified(request,\ response)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00208}00208\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00209}00209\ \ \ \ \ \textcolor{comment}{\#\ Step\ 5:\ Test\ the\ If-\/Range\ precondition\ (not\ supported).}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00210}00210\ \ \ \ \ \textcolor{comment}{\#\ Step\ 6:\ Return\ original\ response\ since\ there\ isn't\ a\ conditional}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00211}00211\ \ \ \ \ \textcolor{comment}{\#\ response.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00212}00212\ \ \ \ \ \textcolor{keywordflow}{return}\ response}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00213}00213\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00214}00214\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00215}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a7ee1dfe3e194c87671acacd0a7e39933}{00215}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a7ee1dfe3e194c87671acacd0a7e39933}{\_if\_match\_passes}}(target\_etag,\ etags):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00216}00216\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00217}00217\ \textcolor{stringliteral}{\ \ \ \ Test\ the\ If-\/Match\ comparison\ as\ defined\ in\ RFC\ 9110\ Section\ 13.1.1.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00218}00218\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00219}00219\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ target\_etag:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00220}00220\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ isn't\ an\ ETag,\ then\ there\ can't\ be\ a\ match.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00221}00221\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00222}00222\ \ \ \ \ \textcolor{keywordflow}{elif}\ etags\ ==\ [\textcolor{stringliteral}{"{}*"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00223}00223\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ existence\ of\ an\ ETag\ means\ that\ there\ is\ "{}a\ current}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00224}00224\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ representation\ for\ the\ target\ resource"{},\ even\ if\ the\ ETag\ is\ weak,}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00225}00225\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ so\ there\ is\ a\ match\ to\ '*'.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00226}00226\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00227}00227\ \ \ \ \ \textcolor{keywordflow}{elif}\ target\_etag.startswith(\textcolor{stringliteral}{"{}W/"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00228}00228\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ A\ weak\ ETag\ can\ never\ strongly\ match\ another\ ETag.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00229}00229\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00230}00230\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00231}00231\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ Since\ the\ ETag\ is\ strong,\ this\ will\ only\ return\ True\ if\ there's\ a}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00232}00232\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ strong\ match.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00233}00233\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ target\_etag\ \textcolor{keywordflow}{in}\ etags}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00234}00234\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00235}00235\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00236}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a6f9fdf40f3da8bf63d5e14e010094dfe}{00236}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a6f9fdf40f3da8bf63d5e14e010094dfe}{\_if\_unmodified\_since\_passes}}(last\_modified,\ if\_unmodified\_since):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00237}00237\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00238}00238\ \textcolor{stringliteral}{\ \ \ \ Test\ the\ If-\/Unmodified-\/Since\ comparison\ as\ defined\ in\ RFC\ 9110\ Section}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00239}00239\ \textcolor{stringliteral}{\ \ \ \ 13.1.4.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00240}00240\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00241}00241\ \ \ \ \ \textcolor{keywordflow}{return}\ last\_modified\ \textcolor{keywordflow}{and}\ last\_modified\ <=\ if\_unmodified\_since}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00242}00242\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00243}00243\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00244}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a4dc2a1c28f7f6efa95c4f5d9e88a4ea4}{00244}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a4dc2a1c28f7f6efa95c4f5d9e88a4ea4}{\_if\_none\_match\_passes}}(target\_etag,\ etags):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00245}00245\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00246}00246\ \textcolor{stringliteral}{\ \ \ \ Test\ the\ If-\/None-\/Match\ comparison\ as\ defined\ in\ RFC\ 9110\ Section\ 13.1.2.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00247}00247\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00248}00248\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ target\_etag:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00249}00249\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ there\ isn't\ an\ ETag,\ then\ there\ isn't\ a\ match.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00250}00250\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00251}00251\ \ \ \ \ \textcolor{keywordflow}{elif}\ etags\ ==\ [\textcolor{stringliteral}{"{}*"{}}]:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00252}00252\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ existence\ of\ an\ ETag\ means\ that\ there\ is\ "{}a\ current}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00253}00253\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ representation\ for\ the\ target\ resource"{},\ so\ there\ is\ a\ match\ to\ '*'.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00254}00254\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00255}00255\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00256}00256\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ The\ comparison\ should\ be\ weak,\ so\ look\ for\ a\ match\ after\ stripping}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00257}00257\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ off\ any\ weak\ indicators.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00258}00258\ \ \ \ \ \ \ \ \ target\_etag\ =\ target\_etag.strip(\textcolor{stringliteral}{"{}W/"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00259}00259\ \ \ \ \ \ \ \ \ etags\ =\ (etag.strip(\textcolor{stringliteral}{"{}W/"{}})\ \textcolor{keywordflow}{for}\ etag\ \textcolor{keywordflow}{in}\ etags)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00260}00260\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ target\_etag\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ etags}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00261}00261\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00262}00262\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00263}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_ae5f1f2f92b3ef24e89c525384f865f24}{00263}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_ae5f1f2f92b3ef24e89c525384f865f24}{\_if\_modified\_since\_passes}}(last\_modified,\ if\_modified\_since):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00264}00264\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00265}00265\ \textcolor{stringliteral}{\ \ \ \ Test\ the\ If-\/Modified-\/Since\ comparison\ as\ defined\ in\ RFC\ 9110\ Section}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00266}00266\ \textcolor{stringliteral}{\ \ \ \ 13.1.3.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00267}00267\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00268}00268\ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordflow}{not}\ last\_modified\ \textcolor{keywordflow}{or}\ last\_modified\ >\ if\_modified\_since}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00269}00269\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00270}00270\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00271}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a60048bb1a2bdbef75e4a2e683f07bb34}{00271}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a60048bb1a2bdbef75e4a2e683f07bb34}{patch\_response\_headers}}(response,\ cache\_timeout=None):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00272}00272\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00273}00273\ \textcolor{stringliteral}{\ \ \ \ Add\ HTTP\ caching\ headers\ to\ the\ given\ HttpResponse:\ Expires\ and}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00274}00274\ \textcolor{stringliteral}{\ \ \ \ Cache-\/Control.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00275}00275\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00276}00276\ \textcolor{stringliteral}{\ \ \ \ Each\ header\ is\ only\ added\ if\ it\ isn't\ already\ set.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00277}00277\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00278}00278\ \textcolor{stringliteral}{\ \ \ \ cache\_timeout\ is\ in\ seconds.\ The\ CACHE\_MIDDLEWARE\_SECONDS\ setting\ is\ used}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00279}00279\ \textcolor{stringliteral}{\ \ \ \ by\ default.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00280}00280\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00281}00281\ \ \ \ \ \textcolor{keywordflow}{if}\ cache\_timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00282}00282\ \ \ \ \ \ \ \ \ cache\_timeout\ =\ settings.CACHE\_MIDDLEWARE\_SECONDS}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00283}00283\ \ \ \ \ \textcolor{keywordflow}{if}\ cache\_timeout\ <\ 0:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00284}00284\ \ \ \ \ \ \ \ \ cache\_timeout\ =\ 0\ \ \textcolor{comment}{\#\ Can't\ have\ max-\/age\ negative}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00285}00285\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ response.has\_header(\textcolor{stringliteral}{"{}Expires"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00286}00286\ \ \ \ \ \ \ \ \ response.headers[\textcolor{stringliteral}{"{}Expires"{}}]\ =\ http\_date(time.time()\ +\ cache\_timeout)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00287}00287\ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9ea63958b13665831adc9c654883cbd2}{patch\_cache\_control}}(response,\ max\_age=cache\_timeout)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00288}00288\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00289}00289\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00290}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa54b4007c869bc1fa1714f394dde19c3}{00290}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa54b4007c869bc1fa1714f394dde19c3}{add\_never\_cache\_headers}}(response):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00291}00291\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00292}00292\ \textcolor{stringliteral}{\ \ \ \ Add\ headers\ to\ a\ response\ to\ indicate\ that\ a\ page\ should\ never\ be\ cached.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00293}00293\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00294}00294\ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a60048bb1a2bdbef75e4a2e683f07bb34}{patch\_response\_headers}}(response,\ cache\_timeout=-\/1)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00295}00295\ \ \ \ \ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9ea63958b13665831adc9c654883cbd2}{patch\_cache\_control}}(}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00296}00296\ \ \ \ \ \ \ \ \ response,\ no\_cache=\textcolor{keyword}{True},\ no\_store=\textcolor{keyword}{True},\ must\_revalidate=\textcolor{keyword}{True},\ private=\textcolor{keyword}{True}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00297}00297\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00298}00298\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00299}00299\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00300}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a5381629371dd41c1b9bffd837ec894d0}{00300}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a5381629371dd41c1b9bffd837ec894d0}{patch\_vary\_headers}}(response,\ newheaders):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00301}00301\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00302}00302\ \textcolor{stringliteral}{\ \ \ \ Add\ (or\ update)\ the\ "{}Vary"{}\ header\ in\ the\ given\ HttpResponse\ object.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00303}00303\ \textcolor{stringliteral}{\ \ \ \ newheaders\ is\ a\ list\ of\ header\ names\ that\ should\ be\ in\ "{}Vary"{}.\ If\ headers}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00304}00304\ \textcolor{stringliteral}{\ \ \ \ contains\ an\ asterisk,\ then\ "{}Vary"{}\ header\ will\ consist\ of\ a\ single\ asterisk}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00305}00305\ \textcolor{stringliteral}{\ \ \ \ '*'.\ Otherwise,\ existing\ headers\ in\ "{}Vary"{}\ aren't\ removed.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00306}00306\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00307}00307\ \ \ \ \ \textcolor{comment}{\#\ Note\ that\ we\ need\ to\ keep\ the\ original\ order\ intact,\ because\ cache}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00308}00308\ \ \ \ \ \textcolor{comment}{\#\ implementations\ may\ rely\ on\ the\ order\ of\ the\ Vary\ contents\ in,\ say,}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00309}00309\ \ \ \ \ \textcolor{comment}{\#\ computing\ an\ MD5\ hash.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00310}00310\ \ \ \ \ \textcolor{keywordflow}{if}\ response.has\_header(\textcolor{stringliteral}{"{}Vary"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00311}00311\ \ \ \ \ \ \ \ \ vary\_headers\ =\ cc\_delim\_re.split(response.headers[\textcolor{stringliteral}{"{}Vary"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00312}00312\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00313}00313\ \ \ \ \ \ \ \ \ vary\_headers\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00314}00314\ \ \ \ \ \textcolor{comment}{\#\ Use\ .lower()\ here\ so\ we\ treat\ headers\ as\ case-\/insensitive.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00315}00315\ \ \ \ \ existing\_headers\ =\ \{header.lower()\ \textcolor{keywordflow}{for}\ header\ \textcolor{keywordflow}{in}\ vary\_headers\}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00316}00316\ \ \ \ \ additional\_headers\ =\ [}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00317}00317\ \ \ \ \ \ \ \ \ newheader}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00318}00318\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ newheader\ \textcolor{keywordflow}{in}\ newheaders}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00319}00319\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ newheader.lower()\ \textcolor{keywordflow}{not}\ \textcolor{keywordflow}{in}\ existing\_headers}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00320}00320\ \ \ \ \ ]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00321}00321\ \ \ \ \ vary\_headers\ +=\ additional\_headers}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00322}00322\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{stringliteral}{"{}*"{}}\ \textcolor{keywordflow}{in}\ vary\_headers:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00323}00323\ \ \ \ \ \ \ \ \ response.headers[\textcolor{stringliteral}{"{}Vary"{}}]\ =\ \textcolor{stringliteral}{"{}*"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00324}00324\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00325}00325\ \ \ \ \ \ \ \ \ response.headers[\textcolor{stringliteral}{"{}Vary"{}}]\ =\ \textcolor{stringliteral}{"{},\ "{}}.join(vary\_headers)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00326}00326\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00327}00327\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00328}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_af723992af6a57e85b8b3b3406a0a81cb}{00328}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_af723992af6a57e85b8b3b3406a0a81cb}{has\_vary\_header}}(response,\ header\_query):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00329}00329\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00330}00330\ \textcolor{stringliteral}{\ \ \ \ Check\ to\ see\ if\ the\ response\ has\ a\ given\ header\ name\ in\ its\ Vary\ header.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00331}00331\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00332}00332\ \ \ \ \ \textcolor{keywordflow}{if}\ \textcolor{keywordflow}{not}\ response.has\_header(\textcolor{stringliteral}{"{}Vary"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00333}00333\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keyword}{False}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00334}00334\ \ \ \ \ vary\_headers\ =\ cc\_delim\_re.split(response.headers[\textcolor{stringliteral}{"{}Vary"{}}])}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00335}00335\ \ \ \ \ existing\_headers\ =\ \{header.lower()\ \textcolor{keywordflow}{for}\ header\ \textcolor{keywordflow}{in}\ vary\_headers\}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00336}00336\ \ \ \ \ \textcolor{keywordflow}{return}\ header\_query.lower()\ \textcolor{keywordflow}{in}\ existing\_headers}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00337}00337\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00338}00338\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00339}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a769b174d484b656d6a95cf96e99ec016}{00339}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a769b174d484b656d6a95cf96e99ec016}{\_i18n\_cache\_key\_suffix}}(request,\ cache\_key):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00340}00340\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}If\ necessary,\ add\ the\ current\ locale\ or\ time\ zone\ to\ the\ cache\ key."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00341}00341\ \ \ \ \ \textcolor{keywordflow}{if}\ settings.USE\_I18N:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00342}00342\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ first\ check\ if\ LocaleMiddleware\ or\ another\ middleware\ added}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00343}00343\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ LANGUAGE\_CODE\ to\ request,\ then\ fall\ back\ to\ the\ active\ language}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00344}00344\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ which\ in\ turn\ can\ also\ fall\ back\ to\ settings.LANGUAGE\_CODE}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00345}00345\ \ \ \ \ \ \ \ \ cache\_key\ +=\ \textcolor{stringliteral}{"{}.\%s"{}}\ \%\ getattr(request,\ \textcolor{stringliteral}{"{}LANGUAGE\_CODE"{}},\ get\_language())}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00346}00346\ \ \ \ \ \textcolor{keywordflow}{if}\ settings.USE\_TZ:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00347}00347\ \ \ \ \ \ \ \ \ cache\_key\ +=\ \textcolor{stringliteral}{"{}.\%s"{}}\ \%\ get\_current\_timezone\_name()}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00348}00348\ \ \ \ \ \textcolor{keywordflow}{return}\ cache\_key}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00349}00349\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00350}00350\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00351}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa7ed96007b766189bc3971cd57e43f38}{00351}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa7ed96007b766189bc3971cd57e43f38}{\_generate\_cache\_key}}(request,\ method,\ headerlist,\ key\_prefix):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00352}00352\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ cache\ key\ from\ the\ headers\ given\ in\ the\ header\ list."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00353}00353\ \ \ \ \ ctx\ =\ md5(usedforsecurity=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00354}00354\ \ \ \ \ \textcolor{keywordflow}{for}\ header\ \textcolor{keywordflow}{in}\ headerlist:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00355}00355\ \ \ \ \ \ \ \ \ value\ =\ request.META.get(header)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00356}00356\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ value\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00357}00357\ \ \ \ \ \ \ \ \ \ \ \ \ ctx.update(value.encode())}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00358}00358\ \ \ \ \ url\ =\ md5(request.build\_absolute\_uri().encode(\textcolor{stringliteral}{"{}ascii"{}}),\ usedforsecurity=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00359}00359\ \ \ \ \ cache\_key\ =\ \textcolor{stringliteral}{"{}views.decorators.cache.cache\_page.\%s.\%s.\%s.\%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00360}00360\ \ \ \ \ \ \ \ \ key\_prefix,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00361}00361\ \ \ \ \ \ \ \ \ method,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00362}00362\ \ \ \ \ \ \ \ \ url.hexdigest(),}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00363}00363\ \ \ \ \ \ \ \ \ ctx.hexdigest(),}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00364}00364\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00365}00365\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a769b174d484b656d6a95cf96e99ec016}{\_i18n\_cache\_key\_suffix}}(request,\ cache\_key)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00366}00366\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00367}00367\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00368}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aba6b949a1e186374ae9ed79d2df31b14}{00368}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aba6b949a1e186374ae9ed79d2df31b14}{\_generate\_cache\_header\_key}}(key\_prefix,\ request):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00369}00369\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}Return\ a\ cache\ key\ for\ the\ header\ cache."{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00370}00370\ \ \ \ \ url\ =\ md5(request.build\_absolute\_uri().encode(\textcolor{stringliteral}{"{}ascii"{}}),\ usedforsecurity=\textcolor{keyword}{False})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00371}00371\ \ \ \ \ cache\_key\ =\ \textcolor{stringliteral}{"{}views.decorators.cache.cache\_header.\%s.\%s"{}}\ \%\ (}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00372}00372\ \ \ \ \ \ \ \ \ key\_prefix,}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00373}00373\ \ \ \ \ \ \ \ \ url.hexdigest(),}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00374}00374\ \ \ \ \ )}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00375}00375\ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a769b174d484b656d6a95cf96e99ec016}{\_i18n\_cache\_key\_suffix}}(request,\ cache\_key)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00376}00376\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00377}00377\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00378}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a04f8290e624394237530b9b4a79816a4}{00378}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a04f8290e624394237530b9b4a79816a4}{get\_cache\_key}}(request,\ key\_prefix=None,\ method="{}GET"{},\ cache=None):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00379}00379\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00380}00380\ \textcolor{stringliteral}{\ \ \ \ Return\ a\ cache\ key\ based\ on\ the\ request\ URL\ and\ query.\ It\ can\ be\ used}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00381}00381\ \textcolor{stringliteral}{\ \ \ \ in\ the\ request\ phase\ because\ it\ pulls\ the\ list\ of\ headers\ to\ take\ into}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00382}00382\ \textcolor{stringliteral}{\ \ \ \ account\ from\ the\ global\ URL\ registry\ and\ uses\ those\ to\ build\ a\ cache\ key}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00383}00383\ \textcolor{stringliteral}{\ \ \ \ to\ check\ against.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00384}00384\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00385}00385\ \textcolor{stringliteral}{\ \ \ \ If\ there\ isn't\ a\ headerlist\ stored,\ return\ None,\ indicating\ that\ the\ page}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00386}00386\ \textcolor{stringliteral}{\ \ \ \ needs\ to\ be\ rebuilt.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00387}00387\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00388}00388\ \ \ \ \ \textcolor{keywordflow}{if}\ key\_prefix\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00389}00389\ \ \ \ \ \ \ \ \ key\_prefix\ =\ settings.CACHE\_MIDDLEWARE\_KEY\_PREFIX}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00390}00390\ \ \ \ \ cache\_key\ =\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aba6b949a1e186374ae9ed79d2df31b14}{\_generate\_cache\_header\_key}}(key\_prefix,\ request)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00391}00391\ \ \ \ \ \textcolor{keywordflow}{if}\ cache\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00392}00392\ \ \ \ \ \ \ \ \ cache\ =\ caches[settings.CACHE\_MIDDLEWARE\_ALIAS]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00393}00393\ \ \ \ \ headerlist\ =\ cache.get(cache\_key)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00394}00394\ \ \ \ \ \textcolor{keywordflow}{if}\ headerlist\ \textcolor{keywordflow}{is}\ \textcolor{keywordflow}{not}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00395}00395\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa7ed96007b766189bc3971cd57e43f38}{\_generate\_cache\_key}}(request,\ method,\ headerlist,\ key\_prefix)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00396}00396\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00397}00397\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \textcolor{keywordtype}{None}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00398}00398\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00399}00399\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00400}\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9b24b2de66434fa5ae19d0a19790f864}{00400}}\ \textcolor{keyword}{def\ }\doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_a9b24b2de66434fa5ae19d0a19790f864}{learn\_cache\_key}}(request,\ response,\ cache\_timeout=None,\ key\_prefix=None,\ cache=None):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00401}00401\ \ \ \ \ \textcolor{stringliteral}{"{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00402}00402\ \textcolor{stringliteral}{\ \ \ \ Learn\ what\ headers\ to\ take\ into\ account\ for\ some\ request\ URL\ from\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00403}00403\ \textcolor{stringliteral}{\ \ \ \ response\ object.\ Store\ those\ headers\ in\ a\ global\ URL\ registry\ so\ that}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00404}00404\ \textcolor{stringliteral}{\ \ \ \ later\ access\ to\ that\ URL\ will\ know\ what\ headers\ to\ take\ into\ account}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00405}00405\ \textcolor{stringliteral}{\ \ \ \ without\ building\ the\ response\ object\ itself.\ The\ headers\ are\ named\ in\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00406}00406\ \textcolor{stringliteral}{\ \ \ \ Vary\ header\ of\ the\ response,\ but\ we\ want\ to\ prevent\ response\ generation.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00407}00407\ \textcolor{stringliteral}{}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00408}00408\ \textcolor{stringliteral}{\ \ \ \ The\ list\ of\ headers\ to\ use\ for\ cache\ key\ generation\ is\ stored\ in\ the\ same}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00409}00409\ \textcolor{stringliteral}{\ \ \ \ cache\ as\ the\ pages\ themselves.\ If\ the\ cache\ ages\ some\ data\ out\ of\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00410}00410\ \textcolor{stringliteral}{\ \ \ \ cache,\ this\ just\ means\ that\ we\ have\ to\ build\ the\ response\ once\ to\ get\ at}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00411}00411\ \textcolor{stringliteral}{\ \ \ \ the\ Vary\ header\ and\ so\ at\ the\ list\ of\ headers\ to\ use\ for\ the\ cache\ key.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00412}00412\ \textcolor{stringliteral}{\ \ \ \ "{}"{}"{}}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00413}00413\ \ \ \ \ \textcolor{keywordflow}{if}\ key\_prefix\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00414}00414\ \ \ \ \ \ \ \ \ key\_prefix\ =\ settings.CACHE\_MIDDLEWARE\_KEY\_PREFIX}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00415}00415\ \ \ \ \ \textcolor{keywordflow}{if}\ cache\_timeout\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00416}00416\ \ \ \ \ \ \ \ \ cache\_timeout\ =\ settings.CACHE\_MIDDLEWARE\_SECONDS}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00417}00417\ \ \ \ \ cache\_key\ =\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aba6b949a1e186374ae9ed79d2df31b14}{\_generate\_cache\_header\_key}}(key\_prefix,\ request)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00418}00418\ \ \ \ \ \textcolor{keywordflow}{if}\ cache\ \textcolor{keywordflow}{is}\ \textcolor{keywordtype}{None}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00419}00419\ \ \ \ \ \ \ \ \ cache\ =\ caches[settings.CACHE\_MIDDLEWARE\_ALIAS]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00420}00420\ \ \ \ \ \textcolor{keywordflow}{if}\ response.has\_header(\textcolor{stringliteral}{"{}Vary"{}}):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00421}00421\ \ \ \ \ \ \ \ \ is\_accept\_language\_redundant\ =\ settings.USE\_I18N}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00422}00422\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ If\ i18n\ is\ used,\ the\ generated\ cache\ key\ will\ be\ suffixed\ with\ the}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00423}00423\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ current\ locale.\ Adding\ the\ raw\ value\ of\ Accept-\/Language\ is\ redundant}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00424}00424\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ in\ that\ case\ and\ would\ result\ in\ storing\ the\ same\ content\ under}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00425}00425\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ multiple\ keys\ in\ the\ cache.\ See\ \#18191\ for\ details.}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00426}00426\ \ \ \ \ \ \ \ \ headerlist\ =\ []}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00427}00427\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{for}\ header\ \textcolor{keywordflow}{in}\ cc\_delim\_re.split(response.headers[\textcolor{stringliteral}{"{}Vary"{}}]):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00428}00428\ \ \ \ \ \ \ \ \ \ \ \ \ header\ =\ header.upper().replace(\textcolor{stringliteral}{"{}-\/"{}},\ \textcolor{stringliteral}{"{}\_"{}})}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00429}00429\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{if}\ header\ !=\ \textcolor{stringliteral}{"{}ACCEPT\_LANGUAGE"{}}\ \textcolor{keywordflow}{or}\ \textcolor{keywordflow}{not}\ is\_accept\_language\_redundant:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00430}00430\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ headerlist.append(\textcolor{stringliteral}{"{}HTTP\_"{}}\ +\ header)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00431}00431\ \ \ \ \ \ \ \ \ headerlist.sort()}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00432}00432\ \ \ \ \ \ \ \ \ cache.set(cache\_key,\ headerlist,\ cache\_timeout)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00433}00433\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa7ed96007b766189bc3971cd57e43f38}{\_generate\_cache\_key}}(request,\ request.method,\ headerlist,\ key\_prefix)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00434}00434\ \ \ \ \ \textcolor{keywordflow}{else}:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00435}00435\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ if\ there\ is\ no\ Vary\ header,\ we\ still\ need\ a\ cache\ key}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00436}00436\ \ \ \ \ \ \ \ \ \textcolor{comment}{\#\ for\ the\ request.build\_absolute\_uri()}}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00437}00437\ \ \ \ \ \ \ \ \ cache.set(cache\_key,\ [],\ cache\_timeout)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00438}00438\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ \doxymbox{\hyperlink{namespacedjango_1_1utils_1_1cache_aa7ed96007b766189bc3971cd57e43f38}{\_generate\_cache\_key}}(request,\ request.method,\ [],\ key\_prefix)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00439}00439\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00440}00440\ }
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00441}00441\ \textcolor{keyword}{def\ }\_to\_tuple(s):}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00442}00442\ \ \ \ \ t\ =\ s.split(\textcolor{stringliteral}{"{}="{}},\ 1)}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00443}00443\ \ \ \ \ \textcolor{keywordflow}{if}\ len(t)\ ==\ 2:}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00444}00444\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ t[0].lower(),\ t[1]}
+\DoxyCodeLine{\Hypertarget{django_2utils_2cache_8py_source_l00445}00445\ \ \ \ \ \textcolor{keywordflow}{return}\ t[0].lower(),\ \textcolor{keyword}{True}}
+
+\end{DoxyCode}
